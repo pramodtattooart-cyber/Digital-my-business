@@ -1,0 +1,1810 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DukaanGo — Vendor AI Agent System (Light Blue, Pink & Sky 3D)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            obsidian: {
+              950: '#F8FAFF',
+              900: '#F0F6FF',
+              800: '#E4F4FF',
+              700: '#D3E9FF',
+            },
+            gold: {
+              light: '#78C8F5',
+              DEFAULT: '#F7A8D8',
+              rich: '#5EB6EC',
+              deep: '#D96BAE',
+            },
+            ink: {
+              light: '#1E293B',
+              muted: '#475569',
+            }
+          },
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'Inter', 'sans-serif'],
+            body: ['Inter', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      --bg-base: #F8FAFF;
+      --sky-soft: #E4F4FF;
+      --sky-main: #78C8F5;
+      --pink-soft: #FCE4F2;
+      --pink-main: #F7A8D8;
+      --lavender: #C8B8FF;
+      --text-main: #1E293B;
+      --text-muted: #475569;
+    }
+
+    body {
+      background-color: var(--bg-base);
+      background-image:
+        radial-gradient(ellipse 68% 52% at 8% 0%, rgba(120, 200, 245, 0.55) 0%, transparent 62%),
+        radial-gradient(ellipse 65% 50% at 94% 6%, rgba(247, 168, 216, 0.52) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 48% at 50% 98%, rgba(200, 184, 255, 0.38) 0%, transparent 62%),
+        linear-gradient(135deg, #E4F4FF 0%, #F8FAFF 46%, #FCE4F2 100%);
+      background-attachment: fixed;
+      color: var(--text-main);
+      font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Frosted Light 3D Glassmorphism Cards */
+    .glass-card {
+      background: linear-gradient(155deg, rgba(255, 255, 255, 0.88) 0%, rgba(248, 250, 255, 0.78) 100%);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      border-radius: 22px;
+      box-shadow:
+        0 16px 36px -12px rgba(120, 160, 210, 0.28),
+        0 6px 18px -6px rgba(247, 168, 216, 0.22),
+        inset 0 1px 0 rgba(255, 255, 255, 0.95),
+        inset 0 -1px 0 rgba(120, 200, 245, 0.18);
+      transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.3s ease, border-color 0.3s ease;
+    }
+
+    .glass-card-hover:hover {
+      transform: translateY(-5px) perspective(900px) rotateX(1.2deg);
+      border-color: rgba(120, 200, 245, 0.65);
+      box-shadow:
+        0 24px 44px -12px rgba(120, 160, 210, 0.36),
+        0 10px 26px -6px rgba(247, 168, 216, 0.32),
+        inset 0 1px 0 rgba(255, 255, 255, 1);
+    }
+
+    /* Sky Blue + Pink Gradient Text */
+    .text-gold-gradient {
+      background: linear-gradient(135deg, #2563EB 0%, #38BDF8 42%, #EC4899 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    /* Glowing 3D Pink + Sky Blue Primary Button */
+    .btn-ai-gold {
+      background: linear-gradient(135deg, #78C8F5 0%, #9EBEF9 36%, #F7A8D8 100%);
+      color: #0F172A;
+      font-weight: 800;
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      box-shadow:
+        0 12px 26px -6px rgba(247, 168, 216, 0.58),
+        0 6px 16px -4px rgba(120, 200, 245, 0.45),
+        inset 0 1px 2px rgba(255, 255, 255, 0.9),
+        inset 0 -2px 4px rgba(120, 140, 200, 0.25);
+      transition: all 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+      position: relative;
+      overflow: hidden;
+    }
+    .btn-ai-gold::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -100%;
+      width: 55%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+      transform: skewX(-22deg);
+      animation: pastelShimmer 3.8s infinite;
+    }
+    @keyframes pastelShimmer {
+      0% { left: -100%; }
+      45%, 100% { left: 165%; }
+    }
+    .btn-ai-gold:hover {
+      transform: translateY(-2px) scale(1.018);
+      box-shadow:
+        0 16px 32px -6px rgba(247, 168, 216, 0.72),
+        0 8px 20px -4px rgba(120, 200, 245, 0.55),
+        inset 0 1px 2px rgba(255, 255, 255, 1);
+    }
+    .btn-ai-gold:active {
+      transform: translateY(0) scale(0.985);
+    }
+
+    /* Soft Frosted Secondary Button */
+    .btn-dark-3d {
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(228, 244, 255, 0.85) 100%);
+      color: #1E293B;
+      border: 1px solid rgba(120, 200, 245, 0.45);
+      box-shadow: 0 6px 14px rgba(120, 160, 210, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+      transition: all 0.2s ease;
+    }
+    .btn-dark-3d:hover {
+      border-color: rgba(247, 168, 216, 0.85);
+      background: linear-gradient(180deg, #FFFFFF 0%, #FCE4F2 100%);
+      color: #0F172A;
+      transform: translateY(-1px);
+    }
+
+    /* Glowing Sky-Blue + Pink 3D Toggle Switch */
+    .toggle-switch {
+      position: relative;
+      display: inline-flex;
+      width: 48px;
+      height: 26px;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    .toggle-switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+    .toggle-slider {
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      background: #E2E8F0;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      transition: 0.28s ease;
+      box-shadow: inset 0 2px 5px rgba(15, 23, 42, 0.12);
+    }
+    .toggle-slider::before {
+      content: '';
+      position: absolute;
+      height: 18px;
+      width: 18px;
+      left: 3px;
+      top: 3px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      transition: 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.18);
+    }
+    .toggle-switch input:checked + .toggle-slider {
+      background: linear-gradient(135deg, #78C8F5 0%, #C8B8FF 52%, #F7A8D8 100%);
+      border-color: rgba(255, 255, 255, 0.9);
+      box-shadow: 0 0 14px rgba(120, 200, 245, 0.55), 0 0 8px rgba(247, 168, 216, 0.45);
+    }
+    .toggle-switch input:checked + .toggle-slider::before {
+      transform: translateX(22px);
+      background: #FFFFFF;
+    }
+    .toggle-switch input:disabled + .toggle-slider {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    /* 3D Pastel Sky + Pink AI Orb */
+    .ai-orb {
+      width: 152px;
+      height: 152px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 24%, #FFFFFF 0%, #E4F4FF 24%, #78C8F5 54%, #C8B8FF 78%, #F7A8D8 100%);
+      box-shadow:
+        0 24px 54px -10px rgba(120, 200, 245, 0.55),
+        0 10px 30px -4px rgba(247, 168, 216, 0.45),
+        inset -10px -12px 24px rgba(120, 140, 220, 0.35),
+        inset 10px 10px 24px rgba(255, 255, 255, 0.95);
+      animation: floatOrb 4.8s ease-in-out infinite;
+      position: relative;
+      border: 1.5px solid rgba(255, 255, 255, 0.92);
+    }
+    @keyframes floatOrb {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-12px) rotate(3deg); }
+    }
+
+    /* Light Frosted Input Styling */
+    .dark-input {
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid rgba(120, 200, 245, 0.45);
+      color: #1E293B;
+      box-shadow: inset 0 2px 5px rgba(120, 160, 210, 0.12);
+      transition: all 0.2s ease;
+    }
+    .dark-input:focus {
+      outline: none;
+      border-color: #F7A8D8;
+      box-shadow: 0 0 0 3px rgba(247, 168, 216, 0.28), inset 0 2px 4px rgba(120, 160, 210, 0.08);
+    }
+
+    .fade-in-up {
+      animation: fadeInUp 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+    }
+    @keyframes fadeInUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: #E4F4FF; }
+    ::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #78C8F5, #F7A8D8); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #EC4899; }
+  </style>
+</head>
+<body class="min-h-screen antialiased text-ink-light">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-[100] flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Top Global Navigation Bar -->
+  <header class="sticky top-0 z-50 border-b border-white/80 bg-white/70 backdrop-blur-xl shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl flex items-center justify-center text-slate-900 font-extrabold shadow-md border border-white"
+             style="background: linear-gradient(135deg, #78C8F5, #C8B8FF, #F7A8D8);">
+          <span class="text-lg">✦</span>
+        </div>
+        <div class="leading-tight">
+          <div class="flex items-center gap-2">
+            <span class="font-extrabold text-ink-light text-sm sm:text-base tracking-tight">Dukaan<span class="text-gold-gradient">Go</span></span>
+            <span class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FCE4F2] text-pink-700 border border-[#F7A8D8]">
+              <span class="w-1.5 h-1.5 rounded-full bg-pink-500 animate-pulse"></span>
+              3D Pastel Edition
+            </span>
+          </div>
+          <p class="text-[11px] text-ink-muted hidden sm:block">Vendor AI Agent • Live Credit Wallet</p>
+        </div>
+      </div>
+
+      <!-- Desktop View Switcher -->
+      <nav class="hidden md:flex items-center gap-1 p-1 rounded-2xl bg-white/80 border border-sky-200/80 shadow-inner">
+        <button data-nav="profile" onclick="switchView('profile')" class="nav-pill px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all">
+          Vendor Profile
+        </button>
+        <button data-nav="wizard" onclick="switchView('wizard')" class="nav-pill px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all">
+          AI Setup Wizard
+        </button>
+        <button data-nav="dashboard" onclick="switchView('dashboard')" class="nav-pill px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all">
+          Central AI Dashboard
+        </button>
+        <button data-nav="admin" onclick="switchView('admin')" class="nav-pill px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all">
+          Admin Control Panel
+        </button>
+      </nav>
+
+      <!-- Global Credit Pill & Mobile Menu -->
+      <div class="flex items-center gap-2">
+        <button onclick="openTopUpModal()" id="header-credit-pill" class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold bg-white/90 text-slate-800 border border-sky-300/80 hover:border-pink-400 transition cursor-pointer shadow-sm">
+          <span>🪙</span>
+          <span id="header-credits-val">1,580</span>
+          <span class="text-[10px] text-ink-muted font-medium">Credits</span>
+        </button>
+        <div id="global-status-pill" class="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-white/85 text-slate-700 border border-pink-200">
+          <span class="w-2 h-2 rounded-full bg-sky-400" id="status-dot"></span>
+          <span id="status-text">Setup Ready</span>
+        </div>
+        <button onclick="toggleMobileNav()" class="md:hidden p-2 rounded-xl bg-white/90 border border-sky-200 text-slate-700 shadow-sm">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Drawer -->
+    <div id="mobile-nav" class="hidden md:hidden border-t border-sky-100 bg-white/95 backdrop-blur-xl px-4 py-3 space-y-1.5">
+      <button onclick="switchView('profile'); toggleMobileNav()" class="w-full text-left px-3 py-2.5 rounded-xl text-sm font-semibold text-ink-light hover:bg-sky-50">Vendor Profile Settings</button>
+      <button onclick="switchView('wizard'); toggleMobileNav()" class="w-full text-left px-3 py-2.5 rounded-xl text-sm font-semibold text-ink-light hover:bg-sky-50">AI Setup Wizard</button>
+      <button onclick="switchView('dashboard'); toggleMobileNav()" class="w-full text-left px-3 py-2.5 rounded-xl text-sm font-semibold text-ink-light hover:bg-sky-50">Central AI Dashboard</button>
+      <button onclick="switchView('admin'); toggleMobileNav()" class="w-full text-left px-3 py-2.5 rounded-xl text-sm font-semibold text-ink-light hover:bg-sky-50">Admin Control Panel</button>
+      <div class="pt-2 flex items-center justify-between text-xs border-t border-sky-100">
+        <span class="text-slate-800 font-bold">🪙 <span id="mobile-credits-val">1,580</span> Credits Left</span>
+        <button onclick="openTopUpModal(); toggleMobileNav()" class="text-pink-600 underline font-semibold">+ Buy Credits</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Area -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+
+    <!-- Global Admin Disabled Banner -->
+    <div id="admin-disabled-banner" class="hidden mb-6 glass-card border-rose-300 bg-rose-50/90 p-4 flex items-center gap-3 text-rose-800 fade-in-up">
+      <span class="text-xl">🔒</span>
+      <div class="text-sm">
+        <span class="font-bold text-rose-700">AI Agent System Paused by Admin:</span>
+        The Admin Control Panel has disabled the global AI Agent switch. All DukaanGo vendor data, bookings, and billing remain completely untouched.
+      </div>
+    </div>
+
+    <!-- Auto-Pause Zero Credits Banner -->
+    <div id="zero-credits-banner" class="hidden mb-6 glass-card border-amber-300 bg-amber-50/90 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-amber-900 fade-in-up">
+      <div class="flex items-center gap-3">
+        <span class="text-2xl">⏸️</span>
+        <div class="text-sm">
+          <span class="font-bold text-amber-800">AI Agents Auto-Paused (0 Credits Remaining):</span>
+          To prevent unexpected charges, all automated tasks are paused. Top up credits or upgrade your plan to resume immediately.
+        </div>
+      </div>
+      <button onclick="openTopUpModal()" class="btn-ai-gold px-4 py-2 rounded-xl text-xs whitespace-nowrap cursor-pointer">
+        + Buy Extra Credits
+      </button>
+    </div>
+
+    <!-- ================================================================ -->
+    <!-- VIEW 1: EXISTING VENDOR PROFILE SETTINGS (ONE AI AGENT BUTTON)   -->
+    <!-- ================================================================ -->
+    <section id="view-profile" class="view-section fade-in-up space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-widest text-sky-600">DukaanGo Vendor Portal</p>
+          <h1 class="text-2xl sm:text-3xl font-extrabold text-ink-light tracking-tight">Vendor Profile Settings</h1>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs font-medium">
+          <span class="px-3.5 py-2 rounded-xl bg-white/70 border border-sky-200/70 text-ink-muted">Bookings</span>
+          <span class="px-3.5 py-2 rounded-xl bg-white/70 border border-sky-200/70 text-ink-muted">Billing</span>
+          <span class="px-3.5 py-2 rounded-xl bg-white/70 border border-sky-200/70 text-ink-muted">Catalogue</span>
+          <span class="px-3.5 py-2 rounded-xl bg-white/70 border border-sky-200/70 text-ink-muted">Staff</span>
+          <span class="px-3.5 py-2 rounded-xl bg-white border border-pink-300 text-pink-700 font-semibold shadow-sm">Profile Settings</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Left: Business Identity Card + SINGLE 3D AI AGENT BUTTON -->
+        <div class="glass-card glass-card-hover p-6 flex flex-col justify-between gap-6">
+          <div>
+            <div class="flex items-center gap-4">
+              <div class="w-16 h-16 rounded-2xl flex items-center justify-center text-2xl font-extrabold text-slate-900 shadow-md border border-white"
+                   style="background: linear-gradient(135deg, #78C8F5, #C8B8FF, #F7A8D8);">
+                LS
+              </div>
+              <div>
+                <h2 class="text-lg font-bold text-ink-light">LuxeGlow Studio & Spa</h2>
+                <p class="text-xs text-ink-muted">Vendor ID: #DG-4821</p>
+                <span id="profile-plan-badge" class="inline-flex items-center gap-1.5 mt-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#E4F4FF] text-sky-700 border border-[#78C8F5]">
+                  <span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
+                  Growth Plan Active
+                </span>
+              </div>
+            </div>
+
+            <div class="mt-6 space-y-3 text-sm">
+              <div class="flex justify-between py-2 border-b border-sky-100">
+                <span class="text-ink-muted">Owner</span>
+                <span class="font-semibold text-ink-light">Priya Sharma</span>
+              </div>
+              <div class="flex justify-between py-2 border-b border-sky-100">
+                <span class="text-ink-muted">City</span>
+                <span class="font-semibold text-ink-light">Mumbai, India</span>
+              </div>
+              <div class="flex justify-between py-2 border-b border-sky-100">
+                <span class="text-ink-muted">DukaanGo Wallet</span>
+                <span class="font-semibold text-sky-700">₹14,250.00</span>
+              </div>
+              <div class="flex justify-between py-2">
+                <span class="text-ink-muted">AI Credits Left</span>
+                <span id="profile-credits-summary" class="font-bold text-gold-gradient">1,580 / 2,500</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- ONLY ONE AI AGENT BUTTON IN THE ENTIRE PROFILE SETTINGS -->
+          <div class="pt-4 border-t border-pink-100">
+            <button onclick="openAiModule()" class="btn-ai-gold w-full py-4 px-5 rounded-2xl text-base flex items-center justify-center gap-2.5 cursor-pointer">
+              <span class="text-lg">✨</span>
+              <span>AI AGENT</span>
+              <span id="profile-ai-badge" class="ml-1 px-2 py-0.5 text-[10px] font-extrabold uppercase rounded-full bg-white/75 text-slate-900 border border-white">
+                New
+              </span>
+            </button>
+            <p class="text-[11px] text-center text-ink-muted mt-2.5">
+              Single unified module • Manage your AI Employee & credits here
+            </p>
+          </div>
+        </div>
+
+        <!-- Right: Existing Untouched Profile Form -->
+        <div class="lg:col-span-2 glass-card p-6 space-y-5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-bold text-ink-light">Business Information</h3>
+            <span class="text-[11px] px-2.5 py-1 rounded-full bg-[#E4F4FF] text-sky-700 border border-sky-200 font-medium">Existing settings preserved</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-ink-muted mb-1.5">Business Name</label>
+              <input type="text" value="LuxeGlow Studio & Spa" class="dark-input w-full px-4 py-2.5 rounded-xl text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-ink-muted mb-1.5">Owner Name</label>
+              <input type="text" value="Priya Sharma" class="dark-input w-full px-4 py-2.5 rounded-xl text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-ink-muted mb-1.5">Contact Email</label>
+              <input type="email" value="hello@luxeglowstudio.in" class="dark-input w-full px-4 py-2.5 rounded-xl text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-ink-muted mb-1.5">Phone Number</label>
+              <input type="text" value="+91 98200 12345" class="dark-input w-full px-4 py-2.5 rounded-xl text-sm" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-semibold text-ink-muted mb-1.5">Working Hours</label>
+              <input type="text" value="Mon – Sun • 10:00 AM – 8:30 PM IST" class="dark-input w-full px-4 py-2.5 rounded-xl text-sm" />
+            </div>
+          </div>
+
+          <div class="flex justify-end pt-2">
+            <button onclick="showToast('Existing DukaanGo profile settings saved (Demo).', 'info')" class="btn-dark-3d px-5 py-2.5 rounded-xl text-sm font-semibold cursor-pointer">
+              Save Profile Changes
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- VIEW 2: 5-STEP AI AGENT SETUP WIZARD                             -->
+    <!-- ================================================================ -->
+    <section id="view-wizard" class="view-section hidden fade-in-up space-y-6">
+      <div class="glass-card p-4 sm:p-5">
+        <div class="flex items-center justify-between gap-2 overflow-x-auto pb-1">
+          <div id="wizard-stepper" class="flex items-center gap-2 sm:gap-4 min-w-max w-full justify-between"></div>
+        </div>
+      </div>
+      <div id="wizard-content"></div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- VIEW 3: ONE CENTRAL AI DASHBOARD + 3D AI CREDIT WALLET           -->
+    <!-- ================================================================ -->
+    <section id="view-dashboard" class="view-section hidden fade-in-up space-y-6">
+      <!-- Dashboard Header -->
+      <div class="glass-card p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex items-center gap-4">
+          <div class="w-14 h-14 rounded-2xl flex items-center justify-center text-2xl shadow-md border border-white"
+               style="background: linear-gradient(135deg, #E4F4FF, #FCE4F2);">
+            🤖
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 id="dash-ai-name" class="text-xl sm:text-2xl font-extrabold text-ink-light">Aria AI Employee</h1>
+              <span id="dash-status-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700 border border-emerald-200">
+                ● Active
+              </span>
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#FCE4F2] text-pink-700 border border-pink-200">Live Credits</span>
+            </div>
+            <p class="text-xs sm:text-sm text-ink-muted mt-0.5">Consolidated AI command center for <span id="dash-biz-name" class="font-semibold text-sky-700">LuxeGlow Studio & Spa</span></p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="openTopUpModal()" class="btn-ai-gold px-4 py-2 rounded-xl text-xs cursor-pointer">
+            + Buy Extra Credits
+          </button>
+          <button onclick="switchView('wizard'); goToWizardStep(2);" class="btn-dark-3d px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer">
+            + Add Features
+          </button>
+          <button onclick="switchView('wizard'); goToWizardStep(3);" class="btn-dark-3d px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer">
+            Configure AI
+          </button>
+        </div>
+      </div>
+
+      <!-- PROMINENT 3D AI CREDIT WALLET -->
+      <div id="credit-wallet-container"></div>
+
+      <!-- Consolidated Dashboard Tabs -->
+      <div class="flex items-center gap-2 overflow-x-auto pb-1">
+        <button onclick="switchDashTab('overview')" data-dashtab="overview" class="dash-tab px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all">Overview</button>
+        <button onclick="switchDashTab('reports')" data-dashtab="reports" class="dash-tab px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all">Work Reports</button>
+        <button onclick="switchDashTab('features')" data-dashtab="features" class="dash-tab px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all">Feature Management</button>
+        <button onclick="switchDashTab('expenses')" data-dashtab="expenses" class="dash-tab px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all">Expense Reports</button>
+        <button onclick="switchDashTab('analytics')" data-dashtab="analytics" class="dash-tab px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all">Analytics</button>
+      </div>
+
+      <div id="dashboard-tab-content"></div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- VIEW 4: ADMIN CONTROL PANEL                                      -->
+    <!-- ================================================================ -->
+    <section id="view-admin" class="view-section hidden fade-in-up space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-widest text-pink-600">Platform Governance</p>
+          <h1 class="text-2xl sm:text-3xl font-extrabold text-ink-light">Admin AI Control Panel</h1>
+        </div>
+        <div class="glass-card px-4 py-3 flex items-center gap-4">
+          <div>
+            <p class="text-xs font-bold text-ink-light">Global AI Agent System</p>
+            <p class="text-[11px] text-ink-muted">Overrides all vendor permissions</p>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="admin-global-toggle" checked onchange="toggleGlobalAi(this.checked)" />
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <div id="admin-content" class="space-y-6"></div>
+    </section>
+  </main>
+
+  <!-- Universal Modal (Top-up, Quick Config, Test Preview) -->
+  <div id="modal-overlay" class="fixed inset-0 z-[90] hidden bg-slate-900/35 backdrop-blur-sm flex items-center justify-center p-4">
+    <div id="modal-box" class="glass-card w-full max-w-lg p-6 space-y-4 fade-in-up border-white"></div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // SUBSCRIPTION PLANS & CREDIT ALLOCATIONS
+    // =========================================================================
+    const PLANS = {
+      Starter: { name: 'Starter', monthlyCredits: 1000, price: '₹999/mo' },
+      Growth: { name: 'Growth', monthlyCredits: 2500, price: '₹2,499/mo' },
+      Enterprise: { name: 'Enterprise', monthlyCredits: 10000, price: '₹6,999/mo' },
+    };
+
+    // =========================================================================
+    // CENTRAL APPLICATION STATE
+    // =========================================================================
+    const state = {
+      currentView: 'profile',
+      wizardStep: 1,
+      dashTab: 'overview',
+      reportFilter: 'Daily',
+      aiActivated: false,
+
+      // Admin & Credit Wallet State
+      adminGlobalEnabled: true,
+      adminVendorAccess: true,
+      activePlan: 'Growth',
+      totalCredits: 2500,
+      usedCredits: 920,
+
+      // AI Employee Configuration
+      config: {
+        aiName: 'Aria',
+        businessName: 'LuxeGlow Studio & Spa',
+        language: 'English + Hinglish',
+        workingHours: '10:00 AM – 8:30 PM IST',
+        replyStyle: 'Friendly',
+        voicePreference: 'Warm Female (Neutral Indian English)',
+        commPermission: true,
+        approvals: {
+          refunds: true,
+          financials: true,
+          salaries: true,
+          cancellations: true,
+          bulkMarketing: true,
+        }
+      },
+
+      // 12 AI Modules with Real Credit Cost Per Task
+      modules: [
+        { id: 'whatsapp', name: 'WhatsApp AI Assistant', icon: '💬', desc: 'Instant customer replies, booking links & FAQs on WhatsApp.', added: true, enabled: true, adminEnabled: true, connected: true, estCost: '₹450/mo', actualCost: 312, tasks: 428, creditCost: 2 },
+        { id: 'voice', name: 'AI Voice Calling', icon: '📞', desc: 'Handles inbound inquiries & appointment reminders via voice.', added: true, enabled: true, adminEnabled: true, connected: false, estCost: '₹890/mo', actualCost: 620, tasks: 94, creditCost: 10 },
+        { id: 'email', name: 'Email AI Assistant', icon: '✉️', desc: 'Drafts and responds to vendor & customer email threads.', added: true, enabled: true, adminEnabled: true, connected: false, estCost: '₹220/mo', actualCost: 145, tasks: 112, creditCost: 2 },
+        { id: 'booking', name: 'Automatic Booking Management', icon: '📅', desc: 'Schedules, confirms, and reschedules customer bookings.', added: true, enabled: true, adminEnabled: true, connected: true, estCost: '₹300/mo', actualCost: 240, tasks: 186, creditCost: 3 },
+        { id: 'billing', name: 'Billing & Invoice Assistant', icon: '🧾', desc: 'Prepares GST-ready invoices & payment reminders for review.', added: true, enabled: true, adminEnabled: true, connected: true, estCost: '₹250/mo', actualCost: 190, tasks: 134, creditCost: 3 },
+        { id: 'crm', name: 'Customer CRM Management', icon: '👥', desc: 'Segments repeat visitors and logs interaction notes.', added: false, enabled: false, adminEnabled: true, connected: false, estCost: '₹200/mo', actualCost: 0, tasks: 0, creditCost: 2 },
+        { id: 'staff', name: 'Staff Task Management', icon: '🧑‍💼', desc: 'Assigns daily shift reminders and checklist nudges.', added: false, enabled: false, adminEnabled: true, connected: false, estCost: '₹180/mo', actualCost: 0, tasks: 0, creditCost: 1 },
+        { id: 'inventory', name: 'Inventory Management', icon: '📦', desc: 'Tracks low-stock alerts for salon & retail products.', added: false, enabled: false, adminEnabled: true, connected: false, estCost: '₹210/mo', actualCost: 0, tasks: 0, creditCost: 2 },
+        { id: 'google', name: 'Google Business Management', icon: '📍', desc: 'Drafts replies to Google reviews & updates store hours.', added: true, enabled: true, adminEnabled: true, connected: false, estCost: '₹190/mo', actualCost: 110, tasks: 38, creditCost: 4 },
+        { id: 'instagram', name: 'Instagram Management', icon: '📸', desc: 'Responds to DMs and comment inquiries via official API.', added: false, enabled: false, adminEnabled: true, connected: false, estCost: '₹320/mo', actualCost: 0, tasks: 0, creditCost: 3 },
+        { id: 'marketing', name: 'Marketing & Promotions', icon: '🎯', desc: 'Creates festival campaign drafts (requires approval).', added: false, enabled: false, adminEnabled: true, connected: false, estCost: '₹400/mo', actualCost: 0, tasks: 0, creditCost: 5 },
+        { id: 'reports', name: 'Daily Business Reports', icon: '📊', desc: 'Compiles end-of-day revenue, booking & AI summaries.', added: true, enabled: true, adminEnabled: true, connected: true, estCost: '₹150/mo', actualCost: 95, tasks: 30, creditCost: 5 },
+      ],
+
+      connections: [
+        { id: 'gemini', name: 'Gemini AI Provider API', desc: 'Core reasoning & multilingual language engine', connected: true, icon: '✦' },
+        { id: 'whatsapp', name: 'WhatsApp Business API', desc: 'Official Meta Cloud API connection', connected: true, icon: '💬' },
+        { id: 'voice', name: 'Voice Calling Provider', desc: 'SIP / Cloud telephony voice bridge', connected: false, icon: '📞' },
+        { id: 'email', name: 'Email Provider (SMTP/OAuth)', desc: 'Business domain email sync', connected: false, icon: '✉️' },
+        { id: 'google', name: 'Google Business Profile API', desc: 'Official OAuth reviews & profile sync', connected: false, icon: '📍' },
+        { id: 'instagram', name: 'Instagram Official API', desc: 'Meta Graph API DM & comment access', connected: false, icon: '📸' },
+      ],
+
+      workLogs: [
+        { id: 1, task: 'Confirmed Facial Booking #BK-902', feature: 'Automatic Booking Management', time: 'Today, 08:15 PM', status: 'Completed', result: 'Slot locked & confirmation sent', ref: 'CUST-441', period: 'Daily', credits: 3 },
+        { id: 2, task: 'Answered Bridal Package Pricing Query', feature: 'WhatsApp AI Assistant', time: 'Today, 07:48 PM', status: 'Completed', result: 'Shared brochure PDF', ref: 'CUST-882', period: 'Daily', credits: 2 },
+        { id: 3, task: 'Drafted GST Invoice #INV-2241', feature: 'Billing & Invoice Assistant', time: 'Today, 06:30 PM', status: 'Pending Approval', result: 'Awaiting vendor check', ref: 'CUST-129', period: 'Daily', credits: 3 },
+        { id: 4, task: 'Inbound Call: Reschedule Hair Spa', feature: 'AI Voice Calling', time: 'Today, 05:12 PM', status: 'Completed', result: 'Moved to Sat 4:00 PM', ref: 'CUST-309', period: 'Daily', credits: 10 },
+        { id: 5, task: 'Google Review Reply Draft (5★)', feature: 'Google Business Management', time: 'Yesterday, 09:05 PM', status: 'Completed', result: 'Posted with thank-you note', ref: 'GBR-77', period: 'Weekly', credits: 4 },
+        { id: 6, task: 'Bulk Refund Request Triggered', feature: 'Billing & Invoice Assistant', time: 'Dec 16, 02:20 PM', status: 'Approval Required', result: 'Blocked by safety rule', ref: 'CUST-512', period: 'Weekly', credits: 0 },
+        { id: 7, task: 'Outbound Reminder Call Failed', feature: 'AI Voice Calling', time: 'Dec 14, 11:10 AM', status: 'Failed', result: 'Number switched off', ref: 'CUST-204', period: 'Monthly', credits: 0 },
+      ],
+
+      auditLogs: [
+        { time: 'Today, 08:15 PM', event: 'AI Task Completed', actor: 'Aria AI', detail: 'Booking #BK-902 confirmed (-3 credits)', type: 'ok' },
+        { time: 'Today, 06:30 PM', event: 'Human Approval Triggered', actor: 'Safety Policy', detail: 'Invoice #INV-2241 queued for review', type: 'warn' },
+        { time: 'Dec 16, 02:20 PM', event: 'Refund Action Blocked', actor: 'Admin Rule', detail: 'Mandatory human approval enforced', type: 'warn' },
+        { time: 'Dec 14, 11:10 AM', event: 'Call Retry Exhausted', actor: 'Voice Provider', detail: 'CUST-204 unreachable', type: 'err' },
+      ],
+
+      charts: {}
+    };
+
+    // =========================================================================
+    // CREDIT HELPERS
+    // =========================================================================
+    function getRemainingCredits() {
+      return Math.max(0, state.totalCredits - state.usedCredits);
+    }
+
+    function getCreditPercent() {
+      if (state.totalCredits <= 0) return 0;
+      return Math.min(100, Math.round((getRemainingCredits() / state.totalCredits) * 100));
+    }
+
+    function deductCredits(amount, featureName, taskLabel) {
+      if (!state.adminGlobalEnabled) {
+        showToast('AI System is paused by Admin.', 'error');
+        return false;
+      }
+      const remaining = getRemainingCredits();
+      if (remaining < amount) {
+        showToast(`Insufficient credits! Need ${amount}, only ${remaining} left. AI Auto-Paused.`, 'error');
+        updateGlobalStatus();
+        return false;
+      }
+
+      state.usedCredits += amount;
+      const newRem = getRemainingCredits();
+
+      state.workLogs.unshift({
+        id: Date.now(),
+        task: taskLabel,
+        feature: featureName,
+        time: 'Just now',
+        status: 'Completed',
+        result: `Executed live (-${amount} credits)`,
+        ref: 'LIVE-' + Math.floor(100 + Math.random() * 899),
+        period: 'Daily',
+        credits: amount
+      });
+
+      state.auditLogs.unshift({
+        time: 'Just now',
+        event: 'Credit Deducted',
+        actor: state.config.aiName + ' AI',
+        detail: `${featureName} (-${amount} credits, ${newRem} left)`,
+        type: 'ok'
+      });
+
+      updateGlobalStatus();
+      if (newRem === 0) {
+        showToast('Credits reached 0! All AI agents auto-paused.', 'warn');
+      } else if (getCreditPercent() < 20) {
+        showToast(`Low Balance Alert: Only ${newRem} credits (${getCreditPercent()}%) remaining!`, 'warn');
+      } else {
+        showToast(`Task completed! -${amount} credits deducted (${newRem} left).`, 'success');
+      }
+
+      if (state.currentView === 'dashboard') renderDashboard();
+      if (state.currentView === 'admin') renderAdmin();
+      return true;
+    }
+
+    function openTopUpModal() {
+      const rem = getRemainingCredits();
+      openModal(`
+        <div class="space-y-5">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-lg font-extrabold text-gold-gradient">Buy Extra AI Credits</h3>
+              <p class="text-xs text-ink-muted">Instant top-up for your DukaanGo AI Employee wallet</p>
+            </div>
+            <button onclick="closeModal()" class="text-ink-muted hover:text-pink-600 text-lg cursor-pointer">✕</button>
+          </div>
+
+          <div class="p-3.5 rounded-2xl bg-[#E4F4FF]/80 border border-sky-200 flex items-center justify-between text-xs">
+            <span class="text-ink-muted font-medium">Current Balance</span>
+            <span class="font-extrabold text-slate-900 text-sm">🪙 ${rem.toLocaleString()} Credits</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            ${[
+              { credits: 500, price: '₹499', tag: 'Starter Boost' },
+              { credits: 1000, price: '₹899', tag: 'Popular' },
+              { credits: 2500, price: '₹1,999', tag: 'Best Value' },
+            ].map(pack => `
+              <button onclick="buyCreditPack(${pack.credits}, '${pack.price}')" class="glass-card glass-card-hover p-4 text-center flex flex-col items-center gap-1.5 cursor-pointer border-sky-200 hover:border-pink-300">
+                <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#FCE4F2] text-pink-700">${pack.tag}</span>
+                <span class="text-xl font-extrabold text-ink-light mt-1">+${pack.credits.toLocaleString()}</span>
+                <span class="text-[11px] text-ink-muted">Credits</span>
+                <span class="mt-2 w-full py-1.5 rounded-xl bg-sky-100 text-sky-800 font-bold text-xs">${pack.price}</span>
+              </button>
+            `).join('')}
+          </div>
+
+          <p class="text-[11px] text-center text-ink-muted">Demo mode: Simulated instant payment verification & wallet credit.</p>
+        </div>
+      `);
+    }
+
+    function buyCreditPack(amount, price) {
+      state.totalCredits += amount;
+      state.auditLogs.unshift({
+        time: 'Just now',
+        event: 'Credits Purchased',
+        actor: 'Vendor Top-Up',
+        detail: `Added +${amount.toLocaleString()} credits (${price})`,
+        type: 'ok'
+      });
+      closeModal();
+      updateGlobalStatus();
+      showToast(`Success! +${amount.toLocaleString()} credits added to your wallet.`, 'success');
+      if (state.currentView === 'dashboard') renderDashboard();
+      if (state.currentView === 'admin') renderAdmin();
+    }
+
+    // =========================================================================
+    // NAVIGATION & UI HELPERS
+    // =========================================================================
+    function switchView(view) {
+      state.currentView = view;
+      document.querySelectorAll('.view-section').forEach(s => s.classList.add('hidden'));
+      document.getElementById(`view-${view}`).classList.remove('hidden');
+
+      document.querySelectorAll('.nav-pill').forEach(btn => {
+        if (btn.dataset.nav === view) {
+          btn.className = 'nav-pill px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition-all text-slate-900 shadow-sm border border-white';
+          btn.style.background = 'linear-gradient(135deg, #78C8F5, #F7A8D8)';
+        } else {
+          btn.className = 'nav-pill px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all text-ink-muted hover:text-slate-900';
+          btn.style.background = '';
+        }
+      });
+
+      if (view === 'wizard') renderWizard();
+      if (view === 'dashboard') renderDashboard();
+      if (view === 'admin') renderAdmin();
+      updateGlobalStatus();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function openAiModule() {
+      if (!state.adminGlobalEnabled) {
+        showToast('AI Agent System is currently paused by the Admin.', 'error');
+        return;
+      }
+      switchView(state.aiActivated ? 'dashboard' : 'wizard');
+    }
+
+    function toggleMobileNav() {
+      document.getElementById('mobile-nav').classList.toggle('hidden');
+    }
+
+    function updateGlobalStatus() {
+      const rem = getRemainingCredits();
+      const dot = document.getElementById('status-dot');
+      const txt = document.getElementById('status-text');
+      const badge = document.getElementById('profile-ai-badge');
+      const adminBanner = document.getElementById('admin-disabled-banner');
+      const zeroBanner = document.getElementById('zero-credits-banner');
+
+      document.getElementById('header-credits-val').textContent = rem.toLocaleString();
+      document.getElementById('mobile-credits-val').textContent = rem.toLocaleString();
+      const profSum = document.getElementById('profile-credits-summary');
+      if (profSum) profSum.textContent = `${rem.toLocaleString()} / ${state.totalCredits.toLocaleString()}`;
+      const profPlan = document.getElementById('profile-plan-badge');
+      if (profPlan) profPlan.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span> ${state.activePlan} Plan Active`;
+
+      adminBanner.classList.toggle('hidden', state.adminGlobalEnabled);
+      zeroBanner.classList.toggle('hidden', !(state.adminGlobalEnabled && rem === 0));
+
+      if (!state.adminGlobalEnabled) {
+        dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+        txt.textContent = 'Paused by Admin';
+        if (badge) badge.textContent = 'Paused';
+      } else if (rem === 0) {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-500';
+        txt.textContent = 'Paused (0 Credits)';
+        if (badge) badge.textContent = 'Top-Up';
+      } else if (state.aiActivated) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
+        txt.textContent = `${state.config.aiName} Live`;
+        if (badge) badge.textContent = 'Live';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-sky-400';
+        txt.textContent = 'Setup Ready';
+        if (badge) badge.textContent = 'New';
+      }
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        success: 'border-sky-300 text-slate-800',
+        info: 'border-pink-300 text-slate-800',
+        error: 'border-rose-300 text-rose-700',
+        warn: 'border-amber-300 text-amber-800'
+      };
+      const icon = type === 'success' ? '✨' : type === 'error' ? '⚠️' : type === 'warn' ? '🛡️' : 'ℹ️';
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto glass-card px-4 py-3 flex items-center gap-2.5 text-xs font-semibold shadow-xl border ${colors[type]} fade-in-up`;
+      el.innerHTML = `<span class="text-base">${icon}</span><span>${message}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(6px)';
+        el.style.transition = 'all 0.25s ease';
+        setTimeout(() => el.remove(), 250);
+      }, 3200);
+    }
+
+    function openModal(html) {
+      document.getElementById('modal-box').innerHTML = html;
+      document.getElementById('modal-overlay').classList.remove('hidden');
+    }
+    function closeModal() {
+      document.getElementById('modal-overlay').classList.add('hidden');
+    }
+    document.getElementById('modal-overlay').addEventListener('click', (e) => {
+      if (e.target.id === 'modal-overlay') closeModal();
+    });
+
+    // =========================================================================
+    // VIEW 2: 5-STEP SETUP WIZARD
+    // =========================================================================
+    const wizardSteps = [
+      { num: 1, title: 'Welcome' },
+      { num: 2, title: 'Select Features' },
+      { num: 3, title: 'Configure AI' },
+      { num: 4, title: 'Connect & Test' },
+      { num: 5, title: 'Activate' },
+    ];
+
+    function goToWizardStep(step) {
+      state.wizardStep = step;
+      renderWizard();
+    }
+
+    function renderWizard() {
+      document.getElementById('wizard-stepper').innerHTML = wizardSteps.map((s, idx) => {
+        const active = s.num === state.wizardStep;
+        const done = s.num < state.wizardStep;
+        return `
+          <button onclick="goToWizardStep(${s.num})" class="flex items-center gap-2.5 cursor-pointer">
+            <div class="w-9 h-9 rounded-full flex items-center justify-center text-xs font-extrabold transition-all ${
+              active ? 'text-slate-900 shadow-md scale-105 border border-white' :
+              done ? 'bg-[#FCE4F2] text-pink-700 border border-[#F7A8D8]' :
+              'bg-white/80 text-ink-muted border border-sky-200'
+            }" style="${active ? 'background: linear-gradient(135deg, #78C8F5, #F7A8D8);' : ''}">
+              ${done ? '✓' : s.num}
+            </div>
+            <div class="text-left hidden sm:block">
+              <p class="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">Step ${s.num}</p>
+              <p class="text-xs font-bold ${active ? 'text-slate-900' : 'text-ink-muted'}">${s.title}</p>
+            </div>
+          </button>
+          ${idx < wizardSteps.length - 1 ? `<div class="h-1 flex-1 min-w-[20px] rounded-full ${done ? 'bg-gradient-to-r from-[#78C8F5] to-[#F7A8D8]' : 'bg-sky-100'}"></div>` : ''}
+        `;
+      }).join('');
+
+      const container = document.getElementById('wizard-content');
+
+      if (state.wizardStep === 1) {
+        container.innerHTML = `
+          <div class="glass-card p-8 sm:p-12 text-center flex flex-col items-center gap-6 fade-in-up">
+            <div class="ai-orb flex items-center justify-center my-2">
+              <svg class="w-16 h-16 text-white drop-shadow-md" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 2l2.1 5.9L20 10l-5.9 2.1L12 18l-2.1-5.9L4 10l5.9-2.1L12 2zm6 13l1.05 2.95L22 19l-2.95 1.05L18 23l-1.05-2.95L14 19l2.95-1.05L18 15z"/>
+              </svg>
+            </div>
+            <div class="max-w-xl space-y-2.5">
+              <span class="inline-flex px-3 py-1 rounded-full text-xs font-bold bg-[#E4F4FF] text-sky-700 border border-[#78C8F5]">
+                ✨ DukaanGo Unified AI Employee
+              </span>
+              <h2 class="text-3xl sm:text-4xl font-extrabold text-ink-light tracking-tight">Welcome to Your <span class="text-gold-gradient">AI Employee</span></h2>
+              <p class="text-ink-muted text-sm sm:text-base">
+                Automate WhatsApp replies, voice calls, bookings, and billing for <strong class="text-ink-light">${state.config.businessName}</strong> — powered by your Admin-allocated AI Credit Wallet.
+              </p>
+            </div>
+            <button onclick="goToWizardStep(2)" class="btn-ai-gold px-9 py-4 rounded-2xl text-base cursor-pointer">
+              Get Started →
+            </button>
+            <p class="text-[11px] text-ink-muted">Your existing bookings, invoices, catalogue & customer data remain completely untouched.</p>
+          </div>
+        `;
+      }
+
+      else if (state.wizardStep === 2) {
+        const visibleModules = state.modules.filter(m => m.adminEnabled);
+        container.innerHTML = `
+          <div class="space-y-5 fade-in-up">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 class="text-2xl font-extrabold text-ink-light">Select AI Features</h2>
+                <p class="text-xs sm:text-sm text-ink-muted">Showing ${visibleModules.length} of 12 modules enabled by Admin. Each task deducts credits from your plan wallet.</p>
+              </div>
+              <button onclick="goToWizardStep(3)" class="btn-ai-gold px-5 py-2.5 rounded-xl text-sm self-start sm:self-auto cursor-pointer">
+                Next: Configure AI →
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              ${visibleModules.map(m => `
+                <div class="glass-card glass-card-hover p-5 flex flex-col justify-between gap-4 ${m.added ? 'border-pink-300 ring-1 ring-sky-200/70' : ''}">
+                  <div>
+                    <div class="flex items-start justify-between gap-3">
+                      <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl bg-gradient-to-br from-[#E4F4FF] to-[#FCE4F2] border border-white shadow-sm">
+                        ${m.icon}
+                      </div>
+                      <label class="toggle-switch">
+                        <input type="checkbox" ${m.enabled ? 'checked' : ''} ${!m.added ? 'disabled' : ''} onchange="toggleModuleEnabled('${m.id}', this.checked)" />
+                        <span class="toggle-slider"></span>
+                      </label>
+                    </div>
+                    <h3 class="font-bold text-ink-light mt-3.5 text-sm">${m.name}</h3>
+                    <p class="text-xs text-ink-muted mt-1 leading-relaxed">${m.desc}</p>
+                  </div>
+
+                  <div class="space-y-3 pt-3 border-t border-sky-100">
+                    <div class="flex items-center justify-between text-[11px]">
+                      <span class="px-2 py-0.5 rounded-full font-semibold ${m.connected ? 'bg-emerald-100 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-ink-muted'}">
+                        ${m.connected ? '● Connected' : '○ Not Connected'}
+                      </span>
+                      <span class="font-bold text-pink-700">🪙 ${m.creditCost} cr / task</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <button onclick="toggleModuleAdded('${m.id}')" class="flex-1 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                        m.added ? 'bg-[#FCE4F2] text-pink-700 border border-[#F7A8D8] hover:bg-pink-200/60' : 'btn-dark-3d'
+                      }">
+                        ${m.added ? '✓ Added (Remove)' : '+ Add Feature'}
+                      </button>
+                      <button onclick="openModuleQuickConfig('${m.id}')" class="btn-dark-3d px-3 py-2 rounded-xl text-xs cursor-pointer">
+                        ⚙
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+
+            <div class="flex justify-between pt-2">
+              <button onclick="goToWizardStep(1)" class="btn-dark-3d px-5 py-2.5 rounded-xl text-sm font-semibold">← Back</button>
+              <button onclick="goToWizardStep(3)" class="btn-ai-gold px-6 py-2.5 rounded-xl text-sm cursor-pointer">Continue →</button>
+            </div>
+          </div>
+        `;
+      }
+
+      else if (state.wizardStep === 3) {
+        const c = state.config;
+        container.innerHTML = `
+          <div class="glass-card p-6 sm:p-8 space-y-6 fade-in-up">
+            <div>
+              <h2 class="text-2xl font-extrabold text-ink-light">Configure AI Employee</h2>
+              <p class="text-sm text-ink-muted">Personalize tone, language, hours, and mandatory human approval safety rules.</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div>
+                <label class="block text-xs font-semibold text-ink-muted mb-1.5">AI Employee Name</label>
+                <input id="cfg-name" type="text" value="${c.aiName}" class="dark-input w-full px-4 py-2.5 rounded-xl text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-ink-muted mb-1.5">Business Name</label>
+                <input id="cfg-biz" type="text" value="${c.businessName}" class="dark-input w-full px-4 py-2.5 rounded-xl text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-ink-muted mb-1.5">Preferred Language</label>
+                <select id="cfg-lang" class="dark-input w-full px-4 py-2.5 rounded-xl text-sm">
+                  ${['English', 'Hindi', 'English + Hinglish', 'Marathi + English', 'Tamil + English'].map(l => `<option ${c.language === l ? 'selected' : ''}>${l}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-ink-muted mb-1.5">Business Working Hours</label>
+                <input id="cfg-hours" type="text" value="${c.workingHours}" class="dark-input w-full px-4 py-2.5 rounded-xl text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-ink-muted mb-1.5">Customer Reply Style</label>
+                <select id="cfg-style" class="dark-input w-full px-4 py-2.5 rounded-xl text-sm">
+                  ${['Friendly', 'Professional', 'Concise & Fast', 'Warm & Luxury'].map(s => `<option ${c.replyStyle === s ? 'selected' : ''}>${s}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-ink-muted mb-1.5">Voice Preference</label>
+                <select id="cfg-voice" class="dark-input w-full px-4 py-2.5 rounded-xl text-sm">
+                  ${['Warm Female (Neutral Indian English)', 'Calm Male (Hindi/English)', 'Crisp Professional Female'].map(v => `<option ${c.voicePreference === v ? 'selected' : ''}>${v}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+
+            <div class="p-5 rounded-2xl bg-gradient-to-r from-[#E4F4FF]/80 to-[#FCE4F2]/80 border border-white space-y-3">
+              <div class="flex items-center gap-2">
+                <span class="text-lg">🛡️</span>
+                <h3 class="font-bold text-slate-900 text-sm">Mandatory Human Approval Rules</h3>
+              </div>
+              <p class="text-xs text-ink-muted">Sensitive actions always pause and request vendor approval before executing.</p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-1">
+                ${[
+                  ['refunds', 'Refunds'],
+                  ['financials', 'Financial Transactions'],
+                  ['salaries', 'Salary Changes'],
+                  ['cancellations', 'Major Cancellations'],
+                  ['bulkMarketing', 'Bulk Marketing']
+                ].map(([key, label]) => `
+                  <div class="flex items-center justify-between bg-white/90 px-3.5 py-2.5 rounded-xl border border-sky-100 shadow-sm">
+                    <span class="text-xs font-semibold text-ink-light">${label}</span>
+                    <label class="toggle-switch">
+                      <input type="checkbox" ${c.approvals[key] ? 'checked' : ''} onchange="state.config.approvals['${key}']=this.checked" />
+                      <span class="toggle-slider"></span>
+                    </label>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="flex justify-between pt-2">
+              <button onclick="goToWizardStep(2)" class="btn-dark-3d px-5 py-2.5 rounded-xl text-sm font-semibold">← Back</button>
+              <button onclick="saveConfigAndNext()" class="btn-ai-gold px-6 py-2.5 rounded-xl text-sm cursor-pointer">Save & Continue →</button>
+            </div>
+          </div>
+        `;
+      }
+
+      else if (state.wizardStep === 4) {
+        container.innerHTML = `
+          <div class="space-y-5 fade-in-up">
+            <div>
+              <h2 class="text-2xl font-extrabold text-ink-light">Connect & Test Services</h2>
+              <p class="text-sm text-ink-muted">Use official OAuth APIs. Test any provider below to preview responses.</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              ${state.connections.map(conn => `
+                <div class="glass-card p-5 flex flex-col gap-4">
+                  <div class="flex items-start justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                      <div class="w-11 h-11 rounded-2xl flex items-center justify-center text-xl bg-gradient-to-br from-[#E4F4FF] to-[#FCE4F2] border border-white shadow-sm">${conn.icon}</div>
+                      <div>
+                        <h3 class="text-sm font-bold text-ink-light">${conn.name}</h3>
+                        <p class="text-xs text-ink-muted">${conn.desc}</p>
+                      </div>
+                    </div>
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${
+                      conn.connected ? 'bg-emerald-100 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-ink-muted border border-slate-200'
+                    }">
+                      ${conn.connected ? '● Connected' : 'Not Connected'}
+                    </span>
+                  </div>
+
+                  <div class="flex items-center justify-between pt-3 border-t border-sky-100">
+                    <button onclick="toggleConnection('${conn.id}')" class="px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                      conn.connected ? 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100' : 'btn-dark-3d'
+                    }">
+                      ${conn.connected ? 'Disconnect' : 'Connect (Demo)'}
+                    </button>
+                    <button onclick="testAiService('${conn.name}')" class="px-3.5 py-2 rounded-xl bg-[#FCE4F2] text-pink-700 border border-[#F7A8D8] hover:bg-pink-200/60 text-xs font-bold transition cursor-pointer">
+                      ⚡ Test AI
+                    </button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+
+            <div class="flex justify-between pt-2">
+              <button onclick="goToWizardStep(3)" class="btn-dark-3d px-5 py-2.5 rounded-xl text-sm font-semibold">← Back</button>
+              <button onclick="goToWizardStep(5)" class="btn-ai-gold px-6 py-2.5 rounded-xl text-sm cursor-pointer">Review & Activate →</button>
+            </div>
+          </div>
+        `;
+      }
+
+      else if (state.wizardStep === 5) {
+        const addedCount = state.modules.filter(m => m.added && m.adminEnabled).length;
+        const connectedCount = state.connections.filter(c => c.connected).length;
+        const checks = [
+          { label: 'Admin Permission Granted', ok: state.adminGlobalEnabled && state.adminVendorAccess },
+          { label: `Active Plan (${state.activePlan} • ${state.totalCredits.toLocaleString()} credits)`, ok: true },
+          { label: 'Remaining AI Credits Available', ok: getRemainingCredits() > 0 },
+          { label: `Configuration Complete (${state.config.aiName})`, ok: !!state.config.aiName },
+          { label: `APIs Connected (${connectedCount}/6)`, ok: connectedCount > 0 },
+        ];
+
+        container.innerHTML = `
+          <div class="glass-card p-6 sm:p-10 space-y-6 fade-in-up max-w-3xl mx-auto">
+            <div class="text-center space-y-2">
+              <div class="w-16 h-16 mx-auto rounded-2xl flex items-center justify-center text-3xl shadow-md border border-white"
+                   style="background: linear-gradient(135deg, #78C8F5, #F7A8D8);">🚀</div>
+              <h2 class="text-2xl sm:text-3xl font-extrabold text-ink-light">Ready to Activate <span class="text-gold-gradient">${state.config.aiName}</span>?</h2>
+              <p class="text-sm text-ink-muted">Review your configuration summary and credit wallet readiness.</p>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+              <div class="p-3 rounded-2xl bg-white/90 border border-sky-200 shadow-sm">
+                <p class="text-[10px] font-bold uppercase text-sky-600">AI Name</p>
+                <p class="font-bold text-ink-light text-sm mt-0.5">${state.config.aiName}</p>
+              </div>
+              <div class="p-3 rounded-2xl bg-white/90 border border-sky-200 shadow-sm">
+                <p class="text-[10px] font-bold uppercase text-sky-600">Modules</p>
+                <p class="font-bold text-ink-light text-sm mt-0.5">${addedCount} Added</p>
+              </div>
+              <div class="p-3 rounded-2xl bg-white/90 border border-pink-200 shadow-sm">
+                <p class="text-[10px] font-bold uppercase text-pink-600">Plan</p>
+                <p class="font-bold text-ink-light text-sm mt-0.5">${state.activePlan}</p>
+              </div>
+              <div class="p-3 rounded-2xl bg-white/90 border border-pink-200 shadow-sm">
+                <p class="text-[10px] font-bold uppercase text-pink-600">Credits Left</p>
+                <p class="font-bold text-slate-900 text-sm mt-0.5">🪙 ${getRemainingCredits().toLocaleString()}</p>
+              </div>
+            </div>
+
+            <div class="space-y-2.5">
+              ${checks.map(ch => `
+                <div class="flex items-center justify-between px-4 py-3 rounded-xl bg-white/85 border border-sky-100">
+                  <span class="text-xs sm:text-sm font-semibold text-ink-light">${ch.label}</span>
+                  <span class="text-xs font-bold ${ch.ok ? 'text-emerald-600' : 'text-amber-600'}">${ch.ok ? '✓ Ready' : '○ Attention'}</span>
+                </div>
+              `).join('')}
+            </div>
+
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
+              <button onclick="goToWizardStep(4)" class="w-full sm:w-auto btn-dark-3d px-5 py-3 rounded-xl text-sm font-semibold">← Back</button>
+              <button onclick="activateAiEmployee()" class="w-full sm:w-auto btn-ai-gold px-8 py-3.5 rounded-2xl text-sm sm:text-base cursor-pointer">
+                ✨ Activate My AI Employee
+              </button>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    function toggleModuleAdded(id) {
+      const m = state.modules.find(x => x.id === id);
+      if (!m) return;
+      m.added = !m.added;
+      m.enabled = m.added;
+      showToast(`${m.name} ${m.added ? 'added to' : 'removed from'} your AI Employee.`, m.added ? 'success' : 'info');
+      renderWizard();
+    }
+
+    function toggleModuleEnabled(id, val) {
+      const m = state.modules.find(x => x.id === id);
+      if (!m) return;
+      m.enabled = val;
+      showToast(`${m.name} ${val ? 'enabled' : 'disabled'}.`, 'info');
+    }
+
+    function saveConfigAndNext() {
+      state.config.aiName = document.getElementById('cfg-name').value.trim() || 'Aria';
+      state.config.businessName = document.getElementById('cfg-biz').value.trim() || 'LuxeGlow Studio & Spa';
+      state.config.language = document.getElementById('cfg-lang').value;
+      state.config.workingHours = document.getElementById('cfg-hours').value;
+      state.config.replyStyle = document.getElementById('cfg-style').value;
+      state.config.voicePreference = document.getElementById('cfg-voice').value;
+      showToast('AI Employee configuration saved!', 'success');
+      goToWizardStep(4);
+    }
+
+    function toggleConnection(id) {
+      const conn = state.connections.find(x => x.id === id);
+      if (!conn) return;
+      conn.connected = !conn.connected;
+      showToast(`${conn.name} ${conn.connected ? 'connected (Demo).' : 'disconnected.'}`, conn.connected ? 'success' : 'info');
+      renderWizard();
+    }
+
+    function testAiService(name, creditCost = 0, moduleId = null) {
+      openModal(`
+        <div class="text-center space-y-4 py-4">
+          <div class="w-12 h-12 mx-auto rounded-full border-4 border-sky-100 border-t-pink-400 animate-spin"></div>
+          <h3 class="font-bold text-ink-light">Testing ${name}...</h3>
+          <p class="text-xs text-ink-muted">Running simulated AI task${creditCost > 0 ? ` (${creditCost} credits)` : ''}.</p>
+        </div>
+      `);
+      setTimeout(() => {
+        if (creditCost > 0) {
+          const ok = deductCredits(creditCost, name, `Live Test: ${name}`);
+          if (!ok) {
+            closeModal();
+            return;
+          }
+        }
+        openModal(`
+          <div class="space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="font-bold text-slate-900">Test Preview — ${name}</h3>
+              <button onclick="closeModal()" class="text-ink-muted hover:text-pink-600 text-lg cursor-pointer">✕</button>
+            </div>
+            <div class="p-4 rounded-2xl bg-gradient-to-br from-[#E4F4FF] to-[#FCE4F2] border border-white text-xs text-ink-light space-y-2">
+              <p><strong class="text-sky-700">Sample Prompt:</strong> "Hi, do you have a facial slot tomorrow at 4 PM?"</p>
+              <p><strong class="text-pink-700">${state.config.aiName} (${state.config.replyStyle}):</strong> "Namaste! Yes, a relaxing Hydra Facial slot is open tomorrow at 4:00 PM at ${state.config.businessName}. Shall I reserve it for you?"</p>
+            </div>
+            <div class="flex items-center justify-between text-[11px] text-ink-muted">
+              <span>${creditCost > 0 ? `Deducted: 🪙 ${creditCost} Credits` : 'Preview Check Only'}</span>
+              <span class="font-semibold text-pink-700">Remaining: ${getRemainingCredits().toLocaleString()} cr</span>
+            </div>
+            <button onclick="closeModal()" class="btn-ai-gold w-full py-2.5 rounded-xl text-xs cursor-pointer">Done</button>
+          </div>
+        `);
+      }, 700);
+    }
+
+    function activateAiEmployee() {
+      state.aiActivated = true;
+      showToast(`${state.config.aiName} AI Employee is now active!`, 'success');
+      switchView('dashboard');
+    }
+
+    function openModuleQuickConfig(id) {
+      const m = state.modules.find(x => x.id === id);
+      if (!m) return;
+      openModal(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <span class="text-2xl">${m.icon}</span>
+              <h3 class="font-bold text-ink-light">${m.name}</h3>
+            </div>
+            <button onclick="closeModal()" class="text-ink-muted hover:text-pink-600 text-lg cursor-pointer">✕</button>
+          </div>
+          <p class="text-xs text-ink-muted">${m.desc}</p>
+          <div class="grid grid-cols-2 gap-3 text-xs">
+            <div class="p-3 rounded-xl bg-[#FCE4F2]/70 border border-pink-200">
+              <p class="text-ink-muted">Credit Cost</p>
+              <p class="font-bold text-pink-700 mt-0.5">🪙 ${m.creditCost} / task</p>
+            </div>
+            <div class="p-3 rounded-xl bg-[#E4F4FF]/80 border border-sky-200">
+              <p class="text-ink-muted">Tasks Completed</p>
+              <p class="font-bold text-sky-800 mt-0.5">${m.tasks}</p>
+            </div>
+          </div>
+          <label class="block text-xs font-semibold text-ink-muted">Auto-Reply Fallback Message</label>
+          <textarea rows="2" class="dark-input w-full px-3 py-2 rounded-xl text-xs">Thanks for reaching out! Our team will confirm this shortly.</textarea>
+          <div class="flex justify-end gap-2">
+            <button onclick="closeModal()" class="btn-dark-3d px-4 py-2 rounded-xl text-xs font-semibold">Cancel</button>
+            <button onclick="closeModal(); showToast('Quick config saved for ${m.name}.', 'success');" class="btn-ai-gold px-4 py-2 rounded-xl text-xs cursor-pointer">Save Config</button>
+          </div>
+        </div>
+      `);
+    }
+
+    // =========================================================================
+    // VIEW 3: CENTRAL AI DASHBOARD + 3D AI CREDIT WALLET
+    // =========================================================================
+    function switchDashTab(tab) {
+      state.dashTab = tab;
+      renderDashboard();
+    }
+
+    function renderCreditWallet() {
+      const rem = getRemainingCredits();
+      const pct = getCreditPercent();
+      const isLow = pct < 20 && rem > 0;
+      const isEmpty = rem === 0;
+
+      document.getElementById('credit-wallet-container').innerHTML = `
+        <div class="glass-card glass-card-hover p-5 sm:p-6 border-white relative overflow-hidden">
+          <div class="absolute -right-12 -top-12 w-56 h-56 rounded-full bg-[#F7A8D8]/25 blur-3xl pointer-events-none"></div>
+          <div class="absolute -left-12 -bottom-12 w-56 h-56 rounded-full bg-[#78C8F5]/25 blur-3xl pointer-events-none"></div>
+
+          ${isLow ? `
+            <div class="mb-4 px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-300 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-800">
+              <span>⚠️ <strong>Low Balance Auto-Alert:</strong> You have less than 20% (${rem.toLocaleString()} credits) left. Top up to avoid auto-pause.</span>
+              <button onclick="openTopUpModal()" class="font-bold text-pink-700 underline cursor-pointer">Top Up Now</button>
+            </div>
+          ` : ''}
+
+          <div class="relative flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div class="space-y-1.5">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs font-bold uppercase tracking-widest text-sky-700">3D AI Credit Wallet</span>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#FCE4F2] text-pink-700 border border-[#F7A8D8]">${state.activePlan} Plan</span>
+                ${isEmpty ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700 border border-rose-200">Auto-Paused</span>` : ''}
+              </div>
+              <div class="flex items-baseline gap-2.5">
+                <span class="text-3xl sm:text-4xl font-extrabold text-gold-gradient">${rem.toLocaleString()}</span>
+                <span class="text-sm text-ink-muted font-semibold">/ ${state.totalCredits.toLocaleString()} credits remaining</span>
+              </div>
+              <p class="text-xs text-ink-muted">Used this cycle: <strong class="text-ink-light">${state.usedCredits.toLocaleString()} credits</strong> • Allotted by Admin based on ${state.activePlan} plan</p>
+            </div>
+
+            <div class="flex-1 max-w-md w-full space-y-2.5">
+              <div class="flex justify-between text-xs font-bold">
+                <span class="text-ink-muted">Wallet Health</span>
+                <span class="${isEmpty ? 'text-rose-600' : isLow ? 'text-amber-600' : 'text-sky-700'}">${pct}% Left</span>
+              </div>
+              <div class="w-full h-3.5 rounded-full bg-white border border-sky-200 overflow-hidden shadow-inner p-0.5">
+                <div class="h-full rounded-full transition-all duration-500"
+                     style="width: ${pct}%; background: ${isEmpty ? '#fb7185' : isLow ? 'linear-gradient(90deg, #f59e0b, #fbbf24)' : 'linear-gradient(90deg, #78C8F5, #C8B8FF, #F7A8D8)'}; box-shadow: 0 0 10px rgba(120,200,245,0.45);"></div>
+              </div>
+              <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+                <button onclick="openTopUpModal()" class="btn-ai-gold px-4 py-1.5 rounded-xl text-xs cursor-pointer">🪙 Buy Extra Credits</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderDashboard() {
+      document.getElementById('dash-ai-name').textContent = `${state.config.aiName} AI Employee`;
+      document.getElementById('dash-biz-name').textContent = state.config.businessName;
+      renderCreditWallet();
+
+      document.querySelectorAll('.dash-tab').forEach(btn => {
+        if (btn.dataset.dashtab === state.dashTab) {
+          btn.className = 'dash-tab px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold whitespace-nowrap transition-all text-slate-900 shadow-sm border border-white';
+          btn.style.background = 'linear-gradient(135deg, #78C8F5, #F7A8D8)';
+        } else {
+          btn.className = 'dash-tab px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all bg-white/80 text-ink-muted hover:text-slate-900 border border-sky-200/70';
+          btn.style.background = '';
+        }
+      });
+
+      const el = document.getElementById('dashboard-tab-content');
+
+      if (state.dashTab === 'overview') {
+        const kpis = [
+          { label: 'AI Employee Status', val: (!state.adminGlobalEnabled || getRemainingCredits() === 0) ? 'Paused' : 'Online', icon: '🤖' },
+          { label: 'Total Tasks Completed', val: (1022 + state.workLogs.length - 7).toLocaleString(), icon: '✅' },
+          { label: 'WhatsApp Replies', val: '428', icon: '💬' },
+          { label: 'Calls Handled', val: '94', icon: '📞' },
+          { label: 'Bookings Managed', val: '186', icon: '📅' },
+          { label: 'Bills Generated', val: '134', icon: '🧾' },
+          { label: 'Pending Approvals', val: '3', icon: '🛡️' },
+          { label: 'Credits Left', val: getRemainingCredits().toLocaleString(), icon: '🪙' },
+        ];
+        el.innerHTML = `
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 fade-in-up">
+            ${kpis.map(k => `
+              <div class="glass-card glass-card-hover p-5">
+                <div class="flex items-center justify-between">
+                  <span class="text-2xl">${k.icon}</span>
+                  <span class="text-[10px] font-bold uppercase text-sky-600">Live</span>
+                </div>
+                <p class="text-2xl sm:text-3xl font-extrabold text-gold-gradient mt-3">${k.val}</p>
+                <p class="text-xs font-semibold text-ink-muted mt-1">${k.label}</p>
+              </div>
+            `).join('')}
+          </div>
+
+          <!-- Live Credit Deduction Task Simulator -->
+          <div class="glass-card p-6 mt-5 fade-in-up border-white">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+              <div>
+                <h3 class="font-bold text-ink-light">⚡ Live Task Simulator (Real Credit Deduction)</h3>
+                <p class="text-xs text-ink-muted">Click any task below to run it and watch your AI Credit Wallet update instantly.</p>
+              </div>
+              <span class="text-xs font-bold text-pink-700">Balance: 🪙 ${getRemainingCredits().toLocaleString()} cr</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              ${[
+                { name: 'WhatsApp AI Assistant', label: 'Send Bridal Reply', cost: 2, icon: '💬' },
+                { name: 'Automatic Booking Management', label: 'Confirm Appointment', cost: 3, icon: '📅' },
+                { name: 'Daily Business Reports', label: 'Generate EOD Report', cost: 5, icon: '📊' },
+                { name: 'AI Voice Calling', label: 'Handle Reminder Call', cost: 10, icon: '📞' },
+              ].map(t => `
+                <button onclick="deductCredits(${t.cost}, '${t.name}', '${t.label}')" class="btn-dark-3d p-3.5 rounded-2xl text-left flex items-center justify-between gap-2 cursor-pointer">
+                  <div class="min-w-0">
+                    <p class="text-xs font-bold text-ink-light truncate">${t.icon} ${t.label}</p>
+                    <p class="text-[11px] text-ink-muted truncate">${t.name}</p>
+                  </div>
+                  <span class="px-2 py-1 rounded-lg bg-[#FCE4F2] text-pink-700 text-[10px] font-extrabold whitespace-nowrap">-${t.cost} cr</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="glass-card p-6 mt-5 fade-in-up">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-bold text-ink-light">Recent AI Activity</h3>
+              <button onclick="switchDashTab('reports')" class="text-xs font-bold text-sky-700 hover:underline cursor-pointer">View All Reports →</button>
+            </div>
+            <div class="space-y-2.5">
+              ${state.workLogs.slice(0, 4).map(log => `
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3.5 rounded-2xl bg-white/85 border border-sky-100">
+                  <div>
+                    <p class="text-sm font-bold text-ink-light">${log.task}</p>
+                    <p class="text-xs text-ink-muted">${log.feature} • ${log.time}</p>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    ${log.credits > 0 ? `<span class="text-[11px] font-bold text-pink-700">-${log.credits} cr</span>` : ''}
+                    <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                      log.status === 'Completed' ? 'bg-emerald-100 text-emerald-700 border border-emerald-200' :
+                      log.status === 'Failed' ? 'bg-rose-100 text-rose-700 border border-rose-200' :
+                      'bg-amber-100 text-amber-700 border border-amber-200'
+                    }">${log.status}</span>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      else if (state.dashTab === 'reports') {
+        const filtered = state.reportFilter === 'Daily'
+          ? state.workLogs.filter(l => l.period === 'Daily')
+          : state.reportFilter === 'Weekly'
+          ? state.workLogs.filter(l => l.period === 'Daily' || l.period === 'Weekly')
+          : state.workLogs;
+
+        el.innerHTML = `
+          <div class="glass-card p-6 space-y-5 fade-in-up">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <h3 class="font-bold text-ink-light text-lg">Work Reports & Activity Log</h3>
+              <div class="flex items-center gap-1.5 bg-white/90 p-1 rounded-xl border border-sky-200">
+                ${['Daily', 'Weekly', 'Monthly'].map(f => `
+                  <button onclick="state.reportFilter='${f}'; renderDashboard();" class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    state.reportFilter === f ? 'bg-gradient-to-r from-[#78C8F5] to-[#F7A8D8] text-slate-900 shadow-sm' : 'text-ink-muted hover:text-slate-900'
+                  }">${f}</button>
+                `).join('')}
+              </div>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead>
+                  <tr class="text-sky-700 uppercase tracking-wider border-b border-sky-100">
+                    <th class="py-3 pr-4">Task Name</th>
+                    <th class="py-3 pr-4">Feature</th>
+                    <th class="py-3 pr-4">Credits</th>
+                    <th class="py-3 pr-4">Date & Time</th>
+                    <th class="py-3 pr-4">Status</th>
+                    <th class="py-3">Customer Ref</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-sky-100/70">
+                  ${filtered.map(l => `
+                    <tr class="hover:bg-[#E4F4FF]/40 transition">
+                      <td class="py-3.5 pr-4 font-bold text-ink-light">${l.task}</td>
+                      <td class="py-3.5 pr-4 text-ink-muted">${l.feature}</td>
+                      <td class="py-3.5 pr-4 font-bold text-pink-700">${l.credits > 0 ? `-${l.credits} cr` : '—'}</td>
+                      <td class="py-3.5 pr-4 text-ink-muted">${l.time}</td>
+                      <td class="py-3.5 pr-4">
+                        <span class="px-2.5 py-0.5 rounded-full font-bold ${
+                          l.status === 'Completed' ? 'bg-emerald-100 text-emerald-700' :
+                          l.status === 'Failed' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'
+                        }">${l.status}</span>
+                      </td>
+                      <td class="py-3.5 font-mono text-ink-muted">${l.ref}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+
+      else if (state.dashTab === 'features') {
+        const list = state.modules.filter(m => m.adminEnabled);
+        el.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 fade-in-up">
+            ${list.map(m => `
+              <div class="glass-card glass-card-hover p-5 flex flex-col justify-between gap-4">
+                <div class="flex items-start justify-between">
+                  <div class="flex items-center gap-3">
+                    <span class="text-2xl">${m.icon}</span>
+                    <div>
+                      <h4 class="font-bold text-ink-light text-sm">${m.name}</h4>
+                      <span class="text-[11px] font-bold text-pink-700">🪙 ${m.creditCost} credits / task</span>
+                    </div>
+                  </div>
+                  <label class="toggle-switch">
+                    <input type="checkbox" ${m.enabled ? 'checked' : ''} onchange="toggleDashModule('${m.id}', this.checked)" />
+                    <span class="toggle-slider"></span>
+                  </label>
+                </div>
+                <div class="flex items-center gap-2 pt-2 border-t border-sky-100">
+                  <button onclick="openModuleQuickConfig('${m.id}')" class="btn-dark-3d flex-1 py-2 rounded-xl text-xs font-semibold cursor-pointer">Configure</button>
+                  <button onclick="testAiService('${m.name}', ${m.creditCost}, '${m.id}')" class="flex-1 py-2 rounded-xl bg-[#FCE4F2] text-pink-700 border border-[#F7A8D8] hover:bg-pink-200/60 text-xs font-bold cursor-pointer">Run (-${m.creditCost} cr)</button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      }
+
+      else if (state.dashTab === 'expenses') {
+        const activeExpenses = state.modules.filter(m => m.actualCost > 0);
+        const total = activeExpenses.reduce((s, m) => s + m.actualCost, 0);
+        el.innerHTML = `
+          <div class="space-y-5 fade-in-up">
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div class="glass-card p-5">
+                <p class="text-xs font-semibold text-ink-muted">Daily Expense</p>
+                <p class="text-2xl font-extrabold text-gold-gradient mt-1">₹${Math.round(total / 25)}</p>
+              </div>
+              <div class="glass-card p-5">
+                <p class="text-xs font-semibold text-ink-muted">Weekly Expense</p>
+                <p class="text-2xl font-extrabold text-gold-gradient mt-1">₹${Math.round(total / 4)}</p>
+              </div>
+              <div class="glass-card p-5">
+                <p class="text-xs font-semibold text-ink-muted">Monthly Total</p>
+                <p class="text-2xl font-extrabold text-gold-gradient mt-1">₹${total.toLocaleString('en-IN')}</p>
+              </div>
+              <div class="glass-card p-5 border-pink-200">
+                <p class="text-xs font-semibold text-pink-700">Credits Used</p>
+                <p class="text-2xl font-extrabold text-ink-light mt-1">🪙 ${state.usedCredits.toLocaleString()}</p>
+              </div>
+            </div>
+
+            <div class="glass-card p-6">
+              <div class="flex items-center justify-between mb-4">
+                <h3 class="font-bold text-ink-light">Feature-Wise Expense & Credit Breakdown</h3>
+                <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#E4F4FF] text-sky-700 border border-sky-200">Actual vs Estimated</span>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                  <thead>
+                    <tr class="text-sky-700 uppercase border-b border-sky-100">
+                      <th class="py-3">Feature</th>
+                      <th class="py-3">Credit Cost</th>
+                      <th class="py-3">Estimated</th>
+                      <th class="py-3">Actual</th>
+                      <th class="py-3">Tasks</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-sky-100/70">
+                    ${activeExpenses.map(m => `
+                      <tr>
+                        <td class="py-3 font-bold text-ink-light">${m.icon} ${m.name}</td>
+                        <td class="py-3 font-bold text-pink-700">🪙 ${m.creditCost} / task</td>
+                        <td class="py-3 text-ink-muted">${m.estCost}</td>
+                        <td class="py-3 font-bold text-ink-light">₹${m.actualCost}</td>
+                        <td class="py-3 text-ink-muted">${m.tasks}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      else if (state.dashTab === 'analytics') {
+        el.innerHTML = `
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 fade-in-up">
+            <div class="glass-card p-6">
+              <h3 class="font-bold text-ink-light mb-4">Daily AI Activity (Tasks)</h3>
+              <div class="h-64"><canvas id="chart-daily"></canvas></div>
+            </div>
+            <div class="glass-card p-6">
+              <h3 class="font-bold text-ink-light mb-4">Weekly Performance Trend</h3>
+              <div class="h-64"><canvas id="chart-perf"></canvas></div>
+            </div>
+            <div class="glass-card p-6">
+              <h3 class="font-bold text-ink-light mb-4">Feature-Wise Expense Comparison (₹)</h3>
+              <div class="h-64"><canvas id="chart-exp"></canvas></div>
+            </div>
+            <div class="glass-card p-6">
+              <h3 class="font-bold text-ink-light mb-4">Completed vs Pending vs Failed</h3>
+              <div class="h-64 flex items-center justify-center"><canvas id="chart-donut"></canvas></div>
+            </div>
+          </div>
+        `;
+        setTimeout(renderAnalyticsCharts, 60);
+      }
+    }
+
+    function toggleDashModule(id, val) {
+      const m = state.modules.find(x => x.id === id);
+      if (!m) return;
+      m.enabled = val;
+      if (val) m.added = true;
+      showToast(`${m.name} ${val ? 'enabled' : 'disabled'}.`, 'info');
+      renderDashboard();
+    }
+
+    function renderAnalyticsCharts() {
+      Object.values(state.charts).forEach(c => c && c.destroy());
+      const sky = '#78C8F5', pink = '#F7A8D8', lavender = '#C8B8FF', skyDeep = '#38BDF8', pinkDeep = '#EC4899';
+      const tickColor = '#475569';
+      const gridColor = 'rgba(120, 160, 210, 0.16)';
+
+      const baseScales = {
+        x: { ticks: { color: tickColor }, grid: { color: gridColor } },
+        y: { ticks: { color: tickColor }, grid: { color: gridColor } },
+      };
+
+      const c1 = document.getElementById('chart-daily');
+      if (c1) state.charts.daily = new Chart(c1, {
+        type: 'bar',
+        data: {
+          labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+          datasets: [{ label: 'Tasks', data: [120, 145, 132, 168, 194, 155, 108], backgroundColor: [sky, pink, lavender, skyDeep, pink, sky, lavender], borderRadius: 10 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: baseScales }
+      });
+
+      const c2 = document.getElementById('chart-perf');
+      if (c2) state.charts.perf = new Chart(c2, {
+        type: 'line',
+        data: {
+          labels: ['W1', 'W2', 'W3', 'W4'],
+          datasets: [{ label: 'Efficiency %', data: [84, 88, 93, 97], borderColor: pinkDeep, backgroundColor: 'rgba(247,168,216,0.28)', fill: true, tension: 0.4, pointBackgroundColor: skyDeep }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: baseScales }
+      });
+
+      const c3 = document.getElementById('chart-exp');
+      if (c3) state.charts.exp = new Chart(c3, {
+        type: 'bar',
+        data: {
+          labels: ['WhatsApp', 'Voice', 'Email', 'Booking', 'Billing', 'Google'],
+          datasets: [{ label: '₹ Spent', data: [312, 620, 145, 240, 190, 110], backgroundColor: [sky, pink, lavender, skyDeep, pink, lavender], borderRadius: 8 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: baseScales }
+      });
+
+      const c4 = document.getElementById('chart-donut');
+      if (c4) state.charts.donut = new Chart(c4, {
+        type: 'doughnut',
+        data: {
+          labels: ['Completed', 'Pending Approval', 'Failed'],
+          datasets: [{ data: [1022, 3, 4], backgroundColor: [sky, pink, '#CBD5E1'], borderWidth: 2, borderColor: '#FFFFFF' }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, cutout: '68%', plugins: { legend: { labels: { color: tickColor } } } }
+      });
+    }
+
+    // =========================================================================
+    // VIEW 4: ADMIN CONTROL PANEL (PLAN & CREDIT MANAGEMENT)
+    // =========================================================================
+    function toggleGlobalAi(enabled) {
+      state.adminGlobalEnabled = enabled;
+      updateGlobalStatus();
+      showToast(`Global AI Agent System ${enabled ? 'enabled' : 'disabled'} by Admin.`, enabled ? 'success' : 'warn');
+      renderAdmin();
+    }
+
+    function toggleAdminModule(id, enabled) {
+      const m = state.modules.find(x => x.id === id);
+      if (!m) return;
+      m.adminEnabled = enabled;
+      showToast(`Admin ${enabled ? 'enabled' : 'locked'} ${m.name} globally.`, 'info');
+    }
+
+    function adminSwitchPlan(planKey) {
+      const p = PLANS[planKey];
+      if (!p) return;
+      state.activePlan = planKey;
+      state.totalCredits = p.monthlyCredits;
+      if (state.usedCredits > state.totalCredits) state.usedCredits = state.totalCredits;
+      state.auditLogs.unshift({
+        time: 'Just now',
+        event: 'Admin Plan Changed',
+        actor: 'Admin',
+        detail: `Switched to ${planKey} (${p.monthlyCredits.toLocaleString()} credits)`,
+        type: 'ok'
+      });
+      updateGlobalStatus();
+      showToast(`Vendor plan updated to ${planKey} (${p.monthlyCredits.toLocaleString()} credits).`, 'success');
+      renderAdmin();
+    }
+
+    function adminAddBonusCredits(amount) {
+      state.totalCredits += amount;
+      state.auditLogs.unshift({
+        time: 'Just now',
+        event: 'Admin Bonus Credits',
+        actor: 'Admin',
+        detail: `Added +${amount.toLocaleString()} bonus credits`,
+        type: 'ok'
+      });
+      updateGlobalStatus();
+      showToast(`Admin added +${amount.toLocaleString()} bonus credits!`, 'success');
+      renderAdmin();
+    }
+
+    function adminSetCustomLimit() {
+      const val = parseInt(document.getElementById('admin-custom-limit').value, 10);
+      if (isNaN(val) || val < 0) {
+        showToast('Please enter a valid credit limit.', 'error');
+        return;
+      }
+      state.totalCredits = val;
+      if (state.usedCredits > val) state.usedCredits = val;
+      updateGlobalStatus();
+      showToast(`Custom credit limit set to ${val.toLocaleString()}.`, 'success');
+      renderAdmin();
+    }
+
+    function renderAdmin() {
+      document.getElementById('admin-global-toggle').checked = state.adminGlobalEnabled;
+      const rem = getRemainingCredits();
+      document.getElementById('admin-content').innerHTML = `
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div class="glass-card p-5 space-y-3">
+            <p class="text-xs font-semibold text-sky-700 uppercase tracking-wider">Vendor Subscription Plan</p>
+            <div class="flex flex-wrap gap-2">
+              ${Object.keys(PLANS).map(p => `
+                <button onclick="adminSwitchPlan('${p}')" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition ${
+                  state.activePlan === p ? 'btn-ai-gold' : 'btn-dark-3d'
+                }">${p}</button>
+              `).join('')}
+            </div>
+            <p class="text-xs text-ink-muted">Active quota: <strong class="text-pink-700">${PLANS[state.activePlan].monthlyCredits.toLocaleString()} cr/mo</strong> (${PLANS[state.activePlan].price})</p>
+          </div>
+
+          <div class="glass-card p-5 space-y-3">
+            <p class="text-xs font-semibold text-pink-700 uppercase tracking-wider">Add Bonus Credits</p>
+            <div class="flex items-center gap-2">
+              <button onclick="adminAddBonusCredits(500)" class="btn-ai-gold px-3.5 py-2 rounded-xl text-xs cursor-pointer">+500 Credits</button>
+              <button onclick="adminAddBonusCredits(1000)" class="btn-ai-gold px-3.5 py-2 rounded-xl text-xs cursor-pointer">+1,000 Credits</button>
+            </div>
+            <p class="text-xs text-ink-muted">Remaining Balance: <strong class="text-slate-900">🪙 ${rem.toLocaleString()} / ${state.totalCredits.toLocaleString()}</strong></p>
+          </div>
+
+          <div class="glass-card p-5 space-y-3">
+            <p class="text-xs font-semibold text-sky-700 uppercase tracking-wider">Set Custom Credit Limit</p>
+            <div class="flex items-center gap-2">
+              <input id="admin-custom-limit" type="number" min="0" value="${state.totalCredits}" class="dark-input w-full px-3 py-2 rounded-xl text-xs" />
+              <button onclick="adminSetCustomLimit()" class="btn-dark-3d px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap cursor-pointer">Apply</button>
+            </div>
+            <p class="text-xs text-ink-muted">Used: <strong class="text-ink-light">${state.usedCredits.toLocaleString()}</strong> • Override any time</p>
+          </div>
+        </div>
+
+        <div class="glass-card p-6 space-y-4">
+          <h3 class="font-bold text-ink-light">Module Availability Controls (Admin Overrides Vendor)</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            ${state.modules.map(m => `
+              <div class="flex items-center justify-between p-3.5 rounded-2xl bg-white/85 border border-sky-100">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span class="text-lg">${m.icon}</span>
+                  <div class="min-w-0">
+                    <p class="text-xs font-bold text-ink-light truncate">${m.name}</p>
+                    <p class="text-[10px] text-pink-700">🪙 ${m.creditCost} cr/task</p>
+                  </div>
+                </div>
+                <label class="toggle-switch">
+                  <input type="checkbox" ${m.adminEnabled ? 'checked' : ''} onchange="toggleAdminModule('${m.id}', this.checked)" />
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="glass-card p-6 space-y-3">
+          <h3 class="font-bold text-ink-light">Audit & Safety Activity Logs</h3>
+          <div class="space-y-2">
+            ${state.auditLogs.slice(0, 6).map(log => `
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-white/85 border border-sky-100 text-xs">
+                <div class="flex items-center gap-2.5">
+                  <span class="w-2 h-2 rounded-full ${log.type === 'ok' ? 'bg-sky-400' : log.type === 'warn' ? 'bg-amber-400' : 'bg-rose-400'}"></span>
+                  <span class="font-bold text-ink-light">${log.event}</span>
+                  <span class="text-ink-muted">— ${log.detail}</span>
+                </div>
+                <span class="text-ink-muted whitespace-nowrap">${log.actor} • ${log.time}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // Initialize App
+    window.addEventListener('DOMContentLoaded', () => {
+      switchView('profile');
+    });
+  </script>
+</body>
+</html>

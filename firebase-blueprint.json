@@ -1,0 +1,300 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Authenticated vendor or user account with business details, Google Business import data, and legal policies.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 254 },
+        "authEmail": { "type": "string", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 2048 },
+        "phoneNumber": { "type": "string", "maxLength": 32 },
+        "role": { "type": "string", "enum": ["user", "vendor", "staff", "ambassador", "admin"] },
+        "wallet": { "type": "number" },
+        "loginMethod": { "type": "string", "maxLength": 64 },
+        "provider": { "type": "string", "maxLength": 64 },
+        "emailVerified": { "type": "boolean" },
+        "businessDetails": { "type": "object" },
+        "softwareLocks": { "type": "object" },
+        "pinnedTools": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid"]
+    },
+    "CatalogueItem": {
+      "title": "Catalogue Item",
+      "description": "Vendor product or service listed inside My Catalogue and Catalog Manager.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["Product", "Service", "Product + Service", "Combo", "Subscription", "Digital", "Appointment"] },
+        "name": { "type": "string", "maxLength": 200 },
+        "sku": { "type": "string", "maxLength": 64 },
+        "category": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "images": { "type": "array" },
+        "mrp": { "type": "string", "maxLength": 32 },
+        "price": { "type": "string", "maxLength": 32 },
+        "stock": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["DRAFT", "READY FOR REVIEW", "UNDER REVIEW", "APPROVED", "PUBLISHED", "UNPUBLISHED", "REJECTED", "NEEDS CHANGES", "ARCHIVED"] },
+        "isDhamakaOffer": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name"]
+    },
+    "VendorSubResource": {
+      "title": "Vendor Sub-Collection Record",
+      "description": "Private operational records owned by a vendor (categories, invoices, purchases, expenses, bookings, contacts, groups, staff, stores, promotions, socialPosts, integrations, sync history).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 200 },
+        "title": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "AdminUser": {
+      "title": "Admin User",
+      "description": "Trusted administrative identity document used for server-enforced RBAC.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 254 },
+        "role": { "type": "string", "enum": ["super_admin", "admin", "manager", "staff"] },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role"]
+    },
+    "SystemConfig": {
+      "title": "System Configuration",
+      "description": "Global platform configuration documents (global banner, website, seo, social, restricted apis/gateways).",
+      "type": "object",
+      "properties": {
+        "isGlobalBannerActive": { "type": "boolean" },
+        "globalBannerMessage": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "WithdrawalRequest": {
+      "title": "Withdrawal Request",
+      "description": "Payout withdrawal request submitted by an ambassador or vendor.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ambassadorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "Pending", "approved", "paid", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["amount", "status"]
+    },
+    "OperationalDocument": {
+      "title": "Operational Document",
+      "description": "Shared or user-owned operational document (orders, bookings, invoices, jobs, job applications, workers, ambassadors, sena_members, referred_vendors, promo_campaigns, chats, albums).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "vendorId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "agentId": { "type": "string", "maxLength": 128 },
+        "referrerUid": { "type": "string", "maxLength": 128 },
+        "postedBy": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "maxLength": 64 },
+        "isActive": { "type": "boolean" },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user & vendor profile document containing businessDetails, Google Business data, and store policies."
+    },
+    "/users/{userId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/CatalogueItem" },
+      "description": "Vendor catalogue products and services."
+    },
+    "/users/{userId}/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/VendorSubResource" },
+      "description": "Vendor catalogue categories."
+    },
+    "/users/{userId}/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/VendorSubResource" },
+      "description": "Vendor Bill Book invoices."
+    },
+    "/users/{userId}/purchases/{purchaseId}": {
+      "schema": { "$ref": "#/entities/VendorSubResource" },
+      "description": "Vendor purchase register entries."
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/VendorSubResource" },
+      "description": "Vendor expense entries."
+    },
+    "/users/{userId}/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/VendorSubResource" },
+      "description": "Vendor bookings and appointments."
+    },
+    "/users/{userId}/contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/VendorSubResource" },
+      "description": "Vendor client book contacts (and nested notes/timeline)."
+    },
+    "/users/{userId}/groups/{groupId}": {
+      "schema": { "$ref": "#/entities/VendorSubResource" },
+      "description": "Vendor client groups."
+    },
+    "/users/{userId}/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/VendorSubResource" },
+      "description": "Vendor staff members."
+    },
+    "/users/{userId}/stores/{storeId}": {
+      "schema": { "$ref": "#/entities/VendorSubResource" },
+      "description": "Vendor store locations."
+    },
+    "/users/{userId}/promotions/{promoId}": {
+      "schema": { "$ref": "#/entities/VendorSubResource" },
+      "description": "Vendor promotional campaigns."
+    },
+    "/users/{userId}/socialPosts/{postId}": {
+      "schema": { "$ref": "#/entities/VendorSubResource" },
+      "description": "Vendor scheduled and published social posts."
+    },
+    "/users/{userId}/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/VendorSubResource" },
+      "description": "Vendor AI assistant chat threads and nested messages."
+    },
+    "/users/{userId}/config/{configId}": {
+      "schema": { "$ref": "#/entities/VendorSubResource" },
+      "description": "Vendor automation and workspace settings."
+    },
+    "/users/{userId}/integrations/{integrationId}": {
+      "schema": { "$ref": "#/entities/VendorSubResource" },
+      "description": "Connected third-party integrations such as Google Business Profile."
+    },
+    "/users/{userId}/google_sync_history/{logId}": {
+      "schema": { "$ref": "#/entities/VendorSubResource" },
+      "description": "Google Business Profile import and sync history logs."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Trusted platform admin registry."
+    },
+    "/system_config/{configId}": {
+      "schema": { "$ref": "#/entities/SystemConfig" },
+      "description": "System-wide configuration documents."
+    },
+    "/withdrawals/{withdrawalId}": {
+      "schema": { "$ref": "#/entities/WithdrawalRequest" },
+      "description": "Ambassador and vendor withdrawal requests."
+    },
+    "/workers/{workerId}": {
+      "schema": { "$ref": "#/entities/OperationalDocument" },
+      "description": "Worker onboarding and profile records."
+    },
+    "/ambassadors/{ambassadorId}": {
+      "schema": { "$ref": "#/entities/OperationalDocument" },
+      "description": "Ambassador partner profiles."
+    },
+    "/sena_members/{memberId}": {
+      "schema": { "$ref": "#/entities/OperationalDocument" },
+      "description": "Partner network member profiles."
+    },
+    "/jobs/{jobId}": {
+      "schema": { "$ref": "#/entities/OperationalDocument" },
+      "description": "Job postings."
+    },
+    "/job_applications/{applicationId}": {
+      "schema": { "$ref": "#/entities/OperationalDocument" },
+      "description": "Job applications and admin notes."
+    },
+    "/vendor_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/OperationalDocument" },
+      "description": "Vendor onboarding and verification requests."
+    },
+    "/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/OperationalDocument" },
+      "description": "Direct messaging threads and messages."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/OperationalDocument" },
+      "description": "Global platform catalog products."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/OperationalDocument" },
+      "description": "Global platform categories."
+    },
+    "/services/{serviceId}": {
+      "schema": { "$ref": "#/entities/OperationalDocument" },
+      "description": "Global platform services."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/OperationalDocument" },
+      "description": "Customer and vendor orders."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/OperationalDocument" },
+      "description": "Platform bookings."
+    },
+    "/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/OperationalDocument" },
+      "description": "Top-level invoices."
+    },
+    "/albums/{albumId}": {
+      "schema": { "$ref": "#/entities/OperationalDocument" },
+      "description": "Digital showcase albums."
+    },
+    "/ads/{adId}": {
+      "schema": { "$ref": "#/entities/OperationalDocument" },
+      "description": "Platform promotional ads."
+    },
+    "/coupons/{couponId}": {
+      "schema": { "$ref": "#/entities/OperationalDocument" },
+      "description": "Discount coupons."
+    },
+    "/promo_campaigns/{campaignId}": {
+      "schema": { "$ref": "#/entities/OperationalDocument" },
+      "description": "Promotional campaigns."
+    },
+    "/promo_codes/{code}": {
+      "schema": { "$ref": "#/entities/OperationalDocument" },
+      "description": "Redeemable promo codes."
+    },
+    "/subscription_plans/{planId}": {
+      "schema": { "$ref": "#/entities/OperationalDocument" },
+      "description": "Subscription plans."
+    },
+    "/referred_vendors/{refId}": {
+      "schema": { "$ref": "#/entities/OperationalDocument" },
+      "description": "Referral attribution records."
+    },
+    "/api_integrations/{id}": {
+      "schema": { "$ref": "#/entities/OperationalDocument" },
+      "description": "Admin-only API integration vault."
+    },
+    "/api_audit_logs/{id}": {
+      "schema": { "$ref": "#/entities/OperationalDocument" },
+      "description": "Admin-only API audit logs."
+    },
+    "/admin_sessions/{id}": {
+      "schema": { "$ref": "#/entities/OperationalDocument" },
+      "description": "Admin-only session monitoring logs."
+    },
+    "/admin_notifications/{id}": {
+      "schema": { "$ref": "#/entities/OperationalDocument" },
+      "description": "Admin-only notifications."
+    },
+    "/referral_sync_logs/{id}": {
+      "schema": { "$ref": "#/entities/OperationalDocument" },
+      "description": "Admin-only referral sync logs."
+    }
+  }
+}

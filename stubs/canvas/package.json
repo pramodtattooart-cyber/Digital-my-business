@@ -1,0 +1,6 @@
+{
+  "name": "canvas",
+  "version": "2.11.2",
+  "description": "No-op stub for optional Node canvas dependency of fabric (browser-only usage)",
+  "main": "index.js"
+}

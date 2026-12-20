@@ -1,0 +1,500 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. GLOBAL SAFETY NET: Default deny everything unless explicitly permitted
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- HARDENED GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-\\.]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Verified Admin Gate: trusted /admins collection OR verified owner email (blocks unverified email spoofing)
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (
+          request.auth.token.email == 'pramodmehandiarts@gmail.com' &&
+          request.auth.token.email_verified == true
+        )
+      );
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data is map &&
+        (!('uid' in data) || data.uid == null || (data.uid is string && data.uid == userId && data.uid.size() <= 128)) &&
+        isValidOptionalString(data, 'email', 254) &&
+        isValidOptionalString(data, 'authEmail', 254) &&
+        isValidOptionalString(data, 'displayName', 120) &&
+        isValidOptionalString(data, 'photoURL', 2048) &&
+        isValidOptionalString(data, 'phoneNumber', 32) &&
+        isValidOptionalString(data, 'loginMethod', 64) &&
+        isValidOptionalString(data, 'provider', 64) &&
+        isValidOptionalString(data, 'agentReferralId', 64) &&
+        isValidOptionalString(data, 'agentName', 120) &&
+        isValidOptionalString(data, 'agentId', 128) &&
+        isValidOptionalString(data, 'referralVerifiedAt', 64) &&
+        isValidOptionalString(data, 'referralSyncStatus', 32) &&
+        isValidOptionalString(data, 'referralLastSyncAt', 64) &&
+        isValidOptionalString(data, 'referralSyncError', 500) &&
+        (!('emailVerified' in data) || data.emailVerified == null || data.emailVerified is bool) &&
+        (!('businessDetails' in data) || data.businessDetails == null || data.businessDetails is map) &&
+        (!('softwareLocks' in data) || data.softwareLocks == null || data.softwareLocks is map) &&
+        (!('pinnedTools' in data) || data.pinnedTools == null || (data.pinnedTools is list && data.pinnedTools.size() <= 50)) &&
+        (!('wallet' in data) || data.wallet == null || data.wallet is number) &&
+        (!('role' in data) || data.role == null || (data.role is string && data.role.size() <= 32)) &&
+        (!('isAdmin' in data) || data.isAdmin is bool);
+    }
+
+    function isSafeNewUserProfile(data, userId) {
+      return isValidUserProfile(data, userId) &&
+        (!('role' in data) || data.role == null || data.role in ['user', 'vendor']) &&
+        (!('wallet' in data) || data.wallet == null || data.wallet == 0) &&
+        (!('isAdmin' in data) || data.isAdmin == false);
+    }
+
+    function isValidCatalogueItem(data) {
+      return data is map &&
+        isValidOptionalString(data, 'name', 200) &&
+        isValidOptionalString(data, 'type', 64) &&
+        isValidOptionalString(data, 'sku', 64) &&
+        isValidOptionalString(data, 'category', 100) &&
+        isValidOptionalString(data, 'description', 2000) &&
+        isValidOptionalString(data, 'status', 32) &&
+        (!('images' in data) || data.images == null || (data.images is list && data.images.size() <= 20)) &&
+        (!('isDhamakaOffer' in data) || data.isDhamakaOffer == null || data.isDhamakaOffer is bool);
+    }
+
+    function isValidVendorSubDoc(data) {
+      return data is map &&
+        isValidOptionalString(data, 'name', 200) &&
+        isValidOptionalString(data, 'title', 200) &&
+        isValidOptionalString(data, 'status', 64) &&
+        isValidOptionalString(data, 'notes', 4000);
+    }
+
+    function isValidWithdrawalCreate(data) {
+      return data is map &&
+        ('amount' in data) && data.amount is number && data.amount > 0 && data.amount <= 10000000 &&
+        ('status' in data) && data.status in ['pending', 'Pending'] &&
+        (
+          (('userId' in data) && data.userId == request.auth.uid) ||
+          (('ambassadorId' in data) && data.ambassadorId == request.auth.uid) ||
+          (('uid' in data) && data.uid == request.auth.uid)
+        );
+    }
+
+    function isValidVendorRequestCreate(data) {
+      return data is map &&
+        ('status' in data) && data.status in ['pending', 'Pending'] &&
+        (!('userId' in data) || data.userId == request.auth.uid) &&
+        isValidOptionalString(data, 'businessName', 200);
+    }
+
+    function isChatParticipant(chatData) {
+      return isSignedIn() && (
+        (('participants' in chatData) && chatData.participants is list && request.auth.uid in chatData.participants) ||
+        (('vendorId' in chatData) && chatData.vendorId == request.auth.uid) ||
+        (('userId' in chatData) && chatData.userId == request.auth.uid)
+      );
+    }
+
+    // --- CONNECTION HEALTH CHECK ---
+    match /test/connection {
+      allow get: if isSignedIn();
+      allow list, write: if false;
+    }
+
+    // --- TRUSTED ADMIN REGISTRY ---
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isValidId(adminId) && isAdmin();
+    }
+
+    // --- SYSTEM CONFIG (SECRETS ISOLATED TO ADMINS ONLY) ---
+    match /system_config/{configId} {
+      allow get: if isValidId(configId) && (
+        (configId in ['global', 'website', 'seo', 'social']) ||
+        isAdmin()
+      );
+      allow list: if isAdmin();
+      allow create, update, delete: if isValidId(configId) && isAdmin();
+    }
+
+    // --- ADMIN-ONLY VAULT & AUDIT LOGS ---
+    match /api_integrations/{docId} {
+      allow get, create, update, delete: if isValidId(docId) && isAdmin();
+      allow list: if isAdmin();
+    }
+
+    match /api_audit_logs/{docId} {
+      allow get, create, update, delete: if isValidId(docId) && isAdmin();
+      allow list: if isAdmin();
+    }
+
+    match /admin_sessions/{docId} {
+      allow get, create, update, delete: if isValidId(docId) && isAdmin();
+      allow list: if isAdmin();
+    }
+
+    match /admin_notifications/{docId} {
+      allow get, create, update, delete: if isValidId(docId) && isAdmin();
+      allow list: if isAdmin();
+    }
+
+    match /referral_sync_logs/{docId} {
+      allow get, create, update, delete: if isValidId(docId) && isAdmin();
+      allow list: if isAdmin();
+    }
+
+    // --- USER & VENDOR PROFILES (STRICT PII ISOLATION & ANTI-ESCALATION) ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) && (
+        (isOwner(userId) && isSafeNewUserProfile(incoming(), userId)) ||
+        isAdmin()
+      );
+
+      allow update: if isValidId(userId) && isValidUserProfile(incoming(), userId) && (
+        isAdmin() ||
+        (
+          isOwner(userId) &&
+          !incoming().diff(existing()).affectedKeys().hasAny(['role', 'wallet', 'isAdmin', 'uid', 'createdAt'])
+        )
+      );
+
+      allow delete: if isValidId(userId) && isAdmin();
+
+      // Vendor Catalogue Items (Dedicated Strict Validation, Zero Overlap)
+      match /items/{itemId} {
+        allow get: if isValidId(userId) && isValidId(itemId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(itemId) && (isOwner(userId) || isAdmin()) && isValidCatalogueItem(incoming());
+        allow update: if isValidId(userId) && isValidId(itemId) && (isOwner(userId) || isAdmin()) && isValidCatalogueItem(incoming());
+        allow delete: if isValidId(userId) && isValidId(itemId) && (isOwner(userId) || isAdmin());
+      }
+
+      // Vendor Private Subcollections (Explicit Allowlist — No Overlap With /items)
+      match /{subcollection}/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) &&
+          subcollection in ['categories', 'invoices', 'purchases', 'expenses', 'bookings', 'contacts', 'groups', 'staff', 'stores', 'promotions', 'socialPosts', 'chats', 'config', 'integrations', 'google_sync_history'] &&
+          (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) &&
+          subcollection in ['categories', 'invoices', 'purchases', 'expenses', 'bookings', 'contacts', 'groups', 'staff', 'stores', 'promotions', 'socialPosts', 'chats', 'config', 'integrations', 'google_sync_history'] &&
+          (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(docId) &&
+          subcollection in ['categories', 'invoices', 'purchases', 'expenses', 'bookings', 'contacts', 'groups', 'staff', 'stores', 'promotions', 'socialPosts', 'chats', 'config', 'integrations', 'google_sync_history'] &&
+          (isOwner(userId) || isAdmin()) && isValidVendorSubDoc(incoming());
+        allow update: if isValidId(userId) && isValidId(docId) &&
+          subcollection in ['categories', 'invoices', 'purchases', 'expenses', 'bookings', 'contacts', 'groups', 'staff', 'stores', 'promotions', 'socialPosts', 'chats', 'config', 'integrations', 'google_sync_history'] &&
+          (isOwner(userId) || isAdmin()) && isValidVendorSubDoc(incoming());
+        allow delete: if isValidId(userId) && isValidId(docId) &&
+          subcollection in ['categories', 'invoices', 'purchases', 'expenses', 'bookings', 'contacts', 'groups', 'staff', 'stores', 'promotions', 'socialPosts', 'chats', 'config', 'integrations', 'google_sync_history'] &&
+          (isOwner(userId) || isAdmin());
+
+        // Deep nested subcollections (contacts/{id}/notes, contacts/{id}/timeline, chats/{id}/messages)
+        match /{nestedCollection}/{nestedDocId} {
+          allow get: if isValidId(userId) && isValidId(docId) && isValidId(nestedDocId) &&
+            subcollection in ['contacts', 'chats'] &&
+            nestedCollection in ['notes', 'timeline', 'messages'] &&
+            (isOwner(userId) || isAdmin());
+          allow list: if isValidId(userId) && isValidId(docId) &&
+            subcollection in ['contacts', 'chats'] &&
+            nestedCollection in ['notes', 'timeline', 'messages'] &&
+            (isOwner(userId) || isAdmin());
+          allow create: if isValidId(userId) && isValidId(docId) && isValidId(nestedDocId) &&
+            subcollection in ['contacts', 'chats'] &&
+            nestedCollection in ['notes', 'timeline', 'messages'] &&
+            (isOwner(userId) || isAdmin()) && isValidVendorSubDoc(incoming());
+          allow update: if isValidId(userId) && isValidId(docId) && isValidId(nestedDocId) &&
+            subcollection in ['contacts', 'chats'] &&
+            nestedCollection in ['notes', 'timeline', 'messages'] &&
+            (isOwner(userId) || isAdmin()) && isValidVendorSubDoc(incoming());
+          allow delete: if isValidId(userId) && isValidId(docId) && isValidId(nestedDocId) &&
+            subcollection in ['contacts', 'chats'] &&
+            nestedCollection in ['notes', 'timeline', 'messages'] &&
+            (isOwner(userId) || isAdmin());
+        }
+      }
+    }
+
+    // --- WORKERS, AMBASSADORS & SENA MEMBERS (PII PROTECTED) ---
+    match /workers/{workerId} {
+      allow get: if isValidId(workerId) && (isOwner(workerId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(workerId) && (isOwner(workerId) || isAdmin()) && isValidVendorSubDoc(incoming());
+      allow update: if isValidId(workerId) && isValidVendorSubDoc(incoming()) && (
+        isAdmin() ||
+        (isOwner(workerId) && !incoming().diff(existing()).affectedKeys().hasAny(['role', 'isVerified', 'approvedBy']))
+      );
+      allow delete: if isValidId(workerId) && isAdmin();
+    }
+
+    match /ambassadors/{ambassadorId} {
+      allow get: if isValidId(ambassadorId) && (isOwner(ambassadorId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(ambassadorId) && (isOwner(ambassadorId) || isAdmin()) && isValidVendorSubDoc(incoming());
+      allow update: if isValidId(ambassadorId) && isValidVendorSubDoc(incoming()) && (
+        isAdmin() ||
+        (isOwner(ambassadorId) && !incoming().diff(existing()).affectedKeys().hasAny(['wallet', 'balance', 'commissionRate', 'role', 'approved']))
+      );
+      allow delete: if isValidId(ambassadorId) && isAdmin();
+    }
+
+    match /sena_members/{memberId} {
+      allow get: if isValidId(memberId) && (isOwner(memberId) || isAdmin() || (isSignedIn() && existing().referrerUid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().referrerUid == request.auth.uid);
+      allow create: if isValidId(memberId) && (isOwner(memberId) || isAdmin()) && isValidVendorSubDoc(incoming());
+      allow update: if isValidId(memberId) && isValidVendorSubDoc(incoming()) && (
+        isAdmin() ||
+        (isOwner(memberId) && !incoming().diff(existing()).affectedKeys().hasAny(['role', 'wallet', 'earnings']))
+      );
+      allow delete: if isValidId(memberId) && isAdmin();
+    }
+
+    // --- WITHDRAWALS & VENDOR REQUESTS (TERMINAL STATE PROTECTED) ---
+    match /withdrawals/{withdrawalId} {
+      allow get: if isValidId(withdrawalId) && (
+        isAdmin() ||
+        (isSignedIn() && (existing().userId == request.auth.uid || existing().ambassadorId == request.auth.uid || existing().uid == request.auth.uid))
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() && (existing().userId == request.auth.uid || existing().ambassadorId == request.auth.uid || existing().uid == request.auth.uid)
+      );
+      allow create: if isValidId(withdrawalId) && isSignedIn() && isValidWithdrawalCreate(incoming());
+      allow update, delete: if isValidId(withdrawalId) && isAdmin();
+    }
+
+    match /vendor_requests/{requestId} {
+      allow get: if isValidId(requestId) && (
+        isAdmin() || (isSignedIn() && existing().userId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isValidId(requestId) && isSignedIn() && isValidVendorRequestCreate(incoming());
+      allow update, delete: if isValidId(requestId) && isAdmin();
+    }
+
+    match /referred_vendors/{refId} {
+      allow get: if isValidId(refId) && (isAdmin() || (isSignedIn() && (existing().referrerUid == request.auth.uid || existing().agentId == request.auth.uid)));
+      allow list: if isAdmin() || (isSignedIn() && (existing().referrerUid == request.auth.uid || existing().agentId == request.auth.uid));
+      allow create, update, delete: if isValidId(refId) && isAdmin();
+    }
+
+    // --- RECRUITMENT HUB ---
+    match /jobs/{jobId} {
+      allow get: if isValidId(jobId) && isSignedIn();
+      allow list: if isSignedIn() && (
+        existing().status in ['open', 'active', 'Open', 'Active'] ||
+        existing().ownerId == request.auth.uid ||
+        existing().vendorId == request.auth.uid ||
+        existing().postedBy == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isValidId(jobId) && isSignedIn() && isValidVendorSubDoc(incoming()) && (
+        isAdmin() || incoming().ownerId == request.auth.uid || incoming().vendorId == request.auth.uid || incoming().postedBy == request.auth.uid
+      );
+      allow update: if isValidId(jobId) && isValidVendorSubDoc(incoming()) && (
+        isAdmin() || (isSignedIn() && (existing().ownerId == request.auth.uid || existing().vendorId == request.auth.uid || existing().postedBy == request.auth.uid))
+      );
+      allow delete: if isValidId(jobId) && (
+        isAdmin() || (isSignedIn() && (existing().ownerId == request.auth.uid || existing().vendorId == request.auth.uid || existing().postedBy == request.auth.uid))
+      );
+    }
+
+    match /job_applications/{applicationId} {
+      allow get: if isValidId(applicationId) && (
+        isAdmin() || (isSignedIn() && (existing().applicantId == request.auth.uid || existing().userId == request.auth.uid || existing().vendorId == request.auth.uid))
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() && (existing().applicantId == request.auth.uid || existing().userId == request.auth.uid || existing().vendorId == request.auth.uid)
+      );
+      allow create: if isValidId(applicationId) && isSignedIn() && isValidVendorSubDoc(incoming()) && (
+        incoming().applicantId == request.auth.uid || incoming().userId == request.auth.uid
+      );
+      allow update, delete: if isValidId(applicationId) && isAdmin();
+
+      match /admin_notes/{noteId} {
+        allow get, create, update, delete: if isValidId(applicationId) && isValidId(noteId) && isAdmin();
+        allow list: if isValidId(applicationId) && isAdmin();
+      }
+    }
+
+    // --- ORDERS, BOOKINGS & TOP-LEVEL INVOICES ---
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (
+        isAdmin() || (isSignedIn() && (existing().userId == request.auth.uid || existing().vendorId == request.auth.uid))
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() && (existing().userId == request.auth.uid || existing().vendorId == request.auth.uid)
+      );
+      allow create: if isValidId(orderId) && isSignedIn() && isValidVendorSubDoc(incoming()) && (
+        isAdmin() || incoming().userId == request.auth.uid || incoming().vendorId == request.auth.uid
+      );
+      allow update: if isValidId(orderId) && isValidVendorSubDoc(incoming()) && (
+        isAdmin() || (isSignedIn() && existing().vendorId == request.auth.uid)
+      );
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && (
+        isAdmin() || (isSignedIn() && (existing().userId == request.auth.uid || existing().vendorId == request.auth.uid))
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() && (existing().userId == request.auth.uid || existing().vendorId == request.auth.uid)
+      );
+      allow create: if isValidId(bookingId) && isSignedIn() && isValidVendorSubDoc(incoming()) && (
+        isAdmin() || incoming().userId == request.auth.uid || incoming().vendorId == request.auth.uid
+      );
+      allow update: if isValidId(bookingId) && isValidVendorSubDoc(incoming()) && (
+        isAdmin() || (isSignedIn() && (existing().userId == request.auth.uid || existing().vendorId == request.auth.uid))
+      );
+      allow delete: if isValidId(bookingId) && (isAdmin() || (isSignedIn() && existing().vendorId == request.auth.uid));
+    }
+
+    match /invoices/{invoiceId} {
+      allow get: if isValidId(invoiceId) && (
+        isAdmin() || (isSignedIn() && (existing().userId == request.auth.uid || existing().vendorId == request.auth.uid))
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() && (existing().userId == request.auth.uid || existing().vendorId == request.auth.uid)
+      );
+      allow create: if isValidId(invoiceId) && isSignedIn() && isValidVendorSubDoc(incoming()) && (
+        isAdmin() || incoming().userId == request.auth.uid || incoming().vendorId == request.auth.uid
+      );
+      allow update: if isValidId(invoiceId) && isValidVendorSubDoc(incoming()) && (
+        isAdmin() || (isSignedIn() && (existing().userId == request.auth.uid || existing().vendorId == request.auth.uid))
+      );
+      allow delete: if isValidId(invoiceId) && isAdmin();
+    }
+
+    // --- CHATS (MASTER GATE ON MESSAGES) ---
+    match /chats/{chatId} {
+      allow get: if isValidId(chatId) && (isAdmin() || isChatParticipant(existing()));
+      allow list: if isAdmin() || isChatParticipant(existing());
+      allow create: if isValidId(chatId) && isSignedIn() && isValidVendorSubDoc(incoming()) && (isAdmin() || isChatParticipant(incoming()));
+      allow update: if isValidId(chatId) && isValidVendorSubDoc(incoming()) && (isAdmin() || isChatParticipant(existing()));
+      allow delete: if isValidId(chatId) && isAdmin();
+
+      match /messages/{msgId} {
+        allow get: if isValidId(chatId) && isValidId(msgId) && (
+          isAdmin() || isChatParticipant(get(/databases/$(database)/documents/chats/$(chatId)).data)
+        );
+        allow list: if isValidId(chatId) && (
+          isAdmin() || isChatParticipant(get(/databases/$(database)/documents/chats/$(chatId)).data)
+        );
+        allow create: if isValidId(chatId) && isValidId(msgId) && isSignedIn() && isValidVendorSubDoc(incoming()) && (
+          isAdmin() || isChatParticipant(get(/databases/$(database)/documents/chats/$(chatId)).data)
+        );
+        allow update, delete: if isValidId(chatId) && isValidId(msgId) && isAdmin();
+      }
+    }
+
+    // --- PUBLIC/PLATFORM CATALOG, ALBUMS, PLANS & PROMO CODES ---
+    match /subscription_plans/{planId} {
+      allow get: if isValidId(planId) && isSignedIn();
+      allow list: if isSignedIn() && (existing().isActive == true || isAdmin());
+      allow create, update, delete: if isValidId(planId) && isAdmin();
+    }
+
+    match /promo_codes/{code} {
+      allow get: if isValidId(code) && isSignedIn();
+      allow list: if isAdmin();
+      allow create, update, delete: if isValidId(code) && isAdmin();
+    }
+
+    match /albums/{albumId} {
+      allow get: if isValidId(albumId) && (
+        existing().isPublic == true || isAdmin() || (isSignedIn() && (existing().userId == request.auth.uid || existing().vendorId == request.auth.uid || existing().ownerId == request.auth.uid))
+      );
+      allow list: if isAdmin() || (isSignedIn() && (existing().userId == request.auth.uid || existing().vendorId == request.auth.uid || existing().ownerId == request.auth.uid || existing().isPublic == true));
+      allow create: if isValidId(albumId) && isSignedIn() && isValidVendorSubDoc(incoming()) && (
+        isAdmin() || incoming().userId == request.auth.uid || incoming().vendorId == request.auth.uid || incoming().ownerId == request.auth.uid
+      );
+      allow update: if isValidId(albumId) && isValidVendorSubDoc(incoming()) && (
+        isAdmin() || (isSignedIn() && (existing().userId == request.auth.uid || existing().vendorId == request.auth.uid || existing().ownerId == request.auth.uid))
+      );
+      allow delete: if isValidId(albumId) && (
+        isAdmin() || (isSignedIn() && (existing().userId == request.auth.uid || existing().vendorId == request.auth.uid || existing().ownerId == request.auth.uid))
+      );
+    }
+
+    match /products/{productId} {
+      allow get: if isValidId(productId) && isSignedIn();
+      allow list: if isSignedIn() && (existing().status == 'PUBLISHED' || existing().status == 'active' || existing().vendorId == request.auth.uid || isAdmin());
+      allow create, update, delete: if isValidId(productId) && isAdmin();
+    }
+
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId) && isSignedIn();
+      allow list: if isSignedIn() && (existing().status == 'active' || isAdmin());
+      allow create, update, delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    match /services/{serviceId} {
+      allow get: if isValidId(serviceId) && isSignedIn();
+      allow list: if isSignedIn() && (existing().status == 'active' || isAdmin());
+      allow create, update, delete: if isValidId(serviceId) && isAdmin();
+    }
+
+    match /ads/{adId} {
+      allow get: if isValidId(adId) && isSignedIn();
+      allow list: if isSignedIn() && (existing().status == 'active' || isAdmin());
+      allow create, update, delete: if isValidId(adId) && isAdmin();
+    }
+
+    match /coupons/{couponId} {
+      allow get: if isValidId(couponId) && isSignedIn();
+      allow list: if isSignedIn() && (existing().status == 'active' || isAdmin());
+      allow create, update, delete: if isValidId(couponId) && isAdmin();
+    }
+
+    match /promo_campaigns/{campaignId} {
+      allow get: if isValidId(campaignId) && isSignedIn();
+      allow list: if isSignedIn() && (
+        existing().status == 'active' ||
+        existing().isActive == true ||
+        existing().vendorId == request.auth.uid ||
+        existing().createdBy == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isValidId(campaignId) && isSignedIn() && isValidVendorSubDoc(incoming()) && (
+        isAdmin() || incoming().vendorId == request.auth.uid || incoming().createdBy == request.auth.uid
+      );
+      allow update: if isValidId(campaignId) && isValidVendorSubDoc(incoming()) && (
+        isAdmin() || (isSignedIn() && (existing().vendorId == request.auth.uid || existing().createdBy == request.auth.uid))
+      );
+      allow delete: if isValidId(campaignId) && (
+        isAdmin() || (isSignedIn() && (existing().vendorId == request.auth.uid || existing().createdBy == request.auth.uid))
+      );
+    }
+  }
+}

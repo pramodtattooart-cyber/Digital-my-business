@@ -1,0 +1,2749 @@
+'use client';
+
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Switch } from '@/components/ui/switch';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Building2,
+  Camera,
+  CheckCircle2,
+  Clock,
+  CreditCard,
+  ExternalLink,
+  FileSignature,
+  FileText,
+  Globe,
+  ImageIcon,
+  Landmark,
+  Layers,
+  Loader2,
+  MapPin,
+  MessageCircle,
+  Palette,
+  Pencil,
+  Phone,
+  Plus,
+  Receipt,
+  RefreshCw,
+  Save,
+  Scale,
+  Settings,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  Stamp,
+  Store,
+  Trash2,
+  Truck,
+  Upload,
+  Users,
+  Wallet,
+  X,
+  Youtube,
+  Zap,
+  Instagram,
+  Facebook,
+  Mail,
+  AlertTriangle,
+  BadgeCheck,
+  Radio,
+  Film,
+  ScrollText,
+} from 'lucide-react';
+import { useAppState } from '@/context/app-state-provider';
+import { useToast } from '@/hooks/use-toast';
+import { useFirebase, useUser } from '@/firebase';
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  limit,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+} from 'firebase/firestore';
+import { syncVendorProfileClient } from '@/lib/referral-client';
+import { OFFICIAL_BRAND_LOGO, resolveBrandLogo } from '@/lib/brand-logo';
+import { GoogleBusinessSettings } from '@/components/app/google-business-settings';
+import { VendorReferralSyncCard, buildFullVendorSyncPayload } from '@/components/app/vendor-referral-sync-card';
+import { InstagramProfileSettings } from '@/components/app/instagram-profile-settings';
+import { InstagramVideosShowcase } from '@/components/app/instagram-videos-showcase';
+import { cn } from '@/lib/utils';
+
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+const BUSINESS_CATEGORIES = [
+  'Retail & General Store',
+  'Beauty, Salon & Spa',
+  'Tattoo & Piercing Studio',
+  'Electronics & Mobile',
+  'Fashion & Apparel',
+  'Food, Cafe & Restaurant',
+  'Healthcare & Clinic',
+  'Fitness & Gym',
+  'Home Services & Repair',
+  'Photography & Media',
+  'Education & Coaching',
+  'Jewellery & Accessories',
+  'Automobile & Garage',
+  'Real Estate & Interiors',
+  'Other Business',
+];
+
+const KYC_DOCUMENT_TYPES = [
+  'Aadhaar Card',
+  'PAN Card',
+  'GST Registration Certificate',
+  'Udyam / MSME Certificate',
+  'Shop & Establishment License',
+];
+
+interface BranchItem {
+  id: string;
+  name: string;
+  phone: string;
+  address: string;
+  mapUrl?: string;
+  status?: string;
+}
+
+interface PromoVideoItem {
+  id: string;
+  title: string;
+  youtubeUrl: string;
+}
+
+/**
+ * Safely updates a nested path immutably without mutating sibling references.
+ */
+function setByPath(obj: Record<string, any>, path: string, value: any): Record<string, any> {
+  const keys = path.split('.');
+  const clone = { ...obj };
+  let cursor: Record<string, any> = clone;
+  for (let i = 0; i < keys.length - 1; i++) {
+    const k = keys[i];
+    const existing = cursor[k];
+    cursor[k] = existing && typeof existing === 'object' && !Array.isArray(existing) ? { ...existing } : {};
+    cursor = cursor[k];
+  }
+  cursor[keys[keys.length - 1]] = value;
+  return clone;
+}
+
+/**
+ * Compresses an uploaded image file onto an offscreen canvas so base64 strings
+ * remain compact and safely well below Firestore's 1MB document limit.
+ */
+function compressUploadedImage(file: File, maxDim = 960, quality = 0.78): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read file'));
+    reader.onload = () => {
+      const dataUrl = reader.result as string;
+      const img = new window.Image();
+      img.onerror = () => resolve(dataUrl);
+      img.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            if (width >= height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(dataUrl);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          const mime = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+          const out = canvas.toDataURL(mime, mime === 'image/png' ? undefined : quality);
+          resolve(out.length < dataUrl.length ? out : dataUrl);
+        } catch {
+          resolve(dataUrl);
+        }
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+/**
+ * Extracts a safe YouTube embed URL from watch, share, shorts, or embed URLs.
+ */
+function extractYouTubeEmbedUrl(rawUrl: string): string | null {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim();
+  const patterns = [
+    /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/)([A-Za-z0-9_-]{11})/,
+  ];
+  for (const re of patterns) {
+    const m = trimmed.match(re);
+    if (m?.[1]) {
+      return `https://www.youtube.com/embed/${m[1]}?rel=0`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Extracts a safe Google Maps embed URL from a pasted iframe string, share link,
+ * or falls back to a query-based Google Maps embed URL from address text.
+ */
+function extractSafeGoogleMapsEmbedSrc(rawInput?: string, fallbackQuery?: string): string | null {
+  const value = (rawInput || '').trim();
+  if (value) {
+    const iframeSrcMatch = value.match(/src=["'](https:\/\/[^"']+)["']/i);
+    const candidate = iframeSrcMatch?.[1] || value;
+    try {
+      const parsed = new URL(candidate);
+      const host = parsed.hostname.toLowerCase();
+      if (
+        (host === 'www.google.com' || host === 'maps.google.com' || host === 'google.com') &&
+        parsed.protocol === 'https:'
+      ) {
+        if (parsed.pathname.includes('/maps/embed')) {
+          return parsed.toString();
+        }
+        const q = parsed.searchParams.get('q') || fallbackQuery;
+        if (q) {
+          return `https://www.google.com/maps?q=${encodeURIComponent(q)}&output=embed`;
+        }
+      }
+    } catch {
+      // Not a valid URL — fall back to query embed below
+    }
+  }
+  const cleanFallback = (fallbackQuery || '').trim();
+  if (cleanFallback) {
+    return `https://www.google.com/maps?q=${encodeURIComponent(cleanFallback)}&output=embed`;
+  }
+  return null;
+}
+
+function formatInr(amount: number): string {
+  try {
+    return new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency: 'INR',
+      maximumFractionDigits: 0,
+    }).format(Number.isFinite(amount) ? amount : 0);
+  } catch {
+    return `₹${Math.round(amount || 0)}`;
+  }
+}
+
+export default function SettingsPage() {
+  const { toast } = useToast();
+  const {
+    setHomeScreen,
+    businessDetails,
+    setBusinessDetails,
+    isDataLoaded,
+    currentUser,
+    isGuestMode,
+    walletBalance,
+  } = useAppState();
+  const { firestore } = useFirebase();
+  const { user } = useUser();
+
+  const effectiveUid = user?.uid || currentUser?.uid || '';
+
+  const [localDetails, setLocalDetails] = useState<any>({});
+  const [originalDetails, setOriginalDetails] = useState<any>({});
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveSuccess, setSaveSuccess] = useState(false);
+  const [showMasterControls, setShowMasterControls] = useState(false);
+
+  // Live Firestore collections connected to existing modules
+  const [branches, setBranches] = useState<BranchItem[]>([]);
+  const [staffCount, setStaffCount] = useState<number>(0);
+  const [pendingPayouts, setPendingPayouts] = useState<number>(0);
+  const [recentTransactions, setRecentTransactions] = useState<Array<{ id: string; title: string; amount: number; status: string; date: string }>>([]);
+
+  // Multi-Store Protocol form & delete confirmation state
+  const [branchForm, setBranchForm] = useState<{ id?: string; name: string; phone: string; address: string; mapUrl: string }>({
+    name: '',
+    phone: '',
+    address: '',
+    mapUrl: '',
+  });
+  const [isSavingBranch, setIsSavingBranch] = useState(false);
+  const [branchToDelete, setBranchToDelete] = useState<BranchItem | null>(null);
+
+  // Cinematic Promos form state
+  const [promoTitle, setPromoTitle] = useState('');
+  const [promoUrl, setPromoUrl] = useState('');
+  const [editingPromoId, setEditingPromoId] = useState<string | null>(null);
+
+  // File input refs
+  const bannerInputRef = useRef<HTMLInputElement>(null);
+  const logoInputRef = useRef<HTMLInputElement>(null);
+  const kycInputRef = useRef<HTMLInputElement>(null);
+  const bankProofInputRef = useRef<HTMLInputElement>(null);
+  const signatureInputRef = useRef<HTMLInputElement>(null);
+  const stampInputRef = useRef<HTMLInputElement>(null);
+
+  // Initialize normalized profile state from existing businessDetails
+  useEffect(() => {
+    if (!isDataLoaded) return;
+    const base = businessDetails ? JSON.parse(JSON.stringify(businessDetails)) : {};
+
+    const defaultHours: Record<string, { isOpen: boolean; openTime: string; closeTime: string }> = {};
+    DAYS.forEach((day) => {
+      defaultHours[day] = base.businessHours?.[day] || {
+        isOpen: true,
+        openTime: '09:00',
+        closeTime: '21:00',
+      };
+    });
+
+    const normalized = {
+      ...base,
+      name: base.name || '',
+      ownerName: base.ownerName || currentUser?.displayName || '',
+      category: base.category || 'Retail & General Store',
+      description: base.description || '',
+      registrationNumber: base.registrationNumber || base.tax?.gstin || '',
+      address: base.address || '',
+      city: base.city || '',
+      state: base.state || '',
+      pincode: base.pincode || '',
+      phone: base.phone || '',
+      email: base.email || currentUser?.email || '',
+      website: base.website || '',
+      tagline: base.tagline || '',
+      logo: base.logo || '',
+      banner: base.banner || '',
+      bannerPosition: base.bannerPosition || 'center',
+      upiId: base.upiId || base.payout?.upiId || '',
+      googleMapsUri: base.googleMapsUri || '',
+      googleMapsEmbed: base.googleMapsEmbed || '',
+      googleBusinessSynced: Boolean(base.googleBusinessSynced || base.googlePlaceId),
+      tax: {
+        enabled: false,
+        inclusive: false,
+        cgst: 9,
+        sgst: 9,
+        igst: 18,
+        gstin: '',
+        ...(base.tax || {}),
+      },
+      deliverySettings: {
+        enabled: false,
+        charge: 0,
+        freeThreshold: 500,
+        ...(base.deliverySettings || {}),
+      },
+      businessHours: defaultHours,
+      socialLinks: {
+        facebook: '',
+        instagram: '',
+        youtube: '',
+        twitter: '',
+        whatsapp: '',
+        ...(base.socialLinks || {}),
+      },
+      kyc: {
+        enabled: true,
+        documentType: 'Aadhaar Card',
+        documentNumber: '',
+        documentImage: '',
+        status: 'REQUIRED',
+        ...(base.kyc || {}),
+      },
+      payout: {
+        bankName: '',
+        accountHolderName: base.ownerName || '',
+        accountNumber: '',
+        ifscCode: '',
+        upiId: base.upiId || '',
+        bankProofImage: '',
+        consultationFee: 0,
+        payoutStatus: 'UNVERIFIED',
+        ...(base.payout || {}),
+      },
+      teamWorkMode: {
+        enabled: false,
+        allowStaffBilling: true,
+        allowStaffCatalog: true,
+        trackStaffRevenue: true,
+        defaultRole: 'Staff',
+        ...(base.teamWorkMode || {}),
+      },
+      onlineRadar: {
+        isLive: true,
+        whatsappNumber: base.socialLinks?.whatsapp || base.phone || '',
+        websiteUrl: base.website || '',
+        storeSlug: '',
+        autoPublishApiKey: '',
+        ...(base.onlineRadar || {}),
+      },
+      billSettings: {
+        prefix: 'INV-',
+        defaultNotes: 'Thank you for doing business with us!',
+        terms: '1. Goods once sold will not be taken back.\n2. Subject to local jurisdiction.',
+        customerMessage: 'Visit again for exclusive offers.',
+        footerNote: 'Computer generated invoice — no physical signature needed.',
+        showAftercare: false,
+        showSignature: true,
+        showArtist: true,
+        showGst: true,
+        currency: 'INR',
+        currencySymbol: '₹',
+        signatureImage: '',
+        stampImage: '',
+        ...(base.billSettings || {}),
+      },
+      policies: {
+        privacyPolicy: '',
+        termsAndConditions: '',
+        returnPolicy: '',
+        ...(base.policies || {}),
+      },
+      cinematicPromos: Array.isArray(base.cinematicPromos) ? base.cinematicPromos : [],
+      masterControls: {
+        googleImport: true,
+        autoCatalog: true,
+        autoWebsite: true,
+        manualOverride: true,
+        autoPublish: false,
+        ...(base.masterControls || {}),
+      },
+      branches: Array.isArray(base.branches) ? base.branches : [],
+    };
+
+    setLocalDetails(normalized);
+    setOriginalDetails(JSON.parse(JSON.stringify(normalized)));
+    if (isGuestMode && Array.isArray(normalized.branches)) {
+      setBranches(normalized.branches);
+    }
+  }, [isDataLoaded, businessDetails, currentUser?.displayName, currentUser?.email, isGuestMode]);
+
+  // Live Firestore subscriptions to existing stores (branches), staff, and invoices (for payout summary)
+  useEffect(() => {
+    if (!firestore || !effectiveUid || isGuestMode) return;
+
+    const unsubStores = onSnapshot(
+      query(collection(firestore, 'users', effectiveUid, 'stores'), limit(50)),
+      (snap) => {
+        const list: BranchItem[] = snap.docs.map((d) => {
+          const data = d.data() || {};
+          return {
+            id: d.id,
+            name: String(data.name || 'Branch'),
+            phone: String(data.phone || ''),
+            address: String(data.address || ''),
+            mapUrl: String(data.mapUrl || ''),
+            status: String(data.status || 'Active'),
+          };
+        });
+        setBranches(list);
+      },
+      (err) => console.error('Branches listener error:', err)
+    );
+
+    const unsubStaff = onSnapshot(
+      query(collection(firestore, 'users', effectiveUid, 'staff'), limit(50)),
+      (snap) => {
+        setStaffCount(snap.size);
+      },
+      (err) => console.error('Staff listener error:', err)
+    );
+
+    const unsubInvoices = onSnapshot(
+      query(collection(firestore, 'users', effectiveUid, 'invoices'), limit(30)),
+      (snap) => {
+        let pending = 0;
+        const txns: Array<{ id: string; title: string; amount: number; status: string; date: string }> = [];
+        snap.docs.forEach((d) => {
+          const data = d.data() || {};
+          const amt = Number(data.totalAmount ?? data.grandTotal ?? data.total ?? 0);
+          const status = String(data.paymentStatus || data.status || 'Paid');
+          if (status.toLowerCase().includes('pending') || status.toLowerCase().includes('unpaid')) {
+            pending += Number.isFinite(amt) ? amt : 0;
+          }
+          txns.push({
+            id: d.id,
+            title: String(data.customerName || data.invoiceNumber || 'Invoice'),
+            amount: Number.isFinite(amt) ? amt : 0,
+            status,
+            date: String(data.date || ''),
+          });
+        });
+        setPendingPayouts(pending);
+        setRecentTransactions(txns.slice(0, 4));
+      },
+      (err) => console.error('Invoices payout summary listener error:', err)
+    );
+
+    return () => {
+      unsubStores();
+      unsubStaff();
+      unsubInvoices();
+    };
+  }, [firestore, effectiveUid, isGuestMode]);
+
+  const isDirty = useMemo(() => {
+    return JSON.stringify(localDetails) !== JSON.stringify(originalDetails);
+  }, [localDetails, originalDetails]);
+
+  const profileCompletion = useMemo(() => {
+    const checks = [
+      Boolean(localDetails.name?.trim()),
+      Boolean(localDetails.phone?.trim()),
+      Boolean(localDetails.email?.trim()),
+      Boolean(localDetails.address?.trim()),
+      Boolean(localDetails.logo),
+      Boolean(localDetails.banner),
+      Boolean(localDetails.payout?.upiId || localDetails.payout?.accountNumber),
+      Boolean(localDetails.kyc?.documentNumber),
+    ];
+    const done = checks.filter(Boolean).length;
+    return Math.round((done / checks.length) * 100);
+  }, [localDetails]);
+
+  const updateField = (path: string, value: any) => {
+    setLocalDetails((prev: any) => {
+      let next = setByPath(prev, path, value);
+      // Keep top-level upiId, website, phone, and GSTIN in sync with existing modules
+      if (path === 'payout.upiId') {
+        next = setByPath(next, 'upiId', value);
+      } else if (path === 'onlineRadar.websiteUrl') {
+        next = setByPath(next, 'website', value);
+      } else if (path === 'website') {
+        next = setByPath(next, 'onlineRadar.websiteUrl', value);
+      } else if (path === 'onlineRadar.whatsappNumber') {
+        next = setByPath(next, 'socialLinks.whatsapp', value);
+      } else if (path === 'registrationNumber') {
+        next = setByPath(next, 'tax.gstin', value);
+      } else if (path === 'tax.gstin') {
+        next = setByPath(next, 'registrationNumber', value);
+      }
+      return next;
+    });
+  };
+
+  const handleImageUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    fieldPath: string,
+    label: string,
+    maxDim = 960
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast({ variant: 'destructive', title: 'Invalid File', description: 'Please upload an image file (PNG, JPG, WebP).' });
+      return;
+    }
+    try {
+      const compressed = await compressUploadedImage(file, maxDim, 0.8);
+      updateField(fieldPath, compressed);
+      toast({ title: `${label} Ready`, description: 'Click Publish Changes below to save to your live profile.' });
+    } catch {
+      toast({ variant: 'destructive', title: 'Upload Failed', description: 'Unable to process the selected image.' });
+    }
+  };
+
+  const persistBusinessDetails = async (payloadToSave: any, successTitle = 'Business Profile Published') => {
+    setIsSaving(true);
+    setSaveSuccess(false);
+
+    const prepared = {
+      ...payloadToSave,
+      upiId: payloadToSave.payout?.upiId || payloadToSave.upiId || '',
+      website: payloadToSave.onlineRadar?.websiteUrl || payloadToSave.website || '',
+    };
+
+    // Guest mode persistence
+    if (isGuestMode || !firestore || !effectiveUid) {
+      try {
+        setBusinessDetails(prepared);
+        if (typeof window !== 'undefined') {
+          window.sessionStorage.setItem('dmb_guest_business_details', JSON.stringify(prepared));
+        }
+        setOriginalDetails(JSON.parse(JSON.stringify(prepared)));
+        setSaveSuccess(true);
+        toast({ title: successTitle, description: 'Saved for your active session.' });
+      } finally {
+        setIsSaving(false);
+      }
+      return;
+    }
+
+    const userRef = doc(firestore, 'users', effectiveUid);
+    try {
+      await setDoc(
+        userRef,
+        {
+          businessDetails: prepared,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      setBusinessDetails(prepared);
+      setOriginalDetails(JSON.parse(JSON.stringify(prepared)));
+      setSaveSuccess(true);
+      toast({ title: successTitle, description: 'All business settings, branding, and modules are synchronized.' });
+
+      // Automatically sync updated vendor profile to Agent Referral Bridge if linked
+      try {
+        const snap = await getDoc(userRef);
+        const uData = snap.exists() ? snap.data() : null;
+        const refId = uData?.agentReferralId || uData?.referralId || '';
+        if (refId && (user || currentUser)) {
+          await syncVendorProfileClient(
+            (user || currentUser) as any,
+            buildFullVendorSyncPayload(effectiveUid, refId, prepared, uData, 'profile_updated')
+          );
+        }
+      } catch (syncErr) {
+        console.error('Vendor profile referral sync deferred:', syncErr);
+      }
+    } catch (error) {
+      console.error('Business profile save error:', error);
+      toast({
+        variant: 'destructive',
+        title: 'Save Failed',
+        description: 'Could not sync profile changes. Try reducing large uploaded images and save again.',
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handlePublishChanges = () => {
+    const nextPayload = { ...localDetails };
+    if (nextPayload.kyc?.enabled && nextPayload.kyc?.documentNumber?.trim() && nextPayload.kyc?.status === 'REQUIRED') {
+      nextPayload.kyc = {
+        ...nextPayload.kyc,
+        status: 'PENDING',
+        submittedAt: new Date().toISOString(),
+      };
+      setLocalDetails(nextPayload);
+    }
+    if (
+      (nextPayload.payout?.accountNumber?.trim() || nextPayload.payout?.upiId?.trim()) &&
+      nextPayload.payout?.payoutStatus === 'UNVERIFIED'
+    ) {
+      nextPayload.payout = {
+        ...nextPayload.payout,
+        payoutStatus: 'PENDING',
+      };
+      setLocalDetails(nextPayload);
+    }
+    void persistBusinessDetails(nextPayload, 'SYSTEM OVERRIDE: CHANGES PUBLISHED');
+  };
+
+  const handleSaveBillNotesOnly = () => {
+    void persistBusinessDetails(localDetails, 'Default Bill Notes Saved');
+  };
+
+  // Multi-Store Protocol handlers (connected to users/{uid}/stores)
+  const handleSaveBranch = async () => {
+    const name = branchForm.name.trim();
+    const phone = branchForm.phone.trim();
+    const address = branchForm.address.trim();
+    const mapUrl = branchForm.mapUrl.trim();
+
+    if (!name || !address) {
+      toast({ variant: 'destructive', title: 'Missing Details', description: 'Enter at least a branch name and full address.' });
+      return;
+    }
+
+    setIsSavingBranch(true);
+    try {
+      if (isGuestMode || !firestore || !effectiveUid) {
+        const nextBranches: BranchItem[] = branchForm.id
+          ? branches.map((b) => (b.id === branchForm.id ? { ...b, name, phone, address, mapUrl } : b))
+          : [...branches, { id: `branch-${Date.now()}`, name, phone, address, mapUrl, status: 'Active' }];
+        setBranches(nextBranches);
+        updateField('branches', nextBranches);
+        setBranchForm({ name: '', phone: '', address: '', mapUrl: '' });
+        toast({ title: branchForm.id ? 'Branch Updated' : 'Branch Added' });
+        return;
+      }
+
+      if (branchForm.id) {
+        await updateDoc(doc(firestore, 'users', effectiveUid, 'stores', branchForm.id), {
+          name: name.slice(0, 200),
+          phone,
+          address,
+          mapUrl,
+          status: 'Active',
+          updatedAt: serverTimestamp(),
+        });
+        toast({ title: 'Branch Updated', description: `${name} updated in Multi-Store Protocol.` });
+      } else {
+        await addDoc(collection(firestore, 'users', effectiveUid, 'stores'), {
+          name: name.slice(0, 200),
+          phone,
+          address,
+          mapUrl,
+          status: 'Active',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        toast({ title: 'New Branch Saved', description: `${name} is now active in your hub network.` });
+      }
+      setBranchForm({ name: '', phone: '', address: '', mapUrl: '' });
+    } catch (err) {
+      console.error('Branch save error:', err);
+      toast({ variant: 'destructive', title: 'Branch Save Failed', description: 'Unable to save branch details.' });
+    } finally {
+      setIsSavingBranch(false);
+    }
+  };
+
+  const handleConfirmDeleteBranch = async () => {
+    if (!branchToDelete) return;
+    const target = branchToDelete;
+    setBranchToDelete(null);
+
+    try {
+      if (isGuestMode || !firestore || !effectiveUid) {
+        const filtered = branches.filter((b) => b.id !== target.id);
+        setBranches(filtered);
+        updateField('branches', filtered);
+        toast({ title: 'Branch Removed', description: `${target.name} removed.` });
+        return;
+      }
+      await deleteDoc(doc(firestore, 'users', effectiveUid, 'stores', target.id));
+      toast({ title: 'Branch Removed', description: `${target.name} deleted from Multi-Store Protocol.` });
+    } catch (err) {
+      console.error('Branch delete error:', err);
+      toast({ variant: 'destructive', title: 'Delete Failed', description: 'Could not delete branch.' });
+    }
+  };
+
+  // Cinematic Promos handlers
+  const handleAddOrUpdatePromo = () => {
+    const cleanUrl = promoUrl.trim();
+    const embed = extractYouTubeEmbedUrl(cleanUrl);
+    if (!embed) {
+      toast({
+        variant: 'destructive',
+        title: 'Invalid YouTube URL',
+        description: 'Paste a valid YouTube watch, share (youtu.be), or Shorts link.',
+      });
+      return;
+    }
+
+    const currentList: PromoVideoItem[] = Array.isArray(localDetails.cinematicPromos) ? localDetails.cinematicPromos : [];
+    const cleanTitle = promoTitle.trim() || `Promo Video #${currentList.length + 1}`;
+
+    if (editingPromoId) {
+      const updated = currentList.map((v) =>
+        v.id === editingPromoId ? { ...v, title: cleanTitle, youtubeUrl: cleanUrl } : v
+      );
+      updateField('cinematicPromos', updated);
+      setEditingPromoId(null);
+      toast({ title: 'Promo Updated', description: 'Click Publish Changes to save.' });
+    } else {
+      const next: PromoVideoItem[] = [...currentList, { id: `yt-${Date.now()}`, title: cleanTitle, youtubeUrl: cleanUrl }];
+      updateField('cinematicPromos', next);
+      toast({ title: 'Promo Video Added', description: 'Preview ready below. Publish Changes to make live.' });
+    }
+    setPromoTitle('');
+    setPromoUrl('');
+  };
+
+  const handleRemovePromo = (id: string) => {
+    const currentList: PromoVideoItem[] = Array.isArray(localDetails.cinematicPromos) ? localDetails.cinematicPromos : [];
+    updateField(
+      'cinematicPromos',
+      currentList.filter((v) => v.id !== id)
+    );
+    if (editingPromoId === id) {
+      setEditingPromoId(null);
+      setPromoTitle('');
+      setPromoUrl('');
+    }
+  };
+
+  const resolvedLogo = resolveBrandLogo(localDetails.logo || OFFICIAL_BRAND_LOGO);
+  const merchantIdShort = effectiveUid ? effectiveUid.slice(0, 8).toUpperCase() : 'GUEST-01';
+  const mapPreviewSrc = useMemo(() => {
+    const fallbackAddr = [localDetails.name, localDetails.address, localDetails.city, localDetails.state, localDetails.pincode]
+      .filter(Boolean)
+      .join(', ');
+    return extractSafeGoogleMapsEmbedSrc(localDetails.googleMapsEmbed || localDetails.googleMapsUri, fallbackAddr);
+  }, [localDetails.googleMapsEmbed, localDetails.googleMapsUri, localDetails.name, localDetails.address, localDetails.city, localDetails.state, localDetails.pincode]);
+
+  const bannerObjectPos =
+    localDetails.bannerPosition === 'top'
+      ? 'object-top'
+      : localDetails.bannerPosition === 'bottom'
+      ? 'object-bottom'
+      : 'object-center';
+
+  const kycStatus: string = localDetails.kyc?.status || 'REQUIRED';
+  const kycBadgeClasses =
+    kycStatus === 'APPROVED'
+      ? 'bg-emerald-100 text-emerald-800 border-emerald-600'
+      : kycStatus === 'PENDING'
+      ? 'bg-amber-100 text-amber-800 border-amber-600'
+      : kycStatus === 'REJECTED'
+      ? 'bg-red-100 text-red-800 border-red-600'
+      : 'bg-slate-100 text-slate-800 border-slate-500';
+
+  const promosList: PromoVideoItem[] = Array.isArray(localDetails.cinematicPromos) ? localDetails.cinematicPromos : [];
+
+  return (
+    <div className="min-h-full bg-[#f8fafc] text-slate-950 font-sans pb-28">
+      <div className="max-w-6xl mx-auto px-3 sm:px-5 lg:px-6 py-4 sm:py-6 space-y-5">
+        {/* TOP PAGE HEADER BAR */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white border-2 border-black rounded-2xl p-4 shadow-[4px_4px_0px_#0f172a]">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setHomeScreen('Home')}
+              className="h-10 w-10 rounded-xl border-2 border-black bg-slate-100 hover:bg-yellow-300 flex items-center justify-center transition-colors shrink-0"
+              title="Back to Overview"
+            >
+              <ArrowLeft className="h-5 w-5 text-black" />
+            </button>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-xl sm:text-2xl font-black tracking-tight uppercase text-black leading-none">
+                  BUSINESS PROFILE
+                </h1>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-black bg-emerald-300 text-[10px] font-black uppercase tracking-wider text-black">
+                  <BadgeCheck className="h-3 w-3" /> {profileCompletion}% READY
+                </span>
+              </div>
+              <p className="text-xs font-medium text-slate-600 mt-1">
+                Configure branding, identity KYC, payouts, multi-store hubs, online radar, and invoice design.
+              </p>
+            </div>
+          </div>
+
+          {/* Verified Merchant Pill Card */}
+          <div className="flex items-center gap-3 bg-slate-50 border-2 border-black rounded-xl px-3 py-2 self-start md:self-auto">
+            <div className="h-9 w-9 rounded-lg border border-black overflow-hidden bg-white shrink-0 flex items-center justify-center">
+              <img src={resolvedLogo} alt="Store Logo" className="h-full w-full object-cover" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-black text-black truncate max-w-[160px]">
+                {localDetails.name || 'Your Business Name'}
+              </p>
+              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                ID: #{merchantIdShort}
+              </p>
+            </div>
+            <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-emerald-200 shrink-0" title="Merchant Active" />
+          </div>
+        </div>
+
+        {/* ============================================================
+            A. MASTER CONTROL CENTER
+        ============================================================ */}
+        <section className="bg-white border-2 border-black rounded-2xl shadow-[4px_4px_0px_#0f172a] overflow-hidden">
+          <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start sm:items-center gap-3.5">
+              <div className="h-12 w-12 rounded-xl bg-emerald-500 border-2 border-black flex items-center justify-center shrink-0 shadow-[2px_2px_0px_#000]">
+                <SlidersHorizontal className="h-6 w-6 text-white" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-base sm:text-lg font-black uppercase tracking-tight text-black">
+                    Master Control Center
+                  </h2>
+                  <span className="px-2 py-0.5 rounded bg-emerald-100 border border-emerald-700 text-emerald-900 text-[10px] font-black uppercase">
+                    {localDetails.onlineRadar?.isLive ? 'SYSTEM LIVE' : 'MAINTENANCE'}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 font-medium mt-0.5">
+                  Control GST tax engine, delivery rules, store operating hours, Google Business sync & automation protocols.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                onClick={() => setShowMasterControls((v) => !v)}
+                className="h-10 px-4 rounded-xl border-2 border-black bg-[#facc15] hover:bg-yellow-300 text-black font-black text-xs uppercase tracking-wider shadow-[2px_2px_0px_#000] active:translate-y-0.5 transition-all"
+              >
+                {showMasterControls ? 'CLOSE SETTINGS' : 'OPEN SETTINGS'}
+                <ArrowRight className={cn('h-4 w-4 ml-1.5 transition-transform', showMasterControls && 'rotate-90')} />
+              </Button>
+            </div>
+          </div>
+
+          {/* Quick Status Strip */}
+          <div className="px-4 sm:px-5 pb-4 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <button
+              type="button"
+              onClick={() => setHomeScreen('My Catalogue')}
+              className="flex items-center justify-between px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 hover:border-black transition-colors text-left"
+            >
+              <div>
+                <p className="text-[10px] font-bold uppercase text-slate-500">Online Store</p>
+                <p className="text-xs font-black text-black">{localDetails.onlineRadar?.isLive ? 'Active' : 'Paused'}</p>
+              </div>
+              <Globe className="h-4 w-4 text-blue-600" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setHomeScreen('My Wallet')}
+              className="flex items-center justify-between px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 hover:border-black transition-colors text-left"
+            >
+              <div>
+                <p className="text-[10px] font-bold uppercase text-slate-500">Wallet Balance</p>
+                <p className="text-xs font-black text-emerald-700">{formatInr(walletBalance)}</p>
+              </div>
+              <Wallet className="h-4 w-4 text-emerald-600" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setHomeScreen('Staff Management')}
+              className="flex items-center justify-between px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 hover:border-black transition-colors text-left"
+            >
+              <div>
+                <p className="text-[10px] font-bold uppercase text-slate-500">Team Members</p>
+                <p className="text-xs font-black text-black">{staffCount} Active</p>
+              </div>
+              <Users className="h-4 w-4 text-teal-600" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setHomeScreen('Bill Book')}
+              className="flex items-center justify-between px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 hover:border-black transition-colors text-left"
+            >
+              <div>
+                <p className="text-[10px] font-bold uppercase text-slate-500">GST / Tax Engine</p>
+                <p className="text-xs font-black text-black">{localDetails.tax?.enabled ? 'GST Active' : 'Standard'}</p>
+              </div>
+              <Receipt className="h-4 w-4 text-orange-600" />
+            </button>
+          </div>
+
+          {/* Collapsible Advanced Settings Matrix (Preserves ALL existing Tax, Delivery, Hours, Master Toggles & Google Sync) */}
+          {showMasterControls && (
+            <div className="border-t-2 border-black bg-slate-50 p-4 sm:p-5 space-y-5">
+              {/* Automation Switches */}
+              <div className="bg-white border-2 border-black rounded-xl p-4">
+                <h3 className="text-xs font-black uppercase tracking-wider text-black mb-3 flex items-center gap-2">
+                  <Zap className="h-4 w-4 text-amber-500" /> Master Automation Matrix
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {[
+                    { key: 'googleImport', label: 'Google Business Import', desc: 'Sync photos, address & reviews' },
+                    { key: 'autoCatalog', label: 'Auto Catalog Sync', desc: 'Push imported items to catalog' },
+                    { key: 'autoWebsite', label: 'Live Public Catalogue', desc: 'Expose storefront automatically' },
+                    { key: 'manualOverride', label: 'Manual Price Override', desc: 'Allow custom edits on bills' },
+                    { key: 'autoPublish', label: 'Instant Auto-Publish', desc: 'Broadcast updates to channels' },
+                  ].map((item) => (
+                    <div key={item.key} className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50">
+                      <div>
+                        <p className="text-xs font-bold text-black">{item.label}</p>
+                        <p className="text-[11px] text-slate-500">{item.desc}</p>
+                      </div>
+                      <Switch
+                        checked={Boolean(localDetails.masterControls?.[item.key])}
+                        onCheckedChange={(v) => updateField(`masterControls.${item.key}`, v)}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Tax/GST + Delivery Row */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="bg-white border-2 border-black rounded-xl p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-black flex items-center gap-2">
+                      <Receipt className="h-4 w-4 text-orange-600" /> Tax & GST Configuration
+                    </h3>
+                    <Switch
+                      checked={Boolean(localDetails.tax?.enabled)}
+                      onCheckedChange={(v) => updateField('tax.enabled', v)}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <Label className="text-[11px] font-bold uppercase text-slate-600">GSTIN Number</Label>
+                      <Input
+                        value={localDetails.tax?.gstin || ''}
+                        onChange={(e) => updateField('tax.gstin', e.target.value.toUpperCase())}
+                        placeholder="27ABCDE1234F1Z5"
+                        className="mt-1 h-9 border-slate-300 font-semibold text-xs"
+                      />
+                    </div>
+                    <div className="flex items-end justify-between border border-slate-200 rounded-lg px-3 py-2 bg-slate-50">
+                      <span className="text-xs font-bold text-slate-700">Tax Inclusive</span>
+                      <Switch
+                        checked={Boolean(localDetails.tax?.inclusive)}
+                        onCheckedChange={(v) => updateField('tax.inclusive', v)}
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-[11px] font-bold uppercase text-slate-600">CGST (%)</Label>
+                      <Input
+                        type="number"
+                        value={localDetails.tax?.cgst ?? 9}
+                        onChange={(e) => updateField('tax.cgst', Number(e.target.value) || 0)}
+                        className="mt-1 h-9 border-slate-300 font-semibold text-xs"
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-[11px] font-bold uppercase text-slate-600">SGST (%)</Label>
+                      <Input
+                        type="number"
+                        value={localDetails.tax?.sgst ?? 9}
+                        onChange={(e) => updateField('tax.sgst', Number(e.target.value) || 0)}
+                        className="mt-1 h-9 border-slate-300 font-semibold text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-white border-2 border-black rounded-xl p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-black flex items-center gap-2">
+                      <Truck className="h-4 w-4 text-blue-600" /> Delivery & Dispatch Rules
+                    </h3>
+                    <Switch
+                      checked={Boolean(localDetails.deliverySettings?.enabled)}
+                      onCheckedChange={(v) => updateField('deliverySettings.enabled', v)}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <Label className="text-[11px] font-bold uppercase text-slate-600">Delivery Charge (₹)</Label>
+                      <Input
+                        type="number"
+                        value={localDetails.deliverySettings?.charge ?? 0}
+                        onChange={(e) => updateField('deliverySettings.charge', Number(e.target.value) || 0)}
+                        className="mt-1 h-9 border-slate-300 font-semibold text-xs"
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-[11px] font-bold uppercase text-slate-600">Free Delivery Above (₹)</Label>
+                      <Input
+                        type="number"
+                        value={localDetails.deliverySettings?.freeThreshold ?? 500}
+                        onChange={(e) => updateField('deliverySettings.freeThreshold', Number(e.target.value) || 0)}
+                        className="mt-1 h-9 border-slate-300 font-semibold text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Operating Hours */}
+              <div className="bg-white border-2 border-black rounded-xl p-4">
+                <h3 className="text-xs font-black uppercase tracking-wider text-black mb-3 flex items-center gap-2">
+                  <Clock className="h-4 w-4 text-emerald-600" /> Weekly Operating Hours
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  {DAYS.map((day) => {
+                    const slot = localDetails.businessHours?.[day] || { isOpen: true, openTime: '09:00', closeTime: '21:00' };
+                    return (
+                      <div key={day} className="p-2.5 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-black text-black">{day.slice(0, 3)}</span>
+                          <Switch
+                            checked={Boolean(slot.isOpen)}
+                            onCheckedChange={(v) => updateField(`businessHours.${day}.isOpen`, v)}
+                          />
+                        </div>
+                        {slot.isOpen ? (
+                          <div className="flex items-center gap-1.5">
+                            <Input
+                              type="time"
+                              value={slot.openTime || '09:00'}
+                              onChange={(e) => updateField(`businessHours.${day}.openTime`, e.target.value)}
+                              className="h-7 px-1.5 text-[11px] bg-white"
+                            />
+                            <span className="text-[10px] font-bold text-slate-400">to</span>
+                            <Input
+                              type="time"
+                              value={slot.closeTime || '21:00'}
+                              onChange={(e) => updateField(`businessHours.${day}.closeTime`, e.target.value)}
+                              className="h-7 px-1.5 text-[11px] bg-white"
+                            />
+                          </div>
+                        ) : (
+                          <p className="text-[11px] font-bold text-red-500">Closed</p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Existing Google Business Sync Module */}
+              <div className="bg-white border-2 border-black rounded-xl p-4">
+                <h3 className="text-xs font-black uppercase tracking-wider text-black mb-3 flex items-center gap-2">
+                  <Globe className="h-4 w-4 text-blue-600" /> Google Business Profile & Catalogue Import
+                </h3>
+                <GoogleBusinessSettings />
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* ============================================================
+            B. VISUAL BRANDING (BLUE HEADER)
+        ============================================================ */}
+        <section className="bg-white border-2 border-black rounded-2xl shadow-[4px_4px_0px_#0f172a] overflow-hidden">
+          <div className="bg-[#2563eb] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <Palette className="h-5 w-5" />
+              <div>
+                <h2 className="text-sm sm:text-base font-black uppercase tracking-wide leading-tight">
+                  Visual Branding
+                </h2>
+                <p className="text-[11px] text-blue-100 font-medium">
+                  Storefront cover banner, business logo, alignment & live brand header preview
+                </p>
+              </div>
+            </div>
+            <span className="px-2.5 py-1 rounded-lg bg-white/15 border border-white/30 text-[10px] font-black uppercase">
+              LIVE PREVIEW
+            </span>
+          </div>
+
+          <div className="p-4 sm:p-5 space-y-5">
+            {/* Hidden file inputs */}
+            <input
+              ref={bannerInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => handleImageUpload(e, 'banner', 'Cover Banner', 1200)}
+            />
+            <input
+              ref={logoInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => handleImageUpload(e, 'logo', 'Business Logo', 512)}
+            />
+
+            {/* Live Storefront Banner + Avatar Preview */}
+            <div className="border-2 border-black rounded-2xl overflow-hidden bg-slate-100">
+              <div className="relative h-40 sm:h-52 w-full bg-gradient-to-r from-blue-700 via-indigo-700 to-slate-900">
+                {localDetails.banner ? (
+                  <img
+                    src={localDetails.banner}
+                    alt="Business Cover Banner"
+                    className={cn('h-full w-full object-cover transition-all', bannerObjectPos)}
+                  />
+                ) : (
+                  <div className="h-full w-full flex flex-col items-center justify-center text-white/80 p-4 text-center">
+                    <ImageIcon className="h-8 w-8 mb-1.5 opacity-80" />
+                    <p className="text-xs font-black uppercase tracking-wider">Upload Storefront Cover Banner</p>
+                    <p className="text-[11px] opacity-80">Recommended 1200 × 400 px</p>
+                  </div>
+                )}
+
+                {/* Banner quick action buttons */}
+                <div className="absolute top-3 right-3 flex items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => bannerInputRef.current?.click()}
+                    className="h-8 px-3 rounded-lg border-2 border-black bg-white hover:bg-yellow-300 text-black font-black text-[11px] uppercase shadow-[2px_2px_0px_#000]"
+                  >
+                    <Upload className="h-3.5 w-3.5 mr-1.5" />
+                    {localDetails.banner ? 'Replace Banner' : 'Upload Banner'}
+                  </Button>
+                  {localDetails.banner && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="destructive"
+                      onClick={() => updateField('banner', '')}
+                      className="h-8 w-8 p-0 rounded-lg border-2 border-black shadow-[2px_2px_0px_#000]"
+                      title="Remove Banner"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                </div>
+
+                {/* Banner Position Controls */}
+                <div className="absolute bottom-3 right-3 flex items-center gap-1 bg-black/75 backdrop-blur-sm p-1 rounded-lg border border-white/25">
+                  {(['top', 'center', 'bottom'] as const).map((pos) => (
+                    <button
+                      key={pos}
+                      type="button"
+                      onClick={() => updateField('bannerPosition', pos)}
+                      className={cn(
+                        'px-2 py-0.5 rounded text-[10px] font-black uppercase transition-colors',
+                        localDetails.bannerPosition === pos
+                          ? 'bg-yellow-400 text-black'
+                          : 'text-white/80 hover:text-white'
+                      )}
+                    >
+                      {pos}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Brand Identity Strip */}
+              <div className="bg-white px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-t-2 border-black">
+                <div className="flex items-center gap-3.5">
+                  <div className="relative -mt-10 sm:-mt-12 h-20 w-20 sm:h-24 sm:w-24 rounded-2xl border-2 border-black bg-white overflow-hidden shadow-[3px_3px_0px_#0f172a] shrink-0">
+                    <img src={resolvedLogo} alt="Business Logo" className="h-full w-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => logoInputRef.current?.click()}
+                      className="absolute bottom-1 right-1 h-7 w-7 rounded-lg bg-blue-600 hover:bg-blue-700 text-white border border-black flex items-center justify-center"
+                      title="Change Logo"
+                    >
+                      <Camera className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-base sm:text-lg font-black text-black truncate">
+                      {localDetails.name || 'Your Business Display Name'}
+                    </h3>
+                    <p className="text-xs font-semibold text-slate-500 truncate">
+                      {localDetails.tagline || localDetails.category || 'Verified Business Storefront'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => logoInputRef.current?.click()}
+                    className="h-9 px-3 rounded-xl border-2 border-black bg-blue-600 hover:bg-blue-700 text-white font-black text-xs uppercase"
+                  >
+                    <Upload className="h-3.5 w-3.5 mr-1.5" /> Upload Logo
+                  </Button>
+                  {localDetails.logo && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => updateField('logo', '')}
+                      className="h-9 px-3 rounded-xl border-2 border-black font-black text-xs uppercase"
+                    >
+                      Reset
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Tagline quick input */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <Label className="text-[11px] font-black uppercase text-slate-700">Brand Tagline / Subtitle</Label>
+                <Input
+                  value={localDetails.tagline || ''}
+                  onChange={(e) => updateField('tagline', e.target.value)}
+                  placeholder="e.g. Premium Quality Products & Fast Service"
+                  className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-semibold"
+                />
+              </div>
+              <div>
+                <Label className="text-[11px] font-black uppercase text-slate-700">Owner / Authorized Person Name</Label>
+                <Input
+                  value={localDetails.ownerName || ''}
+                  onChange={(e) => updateField('ownerName', e.target.value)}
+                  placeholder="Full Name"
+                  className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-semibold"
+                />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ============================================================
+            C. BUSINESS CORE (ORANGE) + D. IDENTITY & KYC (GREEN)
+        ============================================================ */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* C. BUSINESS CORE */}
+          <section className="lg:col-span-7 bg-white border-2 border-black rounded-2xl shadow-[4px_4px_0px_#0f172a] overflow-hidden flex flex-col">
+            <div className="bg-[#f97316] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Building2 className="h-5 w-5" />
+                <div>
+                  <h2 className="text-sm sm:text-base font-black uppercase tracking-wide leading-tight">
+                    Business Core
+                  </h2>
+                  <p className="text-[11px] text-orange-100 font-medium">
+                    Primary business identity, contact info, registration & agent referral sync
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-4 sm:p-5 space-y-4 flex-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <Label className="text-[11px] font-black uppercase text-slate-700">Business Display Name *</Label>
+                  <Input
+                    value={localDetails.name || ''}
+                    onChange={(e) => updateField('name', e.target.value)}
+                    placeholder="Enter Business Name"
+                    className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-bold"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[11px] font-black uppercase text-slate-700">Business Registration / GST No.</Label>
+                  <Input
+                    value={localDetails.registrationNumber || ''}
+                    onChange={(e) => updateField('registrationNumber', e.target.value.toUpperCase())}
+                    placeholder="GSTIN / CIN / Udyam No."
+                    className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-semibold"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[11px] font-black uppercase text-slate-700">Contact Number *</Label>
+                  <Input
+                    value={localDetails.phone || ''}
+                    onChange={(e) => updateField('phone', e.target.value)}
+                    placeholder="+91 98765 43210"
+                    className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-semibold"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[11px] font-black uppercase text-slate-700">Business Email</Label>
+                  <Input
+                    type="email"
+                    value={localDetails.email || ''}
+                    onChange={(e) => updateField('email', e.target.value)}
+                    placeholder="business@domain.com"
+                    className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-semibold"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <Label className="text-[11px] font-black uppercase text-slate-700">Business Category</Label>
+                  <Select
+                    value={localDetails.category || 'Retail & General Store'}
+                    onValueChange={(v) => updateField('category', v)}
+                  >
+                    <SelectTrigger className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-semibold bg-white">
+                      <SelectValue placeholder="Select Category" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {BUSINESS_CATEGORIES.map((cat) => (
+                        <SelectItem key={cat} value={cat}>
+                          {cat}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="sm:col-span-2">
+                  <Label className="text-[11px] font-black uppercase text-slate-700">Business Description</Label>
+                  <Textarea
+                    rows={3}
+                    value={localDetails.description || ''}
+                    onChange={(e) => updateField('description', e.target.value)}
+                    placeholder="Describe your products, services, specialties, and customer promise..."
+                    className="mt-1 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-medium"
+                  />
+                </div>
+              </div>
+
+              {/* Integrated Existing Agent Referral ID Sync Module */}
+              <div className="pt-2 border-t border-slate-200">
+                <VendorReferralSyncCard localDetails={localDetails} />
+              </div>
+
+              {/* YouTube Video Ad Integration */}
+              <div className="pt-4 border-t border-slate-200 space-y-3">
+                <div className="flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-lg bg-red-600 text-white flex items-center justify-center shrink-0">
+                    <Youtube className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-xs font-black uppercase text-slate-800">YouTube Video Advertisement</h3>
+                    <p className="text-[10px] text-slate-500">Showcase your promotional YouTube video on your My Live Shop / Catalogue</p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <Label className="text-[10px] font-black uppercase text-slate-700">YouTube Video Title</Label>
+                    <Input
+                      value={localDetails.youtubeVideoTitle || ''}
+                      onChange={(e) => updateField('youtubeVideoTitle', e.target.value)}
+                      placeholder="e.g. Grand Festive Collection 2026"
+                      className="mt-1 h-9 border-2 border-slate-300 rounded-xl text-xs font-semibold bg-white"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-[10px] font-black uppercase text-slate-700">YouTube Video URL / Embed Link</Label>
+                    <Input
+                      value={localDetails.youtubeVideoUrl || ''}
+                      onChange={(e) => updateField('youtubeVideoUrl', e.target.value)}
+                      placeholder="https://www.youtube.com/watch?v=..."
+                      className="mt-1 h-9 border-2 border-slate-300 rounded-xl text-xs font-semibold bg-white"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* D. IDENTITY & KYC */}
+          <section className="lg:col-span-5 bg-white border-2 border-black rounded-2xl shadow-[4px_4px_0px_#0f172a] overflow-hidden flex flex-col">
+            <div className="bg-[#059669] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <ShieldCheck className="h-5 w-5" />
+                <div>
+                  <h2 className="text-sm sm:text-base font-black uppercase tracking-wide leading-tight">
+                    Identity & KYC
+                  </h2>
+                  <p className="text-[11px] text-emerald-100 font-medium">
+                    Merchant verification & compliance vault
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 bg-black/20 px-2.5 py-1 rounded-lg border border-white/25">
+                <span className="text-[10px] font-black uppercase">ENABLE FORM</span>
+                <Switch
+                  checked={Boolean(localDetails.kyc?.enabled)}
+                  onCheckedChange={(v) => updateField('kyc.enabled', v)}
+                />
+              </div>
+            </div>
+
+            <div className="p-4 sm:p-5 space-y-4 flex-1 flex flex-col justify-between">
+              <div className="space-y-4">
+                {/* Verification Status Banner */}
+                <div className="flex items-center justify-between p-3 rounded-xl border-2 border-black bg-slate-50">
+                  <div>
+                    <p className="text-[10px] font-black uppercase text-slate-500">Verification Status</p>
+                    <p className="text-xs font-bold text-slate-800 mt-0.5">
+                      {kycStatus === 'APPROVED'
+                        ? 'Your business identity is verified.'
+                        : kycStatus === 'PENDING'
+                        ? 'Submitted for admin review.'
+                        : kycStatus === 'REJECTED'
+                        ? localDetails.kyc?.remarks || 'Please re-upload valid documents.'
+                        : 'Upload Aadhaar, PAN, or GST proof to verify.'}
+                    </p>
+                  </div>
+                  <span className={cn('px-2.5 py-1 rounded-lg border font-black text-[10px] uppercase shrink-0', kycBadgeClasses)}>
+                    {kycStatus}
+                  </span>
+                </div>
+
+                {localDetails.kyc?.enabled ? (
+                  <div className="space-y-3.5">
+                    <div>
+                      <Label className="text-[11px] font-black uppercase text-slate-700">Document Type</Label>
+                      <Select
+                        value={localDetails.kyc?.documentType || 'Aadhaar Card'}
+                        onValueChange={(v) => updateField('kyc.documentType', v)}
+                      >
+                        <SelectTrigger className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-semibold bg-white">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {KYC_DOCUMENT_TYPES.map((dt) => (
+                            <SelectItem key={dt} value={dt}>
+                              {dt}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div>
+                      <Label className="text-[11px] font-black uppercase text-slate-700">
+                        {localDetails.kyc?.documentType || 'Document'} Number
+                      </Label>
+                      <Input
+                        value={localDetails.kyc?.documentNumber || ''}
+                        onChange={(e) => updateField('kyc.documentNumber', e.target.value.toUpperCase())}
+                        placeholder="Enter ID / Registration Number"
+                        className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-bold tracking-wider"
+                      />
+                    </div>
+
+                    <div>
+                      <Label className="text-[11px] font-black uppercase text-slate-700">Document Photo Upload</Label>
+                      <input
+                        ref={kycInputRef}
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => handleImageUpload(e, 'kyc.documentImage', 'KYC Document', 900)}
+                      />
+
+                      {localDetails.kyc?.documentImage ? (
+                        <div className="mt-1.5 relative border-2 border-black rounded-xl overflow-hidden bg-slate-100">
+                          <img
+                            src={localDetails.kyc.documentImage}
+                            alt="Uploaded KYC Document"
+                            className="w-full h-36 object-cover"
+                          />
+                          <div className="absolute top-2 right-2 flex gap-1.5">
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() => kycInputRef.current?.click()}
+                              className="h-7 px-2.5 rounded-lg border border-black bg-white text-black font-black text-[10px] uppercase"
+                            >
+                              Replace
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="destructive"
+                              onClick={() => updateField('kyc.documentImage', '')}
+                              className="h-7 w-7 p-0 rounded-lg border border-black"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => kycInputRef.current?.click()}
+                          className="mt-1.5 w-full h-28 border-2 border-dashed border-emerald-600 rounded-xl bg-emerald-50/60 hover:bg-emerald-50 flex flex-col items-center justify-center gap-1 text-emerald-900 transition-colors"
+                        >
+                          <Upload className="h-5 w-5" />
+                          <span className="text-xs font-black uppercase">Upload ID Proof Image</span>
+                          <span className="text-[10px] text-emerald-700 font-medium">PNG or JPG — securely encrypted in your account</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-4 rounded-xl border border-dashed border-slate-300 text-center text-xs font-semibold text-slate-500">
+                    KYC form is disabled. Toggle &quot;ENABLE FORM&quot; above to submit merchant identity documents.
+                  </div>
+                )}
+              </div>
+
+              <p className="text-[11px] text-slate-500 font-medium pt-3 border-t border-slate-200 flex items-start gap-1.5">
+                <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                Stored privately in your verified merchant record for admin verification and payout compliance.
+              </p>
+            </div>
+          </section>
+        </div>
+
+        {/* ============================================================
+            E. PAYOUT & FEE ENGINE (PURPLE HEADER)
+        ============================================================ */}
+        <section className="bg-white border-2 border-black rounded-2xl shadow-[4px_4px_0px_#0f172a] overflow-hidden">
+          <div className="bg-[#4f46e5] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <Landmark className="h-5 w-5" />
+              <div>
+                <h2 className="text-sm sm:text-base font-black uppercase tracking-wide leading-tight">
+                  Payout & Fee Engine
+                </h2>
+                <p className="text-[11px] text-indigo-100 font-medium">
+                  Bank settlement account, UPI ID, payment proof & connected wallet overview
+                </p>
+              </div>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setHomeScreen('My Wallet')}
+              className="h-8 px-3 rounded-lg border-2 border-black bg-[#facc15] hover:bg-yellow-300 text-black font-black text-[11px] uppercase shadow-[2px_2px_0px_#000]"
+            >
+              <Wallet className="h-3.5 w-3.5 mr-1.5" /> Open My Wallet
+            </Button>
+          </div>
+
+          <div className="p-4 sm:p-5 space-y-5">
+            {/* Connected Wallet & Settlement Summary Cards (NO duplicate wallet — wired to existing walletBalance & invoices) */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="p-3.5 rounded-xl border-2 border-black bg-indigo-50">
+                <p className="text-[10px] font-black uppercase text-indigo-700">Available Wallet Balance</p>
+                <p className="text-xl font-black text-black mt-0.5">{formatInr(walletBalance)}</p>
+                <p className="text-[11px] text-indigo-800/80 font-medium mt-0.5">Synced with My Wallet</p>
+              </div>
+              <div className="p-3.5 rounded-xl border-2 border-black bg-amber-50">
+                <p className="text-[10px] font-black uppercase text-amber-800">Pending Collections</p>
+                <p className="text-xl font-black text-black mt-0.5">{formatInr(pendingPayouts)}</p>
+                <p className="text-[11px] text-amber-900/80 font-medium mt-0.5">From unpaid invoices</p>
+              </div>
+              <div className="p-3.5 rounded-xl border-2 border-black bg-emerald-50">
+                <p className="text-[10px] font-black uppercase text-emerald-800">Payout Account Status</p>
+                <p className="text-xl font-black text-black mt-0.5">
+                  {localDetails.payout?.payoutStatus || 'UNVERIFIED'}
+                </p>
+                <p className="text-[11px] text-emerald-900/80 font-medium mt-0.5">
+                  {localDetails.payout?.upiId ? `UPI: ${localDetails.payout.upiId}` : 'Add bank or UPI below'}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              {/* Bank & UPI Fields */}
+              <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <Label className="text-[11px] font-black uppercase text-slate-700">Bank Name</Label>
+                  <Input
+                    value={localDetails.payout?.bankName || ''}
+                    onChange={(e) => updateField('payout.bankName', e.target.value)}
+                    placeholder="e.g. State Bank of India, HDFC"
+                    className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-semibold"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[11px] font-black uppercase text-slate-700">Account Holder Name</Label>
+                  <Input
+                    value={localDetails.payout?.accountHolderName || ''}
+                    onChange={(e) => updateField('payout.accountHolderName', e.target.value)}
+                    placeholder="Name as on Bank Passbook"
+                    className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-semibold"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[11px] font-black uppercase text-slate-700">Account Number</Label>
+                  <Input
+                    value={localDetails.payout?.accountNumber || ''}
+                    onChange={(e) => updateField('payout.accountNumber', e.target.value)}
+                    placeholder="Enter Bank Account Number"
+                    className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-bold tracking-wide"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[11px] font-black uppercase text-slate-700">IFSC Code</Label>
+                  <Input
+                    value={localDetails.payout?.ifscCode || ''}
+                    onChange={(e) => updateField('payout.ifscCode', e.target.value.toUpperCase())}
+                    placeholder="e.g. SBIN0001234"
+                    className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-bold uppercase tracking-wider"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[11px] font-black uppercase text-slate-700">UPI ID (Auto-syncs to Bills)</Label>
+                  <Input
+                    value={localDetails.payout?.upiId || ''}
+                    onChange={(e) => updateField('payout.upiId', e.target.value)}
+                    placeholder="merchant@okicici"
+                    className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-bold"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[11px] font-black uppercase text-slate-700">Consultation / Booking Fee (₹)</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={localDetails.payout?.consultationFee ?? 0}
+                    onChange={(e) => updateField('payout.consultationFee', Number(e.target.value) || 0)}
+                    placeholder="0"
+                    className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-bold"
+                  />
+                </div>
+              </div>
+
+              {/* Bank Proof / Payment QR Upload */}
+              <div className="lg:col-span-4 flex flex-col justify-between p-3.5 rounded-xl border-2 border-black bg-slate-50 space-y-3">
+                <div>
+                  <p className="text-xs font-black uppercase text-black flex items-center gap-1.5">
+                    <CreditCard className="h-4 w-4 text-indigo-600" /> Bank Proof / Payment QR
+                  </p>
+                  <p className="text-[11px] text-slate-600 mt-0.5">
+                    Upload cancelled cheque, passbook photo, or merchant UPI QR code.
+                  </p>
+                </div>
+
+                <input
+                  ref={bankProofInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => handleImageUpload(e, 'payout.bankProofImage', 'Bank Proof / QR', 800)}
+                />
+
+                {localDetails.payout?.bankProofImage ? (
+                  <div className="relative border-2 border-black rounded-xl overflow-hidden bg-white">
+                    <img
+                      src={localDetails.payout.bankProofImage}
+                      alt="Bank Proof"
+                      className="w-full h-32 object-contain bg-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => updateField('payout.bankProofImage', '')}
+                      className="absolute top-1.5 right-1.5 h-6 w-6 rounded-md bg-red-600 text-white border border-black flex items-center justify-center"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="h-24 rounded-xl border-2 border-dashed border-slate-300 flex items-center justify-center text-[11px] font-bold text-slate-400">
+                    No bank proof uploaded yet
+                  </div>
+                )}
+
+                <Button
+                  type="button"
+                  onClick={() => bankProofInputRef.current?.click()}
+                  className="w-full h-10 rounded-xl border-2 border-black bg-[#facc15] hover:bg-yellow-300 text-black font-black text-xs uppercase shadow-[2px_2px_0px_#000]"
+                >
+                  <Upload className="h-4 w-4 mr-1.5" />
+                  {localDetails.payout?.bankProofImage ? 'Replace Bank Proof' : 'Upload Bank Proof'}
+                </Button>
+              </div>
+            </div>
+
+            {/* Recent Transaction History Snapshot */}
+            {recentTransactions.length > 0 && (
+              <div className="border-t border-slate-200 pt-3">
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-[11px] font-black uppercase text-slate-600">Recent Billing Transactions</p>
+                  <button
+                    type="button"
+                    onClick={() => setHomeScreen('Finance')}
+                    className="text-[11px] font-black text-indigo-700 hover:underline uppercase"
+                  >
+                    View Full Ledger →
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                  {recentTransactions.map((tx) => (
+                    <div key={tx.id} className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-black truncate">{tx.title}</p>
+                        <p className="text-[10px] font-semibold text-slate-500">{tx.status}</p>
+                      </div>
+                      <span className="text-xs font-black text-emerald-700 shrink-0 ml-2">{formatInr(tx.amount)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* ============================================================
+            F. TEAM WORK MODE + G. DEFAULT BILL NOTES  |  H. ONLINE RADAR
+        ============================================================ */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Left Column Stack: F + G */}
+          <div className="lg:col-span-5 space-y-5">
+            {/* F. TEAM WORK MODE (TEAL ACCENT) */}
+            <section className="bg-white border-2 border-black rounded-2xl shadow-[4px_4px_0px_#0f172a] overflow-hidden">
+              <div className="bg-[#0d9488] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <Users className="h-5 w-5" />
+                  <div>
+                    <h2 className="text-sm font-black uppercase tracking-wide leading-tight">
+                      Team Work Mode
+                    </h2>
+                    <p className="text-[11px] text-teal-100 font-medium">
+                      Staff access & collaborative billing controls
+                    </p>
+                  </div>
+                </div>
+                <Switch
+                  checked={Boolean(localDetails.teamWorkMode?.enabled)}
+                  onCheckedChange={(v) => updateField('teamWorkMode.enabled', v)}
+                />
+              </div>
+
+              <div className="p-4 space-y-3">
+                <div className="flex items-center justify-between p-3 rounded-xl bg-teal-50 border border-teal-300">
+                  <div>
+                    <p className="text-[10px] font-black uppercase text-teal-800">Active Team Roster</p>
+                    <p className="text-sm font-black text-black">{staffCount} Staff Members Connected</p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => setHomeScreen('Staff Management')}
+                    className="h-8 px-3 rounded-lg border-2 border-black bg-white hover:bg-teal-100 text-black font-black text-[11px] uppercase"
+                  >
+                    Manage Staff
+                  </Button>
+                </div>
+
+                <div className="space-y-2">
+                  {[
+                    { key: 'allowStaffBilling', label: 'Allow Staff Billing & Invoices' },
+                    { key: 'allowStaffCatalog', label: 'Allow Staff Catalog Updates' },
+                    { key: 'trackStaffRevenue', label: 'Track Per-Staff Revenue Contribution' },
+                  ].map((perm) => (
+                    <div key={perm.key} className="flex items-center justify-between px-3 py-2 rounded-xl border border-slate-200 bg-slate-50">
+                      <span className="text-xs font-bold text-slate-800">{perm.label}</span>
+                      <Switch
+                        checked={Boolean(localDetails.teamWorkMode?.[perm.key])}
+                        onCheckedChange={(v) => updateField(`teamWorkMode.${perm.key}`, v)}
+                        disabled={!localDetails.teamWorkMode?.enabled}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            {/* G. DEFAULT BILL NOTES */}
+            <section className="bg-white border-2 border-black rounded-2xl shadow-[4px_4px_0px_#0f172a] overflow-hidden">
+              <div className="bg-[#0d9488] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <FileText className="h-5 w-5" />
+                  <div>
+                    <h2 className="text-sm font-black uppercase tracking-wide leading-tight">
+                      Default Bill Notes
+                    </h2>
+                    <p className="text-[11px] text-teal-100 font-medium">
+                      Auto-applied to every new invoice in Bill Book
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-4 space-y-3">
+                <div>
+                  <Label className="text-[11px] font-black uppercase text-slate-700">Default Invoice Notes</Label>
+                  <Textarea
+                    rows={2}
+                    value={localDetails.billSettings?.defaultNotes || ''}
+                    onChange={(e) => updateField('billSettings.defaultNotes', e.target.value)}
+                    placeholder="Thank you for your business!"
+                    className="mt-1 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-medium"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[11px] font-black uppercase text-slate-700">Default Terms & Conditions</Label>
+                  <Textarea
+                    rows={3}
+                    value={localDetails.billSettings?.terms || ''}
+                    onChange={(e) => updateField('billSettings.terms', e.target.value)}
+                    placeholder="1. Goods once sold will not be exchanged..."
+                    className="mt-1 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-medium"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[11px] font-black uppercase text-slate-700">Custom Customer Message</Label>
+                  <Input
+                    value={localDetails.billSettings?.customerMessage || ''}
+                    onChange={(e) => updateField('billSettings.customerMessage', e.target.value)}
+                    placeholder="Visit again for loyalty discounts!"
+                    className="mt-1 h-9 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-semibold"
+                  />
+                </div>
+
+                <Button
+                  type="button"
+                  onClick={handleSaveBillNotesOnly}
+                  disabled={isSaving}
+                  className="w-full h-10 rounded-xl border-2 border-black bg-teal-600 hover:bg-teal-700 text-white font-black text-xs uppercase shadow-[2px_2px_0px_#000]"
+                >
+                  {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <Save className="h-4 w-4 mr-1.5" />}
+                  Save Bill Notes
+                </Button>
+              </div>
+            </section>
+          </div>
+
+          {/* Right Column: H. ONLINE RADAR (DARK NAVY HEADER) */}
+          <section className="lg:col-span-7 bg-white border-2 border-black rounded-2xl shadow-[4px_4px_0px_#0f172a] overflow-hidden flex flex-col">
+            <div className="bg-[#0f172a] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <Radio className="h-5 w-5 text-emerald-400" />
+                <div>
+                  <h2 className="text-sm sm:text-base font-black uppercase tracking-wide leading-tight">
+                    Online Radar
+                  </h2>
+                  <p className="text-[11px] text-slate-300 font-medium">
+                    Public storefront status, social presence & Instagram video showcase
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 bg-white/10 px-2.5 py-1 rounded-lg border border-white/20">
+                <span className={cn('h-2 w-2 rounded-full', localDetails.onlineRadar?.isLive ? 'bg-emerald-400' : 'bg-slate-400')} />
+                <span className="text-[10px] font-black uppercase">
+                  {localDetails.onlineRadar?.isLive ? 'LIVE' : 'OFFLINE'}
+                </span>
+                <Switch
+                  checked={Boolean(localDetails.onlineRadar?.isLive)}
+                  onCheckedChange={(v) => updateField('onlineRadar.isLive', v)}
+                />
+              </div>
+            </div>
+
+            <div className="p-4 sm:p-5 space-y-4 flex-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <Label className="text-[11px] font-black uppercase text-slate-700 flex items-center gap-1">
+                    <MessageCircle className="h-3.5 w-3.5 text-emerald-600" /> WhatsApp Business
+                  </Label>
+                  <Input
+                    value={localDetails.onlineRadar?.whatsappNumber || ''}
+                    onChange={(e) => updateField('onlineRadar.whatsappNumber', e.target.value)}
+                    placeholder="+91 98765 43210"
+                    className="mt-1 h-9 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-semibold"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[11px] font-black uppercase text-slate-700 flex items-center gap-1">
+                    <Globe className="h-3.5 w-3.5 text-blue-600" /> Website URL
+                  </Label>
+                  <Input
+                    value={localDetails.onlineRadar?.websiteUrl || localDetails.website || ''}
+                    onChange={(e) => updateField('onlineRadar.websiteUrl', e.target.value)}
+                    placeholder="https://yourstore.com"
+                    className="mt-1 h-9 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-semibold"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[11px] font-black uppercase text-slate-700 flex items-center gap-1">
+                    <Facebook className="h-3.5 w-3.5 text-blue-700" /> Facebook Page
+                  </Label>
+                  <Input
+                    value={localDetails.socialLinks?.facebook || ''}
+                    onChange={(e) => updateField('socialLinks.facebook', e.target.value)}
+                    placeholder="https://facebook.com/yourpage"
+                    className="mt-1 h-9 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-semibold"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[11px] font-black uppercase text-slate-700 flex items-center gap-1">
+                    <Youtube className="h-3.5 w-3.5 text-red-600" /> YouTube Channel
+                  </Label>
+                  <Input
+                    value={localDetails.socialLinks?.youtube || ''}
+                    onChange={(e) => updateField('socialLinks.youtube', e.target.value)}
+                    placeholder="https://youtube.com/@yourchannel"
+                    className="mt-1 h-9 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-semibold"
+                  />
+                </div>
+              </div>
+
+              {/* Online Storefront Quick Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border-2 border-black bg-slate-900 text-white">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-black uppercase text-emerald-400">Online Storefront Connectivity</p>
+                  <p className="text-xs font-bold truncate">
+                    {localDetails.name || 'Merchant Store'} • {localDetails.onlineRadar?.isLive ? 'Accepting Online Views & Orders' : 'Storefront Paused'}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setHomeScreen('My Catalogue')}
+                  className="h-8 px-3 rounded-lg border border-white/30 bg-emerald-500 hover:bg-emerald-400 text-black font-black text-[11px] uppercase"
+                >
+                  Open My Catalogue <ExternalLink className="h-3 w-3 ml-1" />
+                </Button>
+              </div>
+
+              {/* Integrated Existing Instagram Video Showcase Settings (10 Latest & 10 Top Videos) */}
+              <div className="pt-2 border-t border-slate-200">
+                <InstagramProfileSettings
+                  localDetails={localDetails}
+                  onUpdateField={updateField}
+                  onPersisted={(next) => {
+                    setLocalDetails(next);
+                    setOriginalDetails(JSON.parse(JSON.stringify(next)));
+                  }}
+                />
+              </div>
+            </div>
+          </section>
+        </div>
+
+        {/* LIVE INSTAGRAM VIDEO SLIDERS ON VENDOR BUSINESS PROFILE (RESPECTS VISIBILITY TOGGLE) */}
+        <InstagramVideosShowcase location="businessProfile" />
+
+        {/* ============================================================
+            I. MULTI-STORE PROTOCOL (YELLOW HEADER)
+        ============================================================ */}
+        <section className="bg-white border-2 border-black rounded-2xl shadow-[4px_4px_0px_#0f172a] overflow-hidden">
+          <div className="bg-[#facc15] text-black px-4 sm:px-5 py-3 border-b-2 border-black flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <Store className="h-5 w-5" />
+              <div>
+                <h2 className="text-sm sm:text-base font-black uppercase tracking-wide leading-tight">
+                  Multi-Store Protocol
+                </h2>
+                <p className="text-[11px] text-slate-900/80 font-semibold">
+                  Manage additional branches, regional outlets, and store addresses
+                </p>
+              </div>
+            </div>
+            <span className="px-2.5 py-1 rounded-lg bg-black text-yellow-300 text-[10px] font-black uppercase">
+              {branches.length} {branches.length === 1 ? 'BRANCH' : 'BRANCHES'}
+            </span>
+          </div>
+
+          <div className="p-4 sm:p-5 space-y-5">
+            {/* Add / Edit Branch Form */}
+            <div className="p-4 rounded-xl border-2 border-black bg-yellow-50/60 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-black uppercase text-black">
+                  {branchForm.id ? 'Edit Branch Location' : 'Add New Branch'}
+                </h3>
+                {branchForm.id && (
+                  <button
+                    type="button"
+                    onClick={() => setBranchForm({ name: '', phone: '', address: '', mapUrl: '' })}
+                    className="text-[11px] font-black text-red-600 uppercase hover:underline"
+                  >
+                    Cancel Edit
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div>
+                  <Label className="text-[11px] font-black uppercase text-slate-700">Branch Name *</Label>
+                  <Input
+                    value={branchForm.name}
+                    onChange={(e) => setBranchForm((p) => ({ ...p, name: e.target.value }))}
+                    placeholder="e.g. Andheri West Outlet"
+                    className="mt-1 h-9 bg-white border-2 border-slate-300 focus:border-black rounded-xl text-xs font-bold"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[11px] font-black uppercase text-slate-700">Contact Number</Label>
+                  <Input
+                    value={branchForm.phone}
+                    onChange={(e) => setBranchForm((p) => ({ ...p, phone: e.target.value }))}
+                    placeholder="+91 98765 00000"
+                    className="mt-1 h-9 bg-white border-2 border-slate-300 focus:border-black rounded-xl text-xs font-semibold"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[11px] font-black uppercase text-slate-700">Complete Address *</Label>
+                  <Input
+                    value={branchForm.address}
+                    onChange={(e) => setBranchForm((p) => ({ ...p, address: e.target.value }))}
+                    placeholder="Shop No., Street, City, Pin"
+                    className="mt-1 h-9 bg-white border-2 border-slate-300 focus:border-black rounded-xl text-xs font-semibold"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[11px] font-black uppercase text-slate-700">Google Maps Link</Label>
+                  <Input
+                    value={branchForm.mapUrl}
+                    onChange={(e) => setBranchForm((p) => ({ ...p, mapUrl: e.target.value }))}
+                    placeholder="https://maps.google.com/..."
+                    className="mt-1 h-9 bg-white border-2 border-slate-300 focus:border-black rounded-xl text-xs font-semibold"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  onClick={handleSaveBranch}
+                  disabled={isSavingBranch}
+                  className="h-9 px-4 rounded-xl border-2 border-black bg-black hover:bg-slate-800 text-yellow-300 font-black text-xs uppercase shadow-[2px_2px_0px_#facc15]"
+                >
+                  {isSavingBranch ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <Plus className="h-4 w-4 mr-1.5" />}
+                  {branchForm.id ? 'Update Branch' : 'Save Branch'}
+                </Button>
+              </div>
+            </div>
+
+            {/* Delete Confirmation Banner (Replaces window.confirm cleanly inside iframe) */}
+            {branchToDelete && (
+              <div className="p-3.5 rounded-xl border-2 border-red-600 bg-red-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-red-900">
+                  <AlertTriangle className="h-5 w-5 text-red-600 shrink-0" />
+                  <p className="text-xs font-bold">
+                    Delete branch <span className="font-black">&quot;{branchToDelete.name}&quot;</span> permanently?
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setBranchToDelete(null)}
+                    className="h-8 px-3 rounded-lg border-2 border-black font-black text-[11px] uppercase bg-white"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="destructive"
+                    onClick={handleConfirmDeleteBranch}
+                    className="h-8 px-3 rounded-lg border-2 border-black font-black text-[11px] uppercase"
+                  >
+                    Confirm Delete
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {/* Active Branches List */}
+            {branches.length === 0 ? (
+              <div className="p-6 rounded-xl border-2 border-dashed border-slate-300 text-center">
+                <Store className="h-7 w-7 text-slate-400 mx-auto mb-1.5" />
+                <p className="text-xs font-black uppercase text-slate-600">No Additional Branches Added Yet</p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Add multiple store locations above to sync with your Regional Hub Network.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {branches.map((branch) => (
+                  <div
+                    key={branch.id}
+                    className="p-3.5 rounded-xl border-2 border-black bg-white flex flex-col justify-between gap-3 shadow-[2px_2px_0px_#0f172a]"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <h4 className="text-sm font-black text-black leading-tight">{branch.name}</h4>
+                        <span className="px-2 py-0.5 rounded bg-emerald-100 border border-emerald-700 text-emerald-900 text-[9px] font-black uppercase shrink-0">
+                          {branch.status || 'Active'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600 font-medium mt-1.5 flex items-start gap-1.5">
+                        <MapPin className="h-3.5 w-3.5 text-slate-500 shrink-0 mt-0.5" />
+                        <span>{branch.address}</span>
+                      </p>
+                      {branch.phone && (
+                        <p className="text-xs text-slate-700 font-bold mt-1 flex items-center gap-1.5">
+                          <Phone className="h-3.5 w-3.5 text-slate-500" />
+                          <span>{branch.phone}</span>
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-200">
+                      {branch.mapUrl ? (
+                        <a
+                          href={branch.mapUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[11px] font-black text-blue-700 hover:underline inline-flex items-center gap-1"
+                        >
+                          Map Pin <ExternalLink className="h-3 w-3" />
+                        </a>
+                      ) : (
+                        <span className="text-[10px] font-bold text-slate-400">No Map Link</span>
+                      )}
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setBranchForm({
+                              id: branch.id,
+                              name: branch.name,
+                              phone: branch.phone,
+                              address: branch.address,
+                              mapUrl: branch.mapUrl || '',
+                            })
+                          }
+                          className="h-7 w-7 rounded-lg border border-black bg-slate-100 hover:bg-yellow-300 flex items-center justify-center"
+                          title="Edit Branch"
+                        >
+                          <Pencil className="h-3.5 w-3.5 text-black" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setBranchToDelete(branch)}
+                          className="h-7 w-7 rounded-lg border border-black bg-red-50 hover:bg-red-500 hover:text-white text-red-700 flex items-center justify-center transition-colors"
+                          title="Delete Branch"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* ============================================================
+            J. CINEMATIC PROMOS (RED HEADER)
+        ============================================================ */}
+        <section className="bg-white border-2 border-black rounded-2xl shadow-[4px_4px_0px_#0f172a] overflow-hidden">
+          <div className="bg-[#ef4444] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <Film className="h-5 w-5" />
+              <div>
+                <h2 className="text-sm sm:text-base font-black uppercase tracking-wide leading-tight">
+                  Cinematic Promos (YouTube)
+                </h2>
+                <p className="text-[11px] text-red-100 font-medium">
+                  Embed promotional YouTube videos & studio reels directly on your storefront
+                </p>
+              </div>
+            </div>
+            <span className="px-2.5 py-1 rounded-lg bg-white/15 border border-white/30 text-[10px] font-black uppercase">
+              {promosList.length} VIDEOS
+            </span>
+          </div>
+
+          <div className="p-4 sm:p-5 space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+              <div className="sm:col-span-4">
+                <Label className="text-[11px] font-black uppercase text-slate-700">Video Title</Label>
+                <Input
+                  value={promoTitle}
+                  onChange={(e) => setPromoTitle(e.target.value)}
+                  placeholder="e.g. Studio Tour / Festive Offer"
+                  className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-bold"
+                />
+              </div>
+              <div className="sm:col-span-6">
+                <Label className="text-[11px] font-black uppercase text-slate-700">YouTube Video URL *</Label>
+                <Input
+                  value={promoUrl}
+                  onChange={(e) => setPromoUrl(e.target.value)}
+                  placeholder="https://www.youtube.com/watch?v=..."
+                  className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-semibold"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <Button
+                  type="button"
+                  onClick={handleAddOrUpdatePromo}
+                  className="w-full h-10 rounded-xl border-2 border-black bg-[#ef4444] hover:bg-red-600 text-white font-black text-xs uppercase shadow-[2px_2px_0px_#000]"
+                >
+                  <Plus className="h-4 w-4 mr-1" /> {editingPromoId ? 'Update' : 'Add Video'}
+                </Button>
+              </div>
+            </div>
+
+            {promosList.length === 0 ? (
+              <div className="p-6 rounded-xl border-2 border-dashed border-slate-300 text-center">
+                <Youtube className="h-8 w-8 text-red-500 mx-auto mb-1.5" />
+                <p className="text-xs font-black uppercase text-slate-600">No Promotional Videos Linked</p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Paste any YouTube video or Shorts URL above to preview and display on your public profile.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {promosList.map((video) => {
+                  const embedSrc = extractYouTubeEmbedUrl(video.youtubeUrl);
+                  return (
+                    <div key={video.id} className="border-2 border-black rounded-xl overflow-hidden bg-slate-950">
+                      {embedSrc ? (
+                        <div className="aspect-video w-full">
+                          <iframe
+                            src={embedSrc}
+                            title={video.title}
+                            className="w-full h-full border-0"
+                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                            allowFullScreen
+                          />
+                        </div>
+                      ) : (
+                        <div className="aspect-video flex items-center justify-center text-xs text-slate-400">
+                          Invalid YouTube preview URL
+                        </div>
+                      )}
+                      <div className="bg-white px-3 py-2.5 flex items-center justify-between gap-2 border-t-2 border-black">
+                        <div className="min-w-0">
+                          <p className="text-xs font-black text-black truncate">{video.title}</p>
+                          <p className="text-[10px] text-slate-500 truncate">{video.youtubeUrl}</p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingPromoId(video.id);
+                              setPromoTitle(video.title);
+                              setPromoUrl(video.youtubeUrl);
+                            }}
+                            className="h-7 w-7 rounded-lg border border-black bg-slate-100 hover:bg-yellow-300 flex items-center justify-center"
+                            title="Edit Video"
+                          >
+                            <Pencil className="h-3.5 w-3.5 text-black" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemovePromo(video.id)}
+                            className="h-7 w-7 rounded-lg border border-black bg-red-50 hover:bg-red-500 hover:text-white text-red-700 flex items-center justify-center"
+                            title="Remove Video"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* ============================================================
+            K. LOCATION PROTOCOL (GREEN BORDERED SECTION)
+        ============================================================ */}
+        <section className="bg-white border-2 border-[#16a34a] rounded-2xl shadow-[4px_4px_0px_#15803d] overflow-hidden">
+          <div className="bg-[#22c55e] text-black px-4 sm:px-5 py-3 border-b-2 border-black flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <MapPin className="h-5 w-5" />
+              <div>
+                <h2 className="text-sm sm:text-base font-black uppercase tracking-wide leading-tight">
+                  Location Protocol
+                </h2>
+                <p className="text-[11px] text-green-950 font-semibold">
+                  Head office address, pincode & live Google Maps storefront pin
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 bg-white/80 px-2.5 py-1 rounded-lg border border-black">
+              <span className="text-[10px] font-black uppercase text-black">Google Sync</span>
+              <Switch
+                checked={Boolean(localDetails.googleBusinessSynced)}
+                onCheckedChange={(v) => updateField('googleBusinessSynced', v)}
+              />
+            </div>
+          </div>
+
+          <div className="p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <div className="lg:col-span-6 space-y-3">
+              <div>
+                <Label className="text-[11px] font-black uppercase text-slate-700">Complete Head Office Address *</Label>
+                <Textarea
+                  rows={2}
+                  value={localDetails.address || ''}
+                  onChange={(e) => updateField('address', e.target.value)}
+                  placeholder="Shop/Building No., Road, Landmark..."
+                  className="mt-1 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-semibold"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-2.5">
+                <div>
+                  <Label className="text-[11px] font-black uppercase text-slate-700">City</Label>
+                  <Input
+                    value={localDetails.city || ''}
+                    onChange={(e) => updateField('city', e.target.value)}
+                    placeholder="Mumbai"
+                    className="mt-1 h-9 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-semibold"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[11px] font-black uppercase text-slate-700">State</Label>
+                  <Input
+                    value={localDetails.state || ''}
+                    onChange={(e) => updateField('state', e.target.value)}
+                    placeholder="Maharashtra"
+                    className="mt-1 h-9 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-semibold"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[11px] font-black uppercase text-slate-700">Pincode</Label>
+                  <Input
+                    value={localDetails.pincode || ''}
+                    onChange={(e) => updateField('pincode', e.target.value)}
+                    placeholder="400001"
+                    className="mt-1 h-9 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-bold"
+                  />
+                </div>
+              </div>
+              <div>
+                <Label className="text-[11px] font-black uppercase text-slate-700">
+                  Google Maps Share Link or Embed Code
+                </Label>
+                <Input
+                  value={localDetails.googleMapsEmbed || localDetails.googleMapsUri || ''}
+                  onChange={(e) => updateField('googleMapsEmbed', e.target.value)}
+                  placeholder="Paste Google Maps share URL or <iframe src=...> link"
+                  className="mt-1 h-9 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-semibold"
+                />
+              </div>
+            </div>
+
+            <div className="lg:col-span-6">
+              <div className="h-full min-h-[210px] border-2 border-black rounded-xl overflow-hidden bg-slate-100">
+                {mapPreviewSrc ? (
+                  <iframe
+                    src={mapPreviewSrc}
+                    title="Business Location Map"
+                    className="w-full h-full min-h-[210px] border-0"
+                    loading="lazy"
+                    referrerPolicy="no-referrer-when-downgrade"
+                  />
+                ) : (
+                  <div className="h-full min-h-[210px] flex flex-col items-center justify-center p-4 text-center text-slate-500">
+                    <MapPin className="h-7 w-7 text-green-600 mb-1.5" />
+                    <p className="text-xs font-black uppercase">Live Map Preview</p>
+                    <p className="text-[11px] mt-0.5">Enter your address or Google Maps link to preview the pin.</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ============================================================
+            L. LEGAL TERMINAL (DARK NAVY HEADER)
+        ============================================================ */}
+        <section className="bg-white border-2 border-black rounded-2xl shadow-[4px_4px_0px_#0f172a] overflow-hidden">
+          <div className="bg-[#0f172a] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <Scale className="h-5 w-5 text-sky-400" />
+              <div>
+                <h2 className="text-sm sm:text-base font-black uppercase tracking-wide leading-tight">
+                  Legal Terminal
+                </h2>
+                <p className="text-[11px] text-slate-300 font-medium">
+                  Storefront privacy policy, terms of service & return/refund rules
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="p-4 sm:p-5 grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <Label className="text-[11px] font-black uppercase text-slate-700 flex items-center gap-1.5">
+                <ScrollText className="h-3.5 w-3.5 text-slate-600" /> Privacy Policy
+              </Label>
+              <Textarea
+                rows={4}
+                value={localDetails.policies?.privacyPolicy || ''}
+                onChange={(e) => updateField('policies.privacyPolicy', e.target.value)}
+                placeholder="Explain how customer data and order records are safeguarded..."
+                className="mt-1 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-medium"
+              />
+            </div>
+            <div>
+              <Label className="text-[11px] font-black uppercase text-slate-700 flex items-center gap-1.5">
+                <FileText className="h-3.5 w-3.5 text-slate-600" /> Terms & Conditions
+              </Label>
+              <Textarea
+                rows={4}
+                value={localDetails.policies?.termsAndConditions || ''}
+                onChange={(e) => updateField('policies.termsAndConditions', e.target.value)}
+                placeholder="Define payment terms, booking policies, and service conditions..."
+                className="mt-1 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-medium"
+              />
+            </div>
+            <div>
+              <Label className="text-[11px] font-black uppercase text-slate-700 flex items-center gap-1.5">
+                <RefreshCw className="h-3.5 w-3.5 text-slate-600" /> Return & Refund Policy
+              </Label>
+              <Textarea
+                rows={4}
+                value={localDetails.policies?.returnPolicy || ''}
+                onChange={(e) => updateField('policies.returnPolicy', e.target.value)}
+                placeholder="Specify return window, cancellation rules, and refund timeline..."
+                className="mt-1 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-medium"
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* ============================================================
+            M. INVOICING DESIGNER (GREEN BORDER + ORANGE HEADER)
+        ============================================================ */}
+        <section className="bg-white border-2 border-[#16a34a] rounded-2xl shadow-[4px_4px_0px_#15803d] overflow-hidden">
+          <div className="bg-[#f97316] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <FileSignature className="h-5 w-5" />
+              <div>
+                <h2 className="text-sm sm:text-base font-black uppercase tracking-wide leading-tight">
+                  Invoicing Designer
+                </h2>
+                <p className="text-[11px] text-orange-100 font-medium">
+                  Bill prefix, authorized signature, business stamp & live invoice footer preview
+                </p>
+              </div>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setHomeScreen('Bill Book')}
+              className="h-8 px-3 rounded-lg border-2 border-black bg-white hover:bg-yellow-300 text-black font-black text-[11px] uppercase shadow-[2px_2px_0px_#000]"
+            >
+              <Receipt className="h-3.5 w-3.5 mr-1.5" /> Open Bill Book
+            </Button>
+          </div>
+
+          <div className="p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+            {/* Hidden signature & stamp inputs */}
+            <input
+              ref={signatureInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => handleImageUpload(e, 'billSettings.signatureImage', 'Authorized Signature', 500)}
+            />
+            <input
+              ref={stampInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => handleImageUpload(e, 'billSettings.stampImage', 'Business Stamp', 500)}
+            />
+
+            {/* Controls */}
+            <div className="lg:col-span-7 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <Label className="text-[11px] font-black uppercase text-slate-700">Invoice Prefix</Label>
+                  <Input
+                    value={localDetails.billSettings?.prefix || 'INV-'}
+                    onChange={(e) => updateField('billSettings.prefix', e.target.value.toUpperCase())}
+                    placeholder="INV-"
+                    className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-black uppercase"
+                  />
+                </div>
+                <div className="flex items-end justify-between border-2 border-slate-200 rounded-xl px-3 py-2 bg-slate-50">
+                  <div>
+                    <p className="text-xs font-black text-black">Show Signature on Bills</p>
+                    <p className="text-[10px] text-slate-500">Print authorized stamp & sign</p>
+                  </div>
+                  <Switch
+                    checked={Boolean(localDetails.billSettings?.showSignature)}
+                    onCheckedChange={(v) => updateField('billSettings.showSignature', v)}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* Signature Upload */}
+                <div className="p-3 rounded-xl border-2 border-black bg-slate-50 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-black uppercase text-black">Authorized Signature</span>
+                    {localDetails.billSettings?.signatureImage && (
+                      <button
+                        type="button"
+                        onClick={() => updateField('billSettings.signatureImage', '')}
+                        className="text-[10px] font-black text-red-600 uppercase"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                  <div className="h-20 rounded-lg border border-slate-300 bg-white flex items-center justify-center overflow-hidden p-2">
+                    {localDetails.billSettings?.signatureImage ? (
+                      <img
+                        src={localDetails.billSettings.signatureImage}
+                        alt="Authorized Signature"
+                        className="max-h-full max-w-full object-contain"
+                      />
+                    ) : (
+                      <span className="text-[11px] text-slate-400 font-semibold">No signature uploaded</span>
+                    )}
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => signatureInputRef.current?.click()}
+                    className="w-full h-8 rounded-lg border border-black bg-white hover:bg-orange-100 text-black font-black text-[11px] uppercase"
+                  >
+                    <Upload className="h-3.5 w-3.5 mr-1.5" /> Upload Signature
+                  </Button>
+                </div>
+
+                {/* Official Stamp Upload */}
+                <div className="p-3 rounded-xl border-2 border-black bg-slate-50 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-black uppercase text-black">Official Business Stamp</span>
+                    {localDetails.billSettings?.stampImage && (
+                      <button
+                        type="button"
+                        onClick={() => updateField('billSettings.stampImage', '')}
+                        className="text-[10px] font-black text-red-600 uppercase"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                  <div className="h-20 rounded-lg border border-slate-300 bg-white flex items-center justify-center overflow-hidden p-2">
+                    {localDetails.billSettings?.stampImage ? (
+                      <img
+                        src={localDetails.billSettings.stampImage}
+                        alt="Business Stamp"
+                        className="max-h-full max-w-full object-contain"
+                      />
+                    ) : (
+                      <span className="text-[11px] text-slate-400 font-semibold">No stamp uploaded</span>
+                    )}
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => stampInputRef.current?.click()}
+                    className="w-full h-8 rounded-lg border border-black bg-white hover:bg-orange-100 text-black font-black text-[11px] uppercase"
+                  >
+                    <Stamp className="h-3.5 w-3.5 mr-1.5" /> Upload Stamp
+                  </Button>
+                </div>
+              </div>
+
+              <div>
+                <Label className="text-[11px] font-black uppercase text-slate-700">Official Bill Footer Text</Label>
+                <Input
+                  value={localDetails.billSettings?.footerNote || ''}
+                  onChange={(e) => updateField('billSettings.footerNote', e.target.value)}
+                  placeholder="Thank you for shopping with us!"
+                  className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-semibold"
+                />
+              </div>
+            </div>
+
+            {/* Compact Live Invoice Preview */}
+            <div className="lg:col-span-5">
+              <div className="h-full border-2 border-black rounded-xl bg-white p-4 flex flex-col justify-between shadow-[3px_3px_0px_#0f172a]">
+                <div>
+                  <div className="flex items-start justify-between pb-3 border-b-2 border-dashed border-slate-300">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <img
+                        src={resolvedLogo}
+                        alt="Invoice Logo"
+                        className="h-10 w-10 rounded-lg border border-black object-cover shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs font-black text-black uppercase truncate">
+                          {localDetails.name || 'YOUR BUSINESS NAME'}
+                        </p>
+                        <p className="text-[10px] text-slate-500 truncate">
+                          {localDetails.registrationNumber ? `GSTIN: ${localDetails.registrationNumber}` : localDetails.phone || '+91 00000 00000'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className="px-2 py-0.5 rounded bg-black text-white text-[9px] font-black uppercase">
+                        TAX INVOICE
+                      </span>
+                      <p className="text-[10px] font-black text-slate-700 mt-1">
+                        {localDetails.billSettings?.prefix || 'INV-'}1024
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="py-3 space-y-1.5 text-[11px]">
+                    <div className="flex justify-between text-slate-600">
+                      <span>Sample Service / Item</span>
+                      <span className="font-bold text-black">₹1,200.00</span>
+                    </div>
+                    {localDetails.tax?.enabled && (
+                      <div className="flex justify-between text-slate-500">
+                        <span>GST ({(localDetails.tax?.cgst || 0) + (localDetails.tax?.sgst || 0)}%)</span>
+                        <span>₹{Math.round(1200 * (((localDetails.tax?.cgst || 0) + (localDetails.tax?.sgst || 0)) / 100))}.00</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between pt-1.5 border-t border-slate-200 text-xs font-black text-black">
+                      <span>Grand Total</span>
+                      <span>
+                        ₹
+                        {localDetails.tax?.enabled
+                          ? 1200 + Math.round(1200 * (((localDetails.tax?.cgst || 0) + (localDetails.tax?.sgst || 0)) / 100))
+                          : 1200}
+                        .00
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-slate-200 space-y-2">
+                  {localDetails.billSettings?.showSignature && (
+                    <div className="flex items-end justify-end gap-3">
+                      {localDetails.billSettings?.stampImage && (
+                        <img
+                          src={localDetails.billSettings.stampImage}
+                          alt="Stamp"
+                          className="h-10 w-10 object-contain opacity-90"
+                        />
+                      )}
+                      <div className="text-right">
+                        {localDetails.billSettings?.signatureImage ? (
+                          <img
+                            src={localDetails.billSettings.signatureImage}
+                            alt="Signature"
+                            className="h-8 ml-auto object-contain"
+                          />
+                        ) : (
+                          <div className="h-6 border-b border-slate-400 w-24 ml-auto" />
+                        )}
+                        <p className="text-[9px] font-black uppercase text-slate-500 mt-0.5">Authorized Signatory</p>
+                      </div>
+                    </div>
+                  )}
+                  <p className="text-[10px] text-center font-semibold text-slate-500 bg-slate-50 rounded-lg py-1.5 px-2">
+                    {localDetails.billSettings?.footerNote || 'Thank you for your business!'}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ============================================================
+            N. FINAL FULL-WIDTH PURPLE CTA BUTTON
+        ============================================================ */}
+        <div className="pt-2">
+          <Button
+            type="button"
+            onClick={handlePublishChanges}
+            disabled={isSaving}
+            className="w-full h-14 rounded-2xl border-2 border-black bg-[#6d28d9] hover:bg-[#5b21b6] text-white font-black text-sm sm:text-base uppercase tracking-wider shadow-[5px_5px_0px_#0f172a] active:translate-y-0.5 transition-all"
+          >
+            {isSaving ? (
+              <>
+                <Loader2 className="h-5 w-5 animate-spin mr-2" />
+                SYNCHRONIZING BUSINESS PROFILE...
+              </>
+            ) : saveSuccess && !isDirty ? (
+              <>
+                <CheckCircle2 className="h-5 w-5 mr-2 text-emerald-300" />
+                ALL CHANGES PUBLISHED LIVE
+              </>
+            ) : (
+              <>
+                <Sparkles className="h-5 w-5 mr-2 text-yellow-300" />
+                SYSTEM OVERRIDE: PUBLISH CHANGES
+              </>
+            )}
+          </Button>
+        </div>
+      </div>
+
+      {/* Floating Unsaved Changes Action Bar */}
+      {isDirty && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[92%] max-w-xl bg-[#0f172a] text-white border-2 border-black rounded-2xl px-4 py-3 shadow-[4px_4px_0px_#6d28d9] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="h-2.5 w-2.5 rounded-full bg-yellow-400 animate-pulse shrink-0" />
+            <p className="text-xs font-black uppercase tracking-wide truncate">Unsaved Profile Changes</p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setLocalDetails(JSON.parse(JSON.stringify(originalDetails)))}
+              className="h-8 px-3 rounded-lg border border-white/30 bg-transparent hover:bg-white/10 text-white font-bold text-[11px] uppercase"
+            >
+              Discard
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={handlePublishChanges}
+              disabled={isSaving}
+              className="h-8 px-4 rounded-lg border border-black bg-[#facc15] hover:bg-yellow-300 text-black font-black text-[11px] uppercase"
+            >
+              {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> : <Save className="h-3.5 w-3.5 mr-1" />}
+              Publish Now
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

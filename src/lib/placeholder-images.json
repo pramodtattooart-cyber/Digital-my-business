@@ -1,0 +1,66 @@
+{
+  "projects": [
+    {
+      "title": "Project 09-23",
+      "src": "https://picsum.photos/seed/proj1/600/400"
+    },
+    {
+      "title": "Project 10-28",
+      "src": "https://picsum.photos/seed/proj2/600/400"
+    },
+    {
+      "title": "Project 09-09",
+      "src": "https://picsum.photos/seed/proj3/600/400"
+    }
+  ],
+  "mediaTimeline": [
+    {
+      "title": "River",
+      "src": "https://picsum.photos/seed/media1/320/180",
+      "aspectRatio": "16:9",
+      "duration": "00:09:04"
+    },
+    {
+      "title": "People talking",
+      "src": "https://picsum.photos/seed/media2/180/320",
+      "aspectRatio": "9:16",
+      "duration": "00:00:41"
+    },
+    {
+      "title": "City night",
+      "src": "https://picsum.photos/seed/media3/320/180",
+      "aspectRatio": "16:9",
+      "duration": "00:00:20"
+    },
+    {
+      "title": "Indoors",
+      "src": "https://picsum.photos/seed/media4/320/240",
+      "aspectRatio": "4:3",
+      "duration": "00:24:51"
+    },
+    {
+      "title": "Nature walk",
+      "src": "https://picsum.photos/seed/media5/320/180",
+      "aspectRatio": "16:9",
+      "duration": "00:05:12"
+    }
+  ],
+  "logos": [
+    {
+      "title": "Digital My Business Logo",
+      "src": "/assets/aistudio/c299568e-4e7b-4333-b4bf-97e7e6fbcdbe_ddf81ac2.png"
+    }
+  ],
+  "illustrations": [
+    {
+      "title": "Business 3D Hero",
+      "src": "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&q=80&w=800",
+      "hint": "3D business person"
+    },
+    {
+      "title": "Shop Owner 3D",
+      "src": "https://images.unsplash.com/photo-1556157382-97eda2d62296?auto=format&fit=crop&q=80&w=800",
+      "hint": "store manager"
+    }
+  ]
+}
