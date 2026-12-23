@@ -40,7 +40,7 @@ export function WebsiteControl() {
     const { toast } = useToast();
     const [isSaving, setIsSaving] = useState(false);
     const [config, setConfig] = useState<any>({
-        siteName: 'SUPREME HUB',
+        siteName: 'DIGITAL MY BUSINESS',
         tagline: 'The Ultimate Business Suite',
         heroTitle: 'EMPOWER YOUR BUSINESS',
         heroDesc: 'Manage billing, digital albums, and AI assets in one neural hub.',
@@ -167,7 +167,7 @@ export function WebsiteControl() {
 
                         <div className="lg:col-span-4 space-y-10 text-left">
                             <Card className="bg-[#0b0e14] border-4 border-black rounded-[2.5rem] p-10 text-white relative overflow-hidden group border-b-[15px] border-slate-800">
-                                <div className="absolute top-0 right-0 p-8 opacity-5 group-hover:rotate-12 transition-transform duration-[2s]"><Zap className="w-48 h-48 text-white" /></div>
+                                <div className="absolute top-0 right-0 p-8 opacity-5 group-hover:rotate-12 transition-transform [transition-duration:2s]"><Zap className="w-48 h-48 text-white" /></div>
                                 <div className="relative z-10 space-y-10 text-center">
                                     <div className="p-6 bg-blue-600 rounded-[2rem] w-fit mx-auto shadow-2xl border-4 border-white/20"><Monitor className="w-10 h-10 text-white" /></div>
                                     <div className="space-y-3">

@@ -68,17 +68,22 @@ export function useDoc<T = any>(
           (error: FirestoreError) => {
             if (!isMounted.current) return;
             console.error("Firestore useDoc snapshot error:", error);
-            
-            const contextualError = new FirestorePermissionError({
-              operation: 'get',
-              path: memoizedDocRef.path,
-            })
 
-            setError(contextualError)
-            setData(null)
-            setIsLoading(false)
+            if (error.code === 'permission-denied') {
+              const contextualError = new FirestorePermissionError({
+                operation: 'get',
+                path: memoizedDocRef.path,
+              });
+              setError(contextualError);
+              setData(null);
+              setIsLoading(false);
+              errorEmitter.emit('permission-error', contextualError);
+              return;
+            }
 
-            errorEmitter.emit('permission-error', contextualError);
+            setError(error);
+            setData(null);
+            setIsLoading(false);
           }
         );
 

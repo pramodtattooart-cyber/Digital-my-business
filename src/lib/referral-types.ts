@@ -45,6 +45,7 @@ export interface ReferredVendorRecord {
   gst: string;
   pan: string;
   website: string;
+  photoUrl?: string;
   logo?: string;
   banner?: string;
   tagline?: string;
@@ -73,7 +74,10 @@ export interface ReferredVendorRecord {
   verificationStatus: VendorVerificationStatus;
   sourceWebsite: string;
   registrationDate: string;
+  lastUpdatedDate?: string;
   lastSyncDate: string;
+  lastEventId?: string;
+  processedEventIds?: string[];
   joinedCounted?: boolean;
   verifiedCounted?: boolean;
   subscriptionHistory?: SubscriptionHistoryEntry[];
@@ -88,6 +92,10 @@ export interface ExternalWebsiteConnection {
   websiteUrl: string;
   apiBaseUrl: string;
   enabled: boolean;
+  referralIdRequired?: boolean;
+  apiKeyPrefix?: string | null;
+  apiKeyUpdatedAt?: string | null;
+  hasGeneratedApiKey?: boolean;
   connectionStatus: 'connected' | 'disconnected' | 'error' | 'untested';
   apiConnectionStatus: 'ok' | 'failed' | 'untested';
   webhookAuthStatus: 'verified' | 'unconfigured' | 'failed' | 'untested';
@@ -100,6 +108,7 @@ export interface ExternalWebsiteConnection {
 
 export interface ReferralSyncLog {
   id: string;
+  eventId?: string;
   direction: 'inbound' | 'outbound';
   endpoint: string;
   eventType: string;

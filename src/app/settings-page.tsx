@@ -134,7 +134,7 @@ export default function SettingsPage() {
                 showAftercare: true,
                 showSignature: true,
                 showArtist: true,
-                footerNote: 'Thank you for trusting Supreme Hub Architecture.',
+                footerNote: 'Thank you for trusting Digital My Business.',
                 showGst: true,
                 currency: 'INR',
                 currencySymbol: '₹'
@@ -288,7 +288,7 @@ export default function SettingsPage() {
                 </div>
                 <div className="lg:col-span-8 flex flex-col justify-center">
                     <div className="h-6 bg-black/5 dark:bg-white/5 border-4 border-black rounded-full overflow-hidden p-1 shadow-inner mb-10">
-                        <div className="h-full bg-gradient-to-r from-blue-600 via-indigo-600 to-pink-500 rounded-full transition-all duration-[2s] relative overflow-hidden" style={{ width: `${completionMetrics.score}%` }}>
+                        <div className="h-full bg-gradient-to-r from-blue-600 via-indigo-600 to-pink-500 rounded-full transition-all [transition-duration:2s] relative overflow-hidden" style={{ width: `${completionMetrics.score}%` }}>
                             <div className="absolute inset-0 bg-white/20 animate-shimmer"></div>
                         </div>
                     </div>
@@ -411,7 +411,7 @@ export default function SettingsPage() {
                 </SettingSection>
 
                 {/* 07. DUKAANGO CLOUD INTEGRATION */}
-                <SettingSection id="07" title="Dukaango Cloud Integration" icon={<Cloud/>} color="text-blue-500">
+                <SettingSection id="07" title="Digital My Business Cloud Integration" icon={<Cloud/>} color="text-blue-500">
                     <div className="p-8 bg-blue-600/5 rounded-[3rem] border-4 border-black border-dashed space-y-12">
                         <div className="flex items-center justify-between border-b border-black/5 pb-8">
                             <div className="space-y-1">
@@ -598,7 +598,7 @@ export default function SettingsPage() {
                     <div className="absolute inset-0 bg-blue-600/10 -translate-x-full group-hover:animate-shimmer pointer-events-none"></div>
                     {isSaving ? <Loader2 className="animate-spin w-10 h-10 mr-6 sm:w-16 sm:h-16" /> : <ShieldCheck className="w-10 h-10 mr-6 sm:w-16 sm:h-16" />} PUBLISH GLOBAL HUB SYNC
                 </Button>
-                <p className="text-[10px] sm:text-xs font-black text-gray-400 uppercase tracking-[1.5em] italic opacity-40 leading-none">SUPREME HUB • MISSION CRITICAL ARCHITECTURE</p>
+                <p className="text-[10px] sm:text-xs font-black text-gray-400 uppercase tracking-[1.5em] italic opacity-40 leading-none">POWERED BY DIGITAL MY BUSINESS © 2026</p>
               </div>
           </div>
         </div>
@@ -710,7 +710,7 @@ function AssetUploadBox({ label, value, onUpload, type }: any) {
                 )}
             >
                 {value ? (
-                    <NextImage src={value} alt="P" fill className="object-contain p-6 group-hover/asset:scale-105 transition-transform duration-[4s]" unoptimized />
+                    <NextImage src={value} alt="P" fill className="object-contain p-6 group-hover/asset:scale-105 transition-transform [transition-duration:4s]" unoptimized />
                 ) : (
                     <div className="flex flex-col items-center gap-4 text-gray-300 group-hover/asset:text-blue-500 transition-colors">
                         <Upload className="w-10 h-10" />

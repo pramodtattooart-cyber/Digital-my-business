@@ -7,7 +7,6 @@ import {
   ShieldAlert,
   Calendar,
   CalendarCheck,
-  FileText,
   Package,
   LayoutGrid,
   ShoppingCart,
@@ -18,7 +17,6 @@ import {
   Users,
   Contact,
   Briefcase,
-  Gift,
   UserCog,
   KeyRound,
   Wrench,
@@ -55,7 +53,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { BRAND_NAME } from '@/lib/brand-logo';
+import { BRAND_NAME, resolveBrandLogo } from '@/lib/brand-logo';
 
 type TimeFilter = 'ALL_TIME' | 'THIS_MONTH' | 'TODAY' | 'THIS_YEAR';
 
@@ -89,7 +87,15 @@ function formatINR(amount: number): string {
 }
 
 export default function IntroScreen() {
-  const { setHomeScreen, businessDetails, currentUser, isGuestMode, softwareLocks } = useAppState();
+  const {
+    setHomeScreen,
+    businessDetails,
+    currentUser,
+    isGuestMode,
+    softwareLocks,
+    vendorSubscription,
+    subscriptionPlans,
+  } = useAppState();
   const { firestore, areServicesAvailable } = useFirebase();
   const [timeFilter, setTimeFilter] = useState<TimeFilter>('ALL_TIME');
 
@@ -143,6 +149,93 @@ export default function IntroScreen() {
     }
     return (currentUser?.displayName || BRAND_NAME).toUpperCase();
   }, [businessDetails.name, currentUser?.displayName]);
+
+  const activeSubscriptionInfo = useMemo(() => {
+    const sub: any = vendorSubscription;
+    if (!sub || typeof sub !== 'object') return null;
+
+    const rawStatus = String(sub.status || '').toUpperCase().trim();
+    if (!rawStatus || rawStatus === 'NONE' || rawStatus === 'CANCELLED') return null;
+
+    const nowMs = Date.now();
+    const startDateObj = sub.startDate ? new Date(sub.startDate) : null;
+    const expiryRaw = sub.expiryDate || sub.endDate || sub.nextBillingDate;
+    const expiryDateObj = expiryRaw ? new Date(expiryRaw) : null;
+    const hasValidExpiry = Boolean(expiryDateObj && !Number.isNaN(expiryDateObj.getTime()));
+    const isExpiredByDate = hasValidExpiry && expiryDateObj!.getTime() < nowMs;
+    const isExpired = rawStatus === 'EXPIRED' || isExpiredByDate;
+    const isTrial = rawStatus === 'TRIAL';
+    const isActive =
+      !isExpired && (rawStatus === 'ACTIVE' || rawStatus === 'SUBSCRIBED' || rawStatus === 'TRIAL');
+
+    if (!isActive && !isExpired) return null;
+
+    const matchedPlan = subscriptionPlans.find(
+      (p) =>
+        p.id === sub.planId ||
+        p.name.toUpperCase() === String(sub.planName || '').toUpperCase()
+    );
+
+    let durationDays = Number(sub.durationDays || matchedPlan?.durationDays || 0);
+    if (
+      (!durationDays || durationDays <= 0) &&
+      startDateObj &&
+      !Number.isNaN(startDateObj.getTime()) &&
+      hasValidExpiry
+    ) {
+      durationDays = Math.max(
+        1,
+        Math.round((expiryDateObj!.getTime() - startDateObj.getTime()) / (1000 * 60 * 60 * 24))
+      );
+    }
+
+    const planText = `${sub.planName || ''} ${sub.planTitle || ''} ${matchedPlan?.title || ''}`.toUpperCase();
+    let durationBadge = 'ACTIVE SUBSCRIBED';
+    if (durationDays >= 360 && durationDays <= 370) {
+      durationBadge = '1 YEAR SUBSCRIBED';
+    } else if (durationDays > 370) {
+      const years = Math.max(1, Math.round(durationDays / 365));
+      durationBadge = years === 1 ? '1 YEAR SUBSCRIBED' : `${years} YEARS SUBSCRIBED`;
+    } else if (durationDays >= 175 && durationDays <= 186) {
+      durationBadge = '6 MONTHS SUBSCRIBED';
+    } else if (durationDays >= 85 && durationDays <= 95) {
+      durationBadge = '3 MONTHS SUBSCRIBED';
+    } else if (durationDays >= 28 && durationDays <= 32) {
+      durationBadge = '1 MONTH SUBSCRIBED';
+    } else if (isTrial || durationDays === 7) {
+      durationBadge = `${durationDays || 7} DAYS TRIAL SUBSCRIBED`;
+    } else if (durationDays > 0) {
+      durationBadge = `${durationDays} DAYS SUBSCRIBED`;
+    } else if (planText.includes('ANNUAL') || planText.includes('YEAR') || planText.includes('365')) {
+      durationBadge = '1 YEAR SUBSCRIBED';
+    }
+
+    const daysLeft = hasValidExpiry
+      ? Math.max(0, Math.ceil((expiryDateObj!.getTime() - nowMs) / (1000 * 60 * 60 * 24)))
+      : durationDays;
+
+    const validUntil = hasValidExpiry
+      ? expiryDateObj!.toLocaleDateString('en-IN', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        })
+      : '';
+
+    const planName = String(sub.planName || sub.planTitle || matchedPlan?.name || 'PREMIUM PLAN')
+      .trim()
+      .toUpperCase();
+
+    return {
+      isActive,
+      isExpired,
+      isTrial,
+      planName,
+      durationBadge,
+      daysLeft,
+      validUntil,
+    };
+  }, [vendorSubscription, subscriptionPlans]);
 
   const googleItemsCount = useMemo(() => {
     if (Array.isArray(businessDetails.googleCataloguePhotos) && businessDetails.googleCataloguePhotos.length > 0) {
@@ -261,59 +354,141 @@ export default function IntroScreen() {
 
   const isProfileIncomplete = !businessDetails.phone || !businessDetails.address || isGuestMode;
 
-  const QUICK_LINK_BLUE_PINK_SHADES = [
-    {
-      cardBg:
-        'bg-[#EFF6FF] hover:bg-[#DBEAFE] border-[#2563EB] shadow-[0_5px_0_#2563EB] dark:bg-[#172540]',
-      iconPedestalBg:
-        'bg-white border-[#2563EB] shadow-[0_4px_0_#1E3A8A] dark:bg-[#0f172a]',
-      iconColor: 'text-[#2563EB] dark:text-[#93c5fd]',
-      purposeBg: 'bg-white text-[#1D4ED8] border-[#2563EB]/40 dark:bg-blue-950/70 dark:text-blue-200',
-    },
-    {
-      cardBg:
-        'bg-[#ECFDF5] hover:bg-[#D1FAE5] border-[#059669] shadow-[0_5px_0_#059669] dark:bg-[#0d261e]',
-      iconPedestalBg:
-        'bg-white border-[#059669] shadow-[0_4px_0_#047857] dark:bg-[#0f172a]',
-      iconColor: 'text-[#059669] dark:text-[#6ee7b7]',
-      purposeBg: 'bg-white text-[#047857] border-[#059669]/40 dark:bg-emerald-950/70 dark:text-emerald-200',
-    },
-    {
-      cardBg:
-        'bg-[#FFF1F2] hover:bg-[#FFE4E6] border-[#E11D48] shadow-[0_5px_0_#E11D48] dark:bg-[#31172a]',
-      iconPedestalBg:
-        'bg-white border-[#E11D48] shadow-[0_4px_0_#BE123C] dark:bg-[#241322]',
-      iconColor: 'text-[#E11D48] dark:text-[#fda4af]',
-      purposeBg: 'bg-white text-[#BE123C] border-[#E11D48]/40 dark:bg-rose-950/70 dark:text-rose-200',
-    },
-  ];
+  type QuickLinkCategory = 'core' | 'finance' | 'store' | 'bookings' | 'ai' | 'marketing' | 'team' | 'pro';
 
-  const allQuickLinks = [
-    { label: 'OVERVIEW', purpose: 'Main Dashboard', target: 'Home', icon: LayoutDashboard },
-    { label: 'JOB PORTAL', purpose: 'Jobs & Hiring', target: 'Job House', icon: Briefcase },
-    { label: 'MY OUTGOING BOOKING', purpose: 'Sent Bookings', target: 'Booking', icon: CalendarCheck },
-    { label: 'REFER & EARN', purpose: 'Referral Rewards', target: 'Ambassador Dashboard', icon: Gift },
-    { label: 'PROFILE SETTINGS', purpose: 'Business Setup', target: 'Settings', icon: UserCog },
-    { label: 'ALL BOOKINGS', purpose: 'Appointments', target: 'Appointments', icon: CalendarDays },
-    { label: 'CATALOG', purpose: 'Items & Stock', target: 'Catalog', icon: Package },
-    { label: 'LIVE SHOP', purpose: 'Online Store', target: 'My Catalogue', icon: Store },
-    { label: 'BILL BOOK', purpose: 'Invoices & GST', target: 'Bill Book', icon: FileText },
-    { label: 'CHANGE PASSWORD', purpose: 'Security PIN', target: 'Profile', icon: KeyRound },
-    { label: 'UPGRADE PLAN', purpose: 'Pro Membership', target: 'PRO version', icon: Crown },
-    { label: 'WALLET', purpose: 'Balance & Payout', target: 'My Wallet', icon: Wallet },
-    { label: 'FINANCE', purpose: 'Profit & Expense', target: 'Finance', icon: Landmark },
-    { label: 'REPORTS', purpose: 'Daily Analytics', target: 'Daily Report', icon: BarChart3 },
-    { label: 'PURCHASES', purpose: 'Stock Orders', target: 'Purchase Register', icon: ShoppingCart },
-    { label: 'CLIENTS', purpose: 'Customer Book', target: 'Client Book', icon: Contact },
-    { label: 'MY STAFF', purpose: 'Team & Roles', target: 'Staff Management', icon: Users },
-    { label: 'SERVICES', purpose: 'Service Menu', target: 'Service Book', icon: Wrench },
-    { label: 'CHAT', purpose: 'Client Messages', target: 'Chat', icon: MessageSquare },
-    { label: 'SOCIAL', purpose: 'Auto Social Post', target: 'Multi Social Media Post', icon: Share2 },
-    { label: 'ADS & PROMOS', purpose: 'Offers & Banners', target: 'Promotion Hub', icon: Megaphone },
-    { label: 'AI DESIGN', purpose: 'Creative Studio', target: 'AI Design Studio', icon: Wand2 },
-    { label: 'DIGITAL ALBUM', purpose: 'Photo Portfolio', target: 'Digital Album', icon: BookImage },
-    { label: 'AI AGENT', purpose: 'Smart Automation', target: 'Special Design AI Agent', icon: Bot },
-    { label: 'ALL MODULES', purpose: 'Full Tool Hub', target: 'Business Hub', icon: LayoutGrid },
+  const QUICK_LINK_CATEGORY_THEMES: Record<
+    QuickLinkCategory,
+    {
+      tag: string;
+      cardBg: string;
+      iconPedestalBg: string;
+      iconColor: string;
+      titleColor: string;
+      purposeBg: string;
+      tagBg: string;
+    }
+  > = {
+    core: {
+      tag: 'CORE',
+      cardBg:
+        'bg-gradient-to-b from-[#F7FBFF] via-[#E8F4FF] to-[#D2EBFF] hover:from-white hover:via-[#EFF8FF] hover:to-[#BFE2FF] border-[#93C5FD] border-b-[#60A5FA] shadow-[0_6px_0_#93C5FD,0_12px_20px_rgba(56,189,248,0.18),inset_0_2px_0_rgba(255,255,255,0.95)]',
+      iconPedestalBg:
+        'bg-gradient-to-b from-white via-[#F0F9FF] to-[#E0F2FE] border-[#7DD3FC] shadow-[0_4px_0_#93C5FD,0_6px_12px_rgba(56,189,248,0.16),inset_0_2px_4px_rgba(255,255,255,0.95)]',
+      iconColor: 'text-[#0284C7]',
+      titleColor: 'text-[#0C4A6E]',
+      purposeBg: 'bg-white/90 text-[#0284C7] border-[#93C5FD]',
+      tagBg: 'bg-white/85 text-[#0369A1] border-[#BAE6FD]',
+    },
+    finance: {
+      tag: 'FINANCE',
+      cardBg:
+        'bg-gradient-to-b from-[#F5FEF9] via-[#E5FAF0] to-[#CBF3E1] hover:from-white hover:via-[#EEFCF5] hover:to-[#B6ECD5] border-[#6EE7B7] border-b-[#34D399] shadow-[0_6px_0_#6EE7B7,0_12px_20px_rgba(16,185,129,0.16),inset_0_2px_0_rgba(255,255,255,0.95)]',
+      iconPedestalBg:
+        'bg-gradient-to-b from-white via-[#ECFDF5] to-[#D1FAE5] border-[#6EE7B7] shadow-[0_4px_0_#6EE7B7,0_6px_12px_rgba(16,185,129,0.15),inset_0_2px_4px_rgba(255,255,255,0.95)]',
+      iconColor: 'text-[#059669]',
+      titleColor: 'text-[#064E3B]',
+      purposeBg: 'bg-white/90 text-[#059669] border-[#6EE7B7]',
+      tagBg: 'bg-white/85 text-[#047857] border-[#A7F3D0]',
+    },
+    store: {
+      tag: 'STORE',
+      cardBg:
+        'bg-gradient-to-b from-[#FFFBF6] via-[#FFF0DE] to-[#FDE0BE] hover:from-white hover:via-[#FFF5E8] hover:to-[#FCD3A4] border-[#FDBA74] border-b-[#FB923C] shadow-[0_6px_0_#FDBA74,0_12px_20px_rgba(249,115,22,0.16),inset_0_2px_0_rgba(255,255,255,0.95)]',
+      iconPedestalBg:
+        'bg-gradient-to-b from-white via-[#FFF7ED] to-[#FFEDD5] border-[#FDBA74] shadow-[0_4px_0_#FDBA74,0_6px_12px_rgba(249,115,22,0.15),inset_0_2px_4px_rgba(255,255,255,0.95)]',
+      iconColor: 'text-[#EA580C]',
+      titleColor: 'text-[#7C2D12]',
+      purposeBg: 'bg-white/90 text-[#EA580C] border-[#FDBA74]',
+      tagBg: 'bg-white/85 text-[#C2410C] border-[#FED7AA]',
+    },
+    bookings: {
+      tag: 'BOOKING',
+      cardBg:
+        'bg-gradient-to-b from-[#F4FEFD] via-[#E0FBF7] to-[#C4F5EE] hover:from-white hover:via-[#ECFDFA] hover:to-[#ACEFE6] border-[#5EEAD4] border-b-[#2DD4BF] shadow-[0_6px_0_#5EEAD4,0_12px_20px_rgba(20,184,166,0.16),inset_0_2px_0_rgba(255,255,255,0.95)]',
+      iconPedestalBg:
+        'bg-gradient-to-b from-white via-[#F0FDFA] to-[#CCFBF1] border-[#5EEAD4] shadow-[0_4px_0_#5EEAD4,0_6px_12px_rgba(20,184,166,0.15),inset_0_2px_4px_rgba(255,255,255,0.95)]',
+      iconColor: 'text-[#0D9488]',
+      titleColor: 'text-[#134E4A]',
+      purposeBg: 'bg-white/90 text-[#0D9488] border-[#5EEAD4]',
+      tagBg: 'bg-white/85 text-[#0F766E] border-[#99F6E4]',
+    },
+    ai: {
+      tag: 'AI STUDIO',
+      cardBg:
+        'bg-gradient-to-b from-[#FBF9FF] via-[#F2EBFF] to-[#E3D7FF] hover:from-white hover:via-[#F6F2FF] hover:to-[#D6C5FF] border-[#C4B5FD] border-b-[#A78BFA] shadow-[0_6px_0_#C4B5FD,0_12px_20px_rgba(139,92,246,0.16),inset_0_2px_0_rgba(255,255,255,0.95)]',
+      iconPedestalBg:
+        'bg-gradient-to-b from-white via-[#F5F3FF] to-[#EDE9FE] border-[#C4B5FD] shadow-[0_4px_0_#C4B5FD,0_6px_12px_rgba(139,92,246,0.15),inset_0_2px_4px_rgba(255,255,255,0.95)]',
+      iconColor: 'text-[#7C3AED]',
+      titleColor: 'text-[#4C1D95]',
+      purposeBg: 'bg-white/90 text-[#7C3AED] border-[#C4B5FD]',
+      tagBg: 'bg-white/85 text-[#6D28D9] border-[#DDD6FE]',
+    },
+    marketing: {
+      tag: 'GROWTH',
+      cardBg:
+        'bg-gradient-to-b from-[#FFF9FA] via-[#FFECF1] to-[#FFD8E3] hover:from-white hover:via-[#FFF2F6] hover:to-[#FEC7D7] border-[#FDA4AF] border-b-[#FB7185] shadow-[0_6px_0_#FDA4AF,0_12px_20px_rgba(244,63,94,0.16),inset_0_2px_0_rgba(255,255,255,0.95)]',
+      iconPedestalBg:
+        'bg-gradient-to-b from-white via-[#FFF1F2] to-[#FFE4E6] border-[#FDA4AF] shadow-[0_4px_0_#FDA4AF,0_6px_12px_rgba(244,63,94,0.15),inset_0_2px_4px_rgba(255,255,255,0.95)]',
+      iconColor: 'text-[#E11D48]',
+      titleColor: 'text-[#881337]',
+      purposeBg: 'bg-white/90 text-[#E11D48] border-[#FDA4AF]',
+      tagBg: 'bg-white/85 text-[#BE123C] border-[#FECDD3]',
+    },
+    team: {
+      tag: 'TEAM & SEC',
+      cardBg:
+        'bg-gradient-to-b from-[#F7F9FF] via-[#EAEFFF] to-[#D8E1FF] hover:from-white hover:via-[#F1F4FF] hover:to-[#C8D5FF] border-[#A5B4FC] border-b-[#818CF8] shadow-[0_6px_0_#A5B4FC,0_12px_20px_rgba(99,102,241,0.16),inset_0_2px_0_rgba(255,255,255,0.95)]',
+      iconPedestalBg:
+        'bg-gradient-to-b from-white via-[#EEF2FF] to-[#E0E7FF] border-[#A5B4FC] shadow-[0_4px_0_#A5B4FC,0_6px_12px_rgba(99,102,241,0.15),inset_0_2px_4px_rgba(255,255,255,0.95)]',
+      iconColor: 'text-[#4F46E5]',
+      titleColor: 'text-[#312E81]',
+      purposeBg: 'bg-white/90 text-[#4F46E5] border-[#A5B4FC]',
+      tagBg: 'bg-white/85 text-[#4338CA] border-[#C7D2FE]',
+    },
+    pro: {
+      tag: 'PRO VIP',
+      cardBg:
+        'bg-gradient-to-b from-[#FFFDF5] via-[#FEF6D5] to-[#FDEBA8] hover:from-white hover:via-[#FEF9E2] hover:to-[#FCE188] border-[#FCD34D] border-b-[#F59E0B] shadow-[0_6px_0_#FCD34D,0_12px_20px_rgba(245,158,11,0.18),inset_0_2px_0_rgba(255,255,255,0.95)]',
+      iconPedestalBg:
+        'bg-gradient-to-b from-white via-[#FFFBEB] to-[#FEF3C7] border-[#FCD34D] shadow-[0_4px_0_#FCD34D,0_6px_12px_rgba(245,158,11,0.16),inset_0_2px_4px_rgba(255,255,255,0.95)]',
+      iconColor: 'text-[#D97706]',
+      titleColor: 'text-[#78350F]',
+      purposeBg: 'bg-white/90 text-[#B45309] border-[#FCD34D]',
+      tagBg: 'bg-white/85 text-[#92400E] border-[#FDE68A]',
+    },
+  };
+
+  const allQuickLinks: Array<{
+    label: string;
+    purpose: string;
+    target: string;
+    icon: React.ComponentType<{ className?: string }>;
+    category: QuickLinkCategory;
+  }> = [
+    { label: 'BILL BOOK', purpose: 'Invoices & GST', target: 'Bill Book', icon: Receipt, category: 'finance' },
+    { label: 'LIVE SHOP', purpose: 'Online Store', target: 'My Catalogue', icon: Store, category: 'store' },
+    { label: 'CATALOG', purpose: 'Items & Stock', target: 'Catalog', icon: Package, category: 'store' },
+    { label: 'MY OUTGOING BOOKING', purpose: 'Sent Bookings', target: 'Booking', icon: CalendarCheck, category: 'bookings' },
+    { label: 'FINANCE', purpose: 'Profit & Expense', target: 'Finance', icon: Landmark, category: 'finance' },
+    { label: 'WALLET', purpose: 'Balance & Payout', target: 'My Wallet', icon: Wallet, category: 'finance' },
+    { label: 'CLIENTS', purpose: 'Customer Book', target: 'Client Book', icon: Contact, category: 'bookings' },
+    { label: 'SERVICES', purpose: 'Service Menu', target: 'Service Book', icon: Wrench, category: 'store' },
+    { label: 'CHAT', purpose: 'Client Messages', target: 'Chat', icon: MessageSquare, category: 'marketing' },
+    { label: 'DIGITAL ALBUM', purpose: 'Photo Portfolio', target: 'Digital Album', icon: BookImage, category: 'ai' },
+    { label: 'AI AGENT', purpose: 'Smart Automation', target: 'Special Design AI Agent', icon: Bot, category: 'ai' },
+    { label: 'OVERVIEW', purpose: 'Main Dashboard', target: 'Home', icon: LayoutDashboard, category: 'core' },
+    { label: 'ALL BOOKINGS', purpose: 'Appointments', target: 'Appointments', icon: CalendarDays, category: 'bookings' },
+    { label: 'REPORTS', purpose: 'Daily Analytics', target: 'Daily Report', icon: BarChart3, category: 'finance' },
+    { label: 'PURCHASES', purpose: 'Stock Orders', target: 'Purchase Register', icon: ShoppingBag, category: 'finance' },
+    { label: 'MY STAFF', purpose: 'Team & Roles', target: 'Staff Management', icon: Users, category: 'team' },
+    { label: 'SOCIAL', purpose: 'Auto Social Post', target: 'Multi Social Media Post', icon: Share2, category: 'marketing' },
+    { label: 'ADS & PROMOS', purpose: 'Offers & Banners', target: 'Promotion Hub', icon: Megaphone, category: 'marketing' },
+    { label: 'AI DESIGN', purpose: 'Creative Studio', target: 'AI Design Studio', icon: Wand2, category: 'ai' },
+    { label: 'PROFILE SETTINGS', purpose: 'Business Setup', target: 'Settings', icon: UserCog, category: 'core' },
+    { label: 'CHANGE PASSWORD', purpose: 'Security PIN', target: 'Profile', icon: KeyRound, category: 'team' },
+    { label: 'UPGRADE PLAN', purpose: 'Pro Membership', target: 'PRO version', icon: Crown, category: 'pro' },
+    { label: 'ALL MODULES', purpose: 'Full Tool Hub', target: 'Business Hub', icon: LayoutGrid, category: 'core' },
+    { label: 'JOB PORTAL', purpose: 'Jobs & Hiring', target: 'Job House', icon: Briefcase, category: 'team' },
   ];
 
   const quickLinks = allQuickLinks.filter(
@@ -326,7 +501,8 @@ export default function IntroScreen() {
       value: formatINR(metrics.totalIncome),
       sub: 'LIFETIME',
       icon: Wallet,
-      gradient: 'bg-[#EFF6FF] border-[#2563EB] shadow-[0_5px_0_#2563EB] dark:bg-[#141f33]',
+      gradient:
+        'bg-gradient-to-b from-white via-[#EFF6FF] to-[#DBEAFE] border-[#1D4ED8] border-b-[#1E3A8A] shadow-[0_6px_0_#1E3A8A,0_12px_20px_rgba(29,78,216,0.2),inset_0_2px_0_rgba(255,255,255,0.95)] dark:from-[#172540] dark:to-[#0f172a] dark:border-[#38BDF8]',
       iconBg: 'bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] text-[#FACC15] border-[#1E3A8A]',
       badgeBg: 'bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] text-white',
       target: 'Finance',
@@ -336,7 +512,8 @@ export default function IntroScreen() {
       value: formatINR(metrics.todaySales),
       sub: 'LIVE TODAY',
       icon: IndianRupee,
-      gradient: 'bg-[#ECFDF5] border-[#059669] shadow-[0_5px_0_#059669] dark:bg-[#0d261e]',
+      gradient:
+        'bg-gradient-to-b from-white via-[#ECFDF5] to-[#D1FAE5] border-[#059669] border-b-[#065F46] shadow-[0_6px_0_#065F46,0_12px_20px_rgba(5,150,105,0.2),inset_0_2px_0_rgba(255,255,255,0.95)] dark:from-[#0d261e] dark:to-[#071a14] dark:border-[#34D399]',
       iconBg: 'bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] text-[#FACC15] border-[#1E3A8A]',
       badgeBg: 'bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] text-white',
       target: 'Daily Report',
@@ -346,7 +523,8 @@ export default function IntroScreen() {
       value: formatINR(metrics.monthlyRevenue),
       sub: 'THIS MONTH',
       icon: TrendingUp,
-      gradient: 'bg-[#FFF1F2] border-[#E11D48] shadow-[0_5px_0_#E11D48] dark:bg-[#261623]',
+      gradient:
+        'bg-gradient-to-b from-white via-[#FFF1F2] to-[#FFE4E6] border-[#E11D48] border-b-[#9F1239] shadow-[0_6px_0_#9F1239,0_12px_20px_rgba(225,29,72,0.2),inset_0_2px_0_rgba(255,255,255,0.95)] dark:from-[#2c1322] dark:to-[#1b0b15] dark:border-[#FB7185]',
       iconBg: 'bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] text-[#FACC15] border-[#1E3A8A]',
       badgeBg: 'bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] text-white',
       target: 'Bill Book',
@@ -356,7 +534,8 @@ export default function IntroScreen() {
       value: String(totalInventoryCount),
       sub: 'ACTIVE ITEMS',
       icon: Package,
-      gradient: 'bg-[#EFF6FF] border-[#2563EB] shadow-[0_5px_0_#2563EB] dark:bg-[#141f33]',
+      gradient:
+        'bg-gradient-to-b from-white via-[#EFF6FF] to-[#DBEAFE] border-[#1D4ED8] border-b-[#1E3A8A] shadow-[0_6px_0_#1E3A8A,0_12px_20px_rgba(29,78,216,0.2),inset_0_2px_0_rgba(255,255,255,0.95)] dark:from-[#172540] dark:to-[#0f172a] dark:border-[#38BDF8]',
       iconBg: 'bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] text-[#FACC15] border-[#1E3A8A]',
       badgeBg: 'bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] text-white',
       target: 'Catalog',
@@ -366,7 +545,8 @@ export default function IntroScreen() {
       value: String(metrics.pendingRequests),
       sub: 'NEW REQUESTS',
       icon: Calendar,
-      gradient: 'bg-[#ECFDF5] border-[#059669] shadow-[0_5px_0_#059669] dark:bg-[#0d261e]',
+      gradient:
+        'bg-gradient-to-b from-white via-[#ECFDF5] to-[#D1FAE5] border-[#059669] border-b-[#065F46] shadow-[0_6px_0_#065F46,0_12px_20px_rgba(5,150,105,0.2),inset_0_2px_0_rgba(255,255,255,0.95)] dark:from-[#0d261e] dark:to-[#071a14] dark:border-[#34D399]',
       iconBg: 'bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] text-[#FACC15] border-[#1E3A8A]',
       badgeBg: 'bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] text-white',
       target: 'Appointments',
@@ -374,53 +554,101 @@ export default function IntroScreen() {
   ];
 
   return (
-    <div className="min-h-full w-full bg-[#F8FAFC] dark:from-[#090c10] dark:via-[#090c10] dark:to-[#090c10] text-[#0F172A] dark:text-slate-100 font-sans pb-16">
-      <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
+    <div className="min-h-full w-full bg-[#CBD5E1]/70 dark:bg-[#090c10] text-[#0F172A] dark:text-slate-100 font-sans py-4 sm:py-6 px-3 sm:px-5 lg:px-7 pb-16">
+      <div className="max-w-[1380px] mx-auto rounded-[32px] bg-gradient-to-b from-[#E8EEF5] via-[#DCE4EE] to-[#D2DCE8] dark:from-[#162032] dark:via-[#111927] dark:to-[#0d131f] border-[5px] border-[#0F172A] dark:border-[#38BDF8] shadow-[0_10px_0_#0F172A,0_24px_42px_rgba(15,23,42,0.24),inset_0_3px_0_rgba(255,255,255,0.85)] px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
         {/* 1. TOP LIGHT SKY STORE BANNER */}
-        <section className="relative overflow-hidden rounded-[24px] bg-[#EFF6FF] dark:bg-[#102438] border-2 border-b-[6px] border-[#2563EB] shadow-[0_6px_0_rgba(37,99,235,0.12)] px-5 sm:px-7 py-5 text-[#0F172A] dark:text-white flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-          <div className="flex items-center gap-4 min-w-0">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] border-2 border-[#1E3A8A] shadow-[0_4px_0_#1E3A8A] flex items-center justify-center shrink-0">
-              <Store className="w-6 h-6 text-[#FACC15]" />
+        <section className="relative overflow-hidden rounded-[28px] bg-gradient-to-b from-white via-[#EFF6FF] to-[#DBEAFE] dark:from-[#102438] dark:to-[#0c1a2a] border-[4px] border-b-[9px] border-[#1E3A8A] dark:border-[#38BDF8] shadow-[0_8px_0_#0F172A,0_18px_30px_rgba(15,23,42,0.18),inset_0_2px_0_rgba(255,255,255,0.95)] px-6 sm:px-8 lg:px-10 py-6 sm:py-8 text-[#0F172A] dark:text-white flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5 sm:gap-6 min-w-0 flex-1">
+            <div className="w-28 h-28 sm:w-36 sm:h-36 lg:w-44 lg:h-44 rounded-[26px] bg-white border-[3px] border-[#1E3A8A] shadow-[0_6px_0_#1E3A8A,0_12px_22px_rgba(30,58,138,0.2)] flex items-center justify-center overflow-hidden p-2 shrink-0">
+              <img
+                src={resolveBrandLogo(businessDetails.logo)}
+                alt={storeTitle}
+                className="w-full h-full object-contain"
+              />
             </div>
-            <div className="min-w-0 text-left">
-              <h2 className="text-lg sm:text-2xl font-black italic uppercase tracking-tight leading-none truncate bg-gradient-to-r from-[#0284C7] via-[#9333EA] to-[#F97316] bg-clip-text text-transparent drop-shadow-[0_1px_0_rgba(15,23,42,0.12)]">
+            <div className="min-w-0 text-left space-y-3 flex-1">
+              <h2 className="text-2xl sm:text-4xl lg:text-[42px] font-black uppercase tracking-tight leading-[1.08] break-words bg-gradient-to-r from-[#0F172A] via-[#1D4ED8] to-[#7C3AED] dark:from-white dark:via-[#7DD3FC] dark:to-[#FDE047] bg-clip-text text-transparent drop-shadow-[0_2px_0_rgba(15,23,42,0.12)]">
                 {storeTitle}&apos;S STORE
               </h2>
-              <div className="mt-1.5 inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] text-white shadow-[0_2px_0_#1E3A8A]">
-                <CheckCircle2 className="w-3 h-3 text-[#FACC15]" />
-                <span className="text-[9px] font-extrabold uppercase tracking-[0.14em] text-white">
-                  LIVE &amp; ACTIVE
-                </span>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] text-white border border-[#1E3A8A] shadow-[0_3px_0_#1E3A8A]">
+                  <CheckCircle2 className="w-4 h-4 text-[#FACC15] stroke-[2.8]" />
+                  <span className="text-xs sm:text-[13px] font-black uppercase tracking-[0.12em] text-white">
+                    LIVE &amp; ACTIVE
+                  </span>
+                </div>
+
+                {activeSubscriptionInfo?.isActive && (
+                  <button
+                    type="button"
+                    onClick={() => setHomeScreen('PRO version')}
+                    className="inline-flex flex-wrap items-center gap-2 px-4 py-1.5 rounded-full bg-gradient-to-r from-[#047857] via-[#059669] to-[#10B981] hover:brightness-105 text-white border-2 border-[#064E3B] shadow-[0_3px_0_#064E3B] active:translate-y-[2px] active:shadow-none transition-all text-left"
+                  >
+                    <Crown className="w-4 h-4 text-[#FDE047] stroke-[2.8] shrink-0" />
+                    <span className="text-xs sm:text-[13px] font-black uppercase tracking-[0.08em] text-white">
+                      {activeSubscriptionInfo.durationBadge}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-black/20 text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-[#FEF08A]">
+                      {activeSubscriptionInfo.planName}
+                    </span>
+                  </button>
+                )}
+
+                {activeSubscriptionInfo?.isExpired && (
+                  <button
+                    type="button"
+                    onClick={() => setHomeScreen('PRO version')}
+                    className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-gradient-to-r from-[#DC2626] to-[#E11D48] hover:brightness-105 text-white border-2 border-[#881337] shadow-[0_3px_0_#881337] active:translate-y-[2px] active:shadow-none transition-all"
+                  >
+                    <Crown className="w-4 h-4 text-[#FDE047] stroke-[2.8] shrink-0" />
+                    <span className="text-xs sm:text-[13px] font-black uppercase tracking-[0.08em]">
+                      SUBSCRIPTION EXPIRED • RENEW
+                    </span>
+                  </button>
+                )}
               </div>
+
+              {activeSubscriptionInfo?.isActive && activeSubscriptionInfo.validUntil && (
+                <div className="inline-flex flex-wrap items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[#ECFDF5] dark:bg-emerald-950/60 border-2 border-[#10B981] text-[#065F46] dark:text-emerald-200 shadow-sm">
+                  <ShieldCheck className="w-4 h-4 text-[#059669] dark:text-emerald-300 shrink-0 stroke-[2.6]" />
+                  <span className="text-xs sm:text-[13px] font-black uppercase tracking-wide">
+                    ACTIVE SUBSCRIPTION • VALID TILL {activeSubscriptionInfo.validUntil.toUpperCase()}
+                    {activeSubscriptionInfo.daysLeft > 0
+                      ? ` (${activeSubscriptionInfo.daysLeft} DAYS LEFT)`
+                      : ''}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto justify-end shrink-0">
+          <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto justify-start lg:justify-end shrink-0">
             <button
               type="button"
               onClick={() => setHomeScreen('Special Design AI Agent')}
-              className="h-11 px-5 sm:px-6 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] hover:brightness-105 border border-[#1E3A8A] shadow-[0_4px_0_#1E3A8A] active:translate-y-[3px] active:shadow-none text-white font-black uppercase text-xs sm:text-sm tracking-wider transition-all inline-flex items-center gap-2 whitespace-nowrap"
+              className="h-12 px-5 sm:px-6 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] hover:brightness-105 border-2 border-[#1E3A8A] shadow-[0_4px_0_#1E3A8A] active:translate-y-[3px] active:shadow-none text-white font-black uppercase text-xs sm:text-sm tracking-wider transition-all inline-flex items-center gap-2 whitespace-nowrap"
             >
               <Bot className="w-4 h-4 stroke-[2.8] text-[#FACC15]" /> AI AGENT
             </button>
             <button
               type="button"
               onClick={() => setHomeScreen('My Catalogue')}
-              className="h-11 px-4 sm:px-5 rounded-full bg-white hover:bg-[#EFF6FF] border-2 border-[#2563EB] shadow-[0_4px_0_#1E3A8A] active:translate-y-[3px] active:shadow-none text-[#0F172A] font-black uppercase text-xs tracking-wider transition-all whitespace-nowrap"
+              className="h-12 px-5 sm:px-6 rounded-full bg-white hover:bg-[#EFF6FF] border-2 border-[#2563EB] shadow-[0_4px_0_#1E3A8A] active:translate-y-[3px] active:shadow-none text-[#0F172A] font-black uppercase text-xs sm:text-sm tracking-wider transition-all whitespace-nowrap"
             >
               VIEW MY STORE
             </button>
             <button
               type="button"
               onClick={() => setHomeScreen('Bill Book')}
-              className="h-11 px-4 sm:px-5 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] hover:brightness-105 border border-[#1E3A8A] shadow-[0_4px_0_#1E3A8A] active:translate-y-[3px] active:shadow-none text-white font-black uppercase text-xs tracking-wider transition-all inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="h-12 px-5 sm:px-6 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] hover:brightness-105 border-2 border-[#1E3A8A] shadow-[0_4px_0_#1E3A8A] active:translate-y-[3px] active:shadow-none text-white font-black uppercase text-xs sm:text-sm tracking-wider transition-all inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <Plus className="w-4 h-4 stroke-[3] text-[#FACC15]" /> NEW BILL
             </button>
           </div>
         </section>
 
-        {/* 2. WELCOME HEADING + BIG TOP AI AGENT BUTTON */}
+        {/* 2. WELCOME HEADING */}
         <section className="flex flex-col md:flex-row md:items-center justify-between gap-4 pt-1">
           <div className="text-left space-y-1">
             <h1 className="text-2xl sm:text-3xl font-black italic uppercase tracking-tight leading-tight drop-shadow-[0_2px_0_rgba(15,23,42,0.1)]">
@@ -430,23 +658,9 @@ export default function IntroScreen() {
             </h1>
             <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[0.14em] text-[#0F172A]/80 dark:text-slate-300">
               <Sparkles className="w-4 h-4 text-[#EC4899]" />
-              <span>BILLBOOK PRO ANALYTICS OVERVIEW</span>
+              <span>BUSINESS ANALYTICS OVERVIEW</span>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={() => setHomeScreen('Special Design AI Agent')}
-            className="group h-14 sm:h-16 px-6 sm:px-8 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] border-2 border-[#1E3A8A] shadow-[0_4px_0_#1E3A8A] hover:-translate-y-0.5 hover:brightness-105 active:translate-y-[3px] active:shadow-none inline-flex items-center justify-center gap-3 transition-all shrink-0 text-white"
-          >
-            <span className="w-10 h-10 rounded-full bg-white/20 text-[#FACC15] border border-white/50 flex items-center justify-center shrink-0">
-              <Bot className="w-6 h-6 stroke-[2.6]" />
-            </span>
-            <span className="text-base sm:text-lg font-black italic uppercase tracking-wide text-white">
-              AI AGENT
-            </span>
-            <ChevronRight className="w-5 h-5 stroke-[3] text-[#FACC15] group-hover:translate-x-0.5 transition-transform" />
-          </button>
         </section>
 
         {/* 3. VERIFICATION / PROFILE ALERT BANNER */}
@@ -475,113 +689,8 @@ export default function IntroScreen() {
           </section>
         )}
 
-        {/* 4. ACTIVE PLAN LIGHT SKY HERO CARD */}
-        <section className="relative overflow-hidden rounded-[24px] bg-[#ECFDF5] dark:bg-[#0d261e] border-2 border-b-[6px] border-[#059669] shadow-[0_6px_0_rgba(5,150,105,0.12)] p-5 sm:p-7 text-[#0F172A] dark:text-white space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-            <div className="text-left space-y-2">
-              <span className="inline-block px-3.5 py-1 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] text-white text-[9px] font-black uppercase tracking-[0.14em] shadow-[0_2px_0_#1E3A8A]">
-                {currentUser?.planDaysRemaining ? `${currentUser.planDaysRemaining} DAYS REMAINING` : 'UNLIMITED ACCESS'}
-              </span>
-              <h2 className="text-2xl sm:text-4xl font-black italic uppercase tracking-tight leading-none bg-gradient-to-r from-[#0284C7] via-[#9333EA] to-[#F97316] bg-clip-text text-transparent drop-shadow-[0_2px_0_rgba(15,23,42,0.1)]">
-                {currentUser?.planName || '1 YEAR PLAN ACTIVE'}
-              </h2>
-              <p className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.12em] text-[#0F172A]/80 dark:text-slate-300">
-                <Calendar className="w-3.5 h-3.5 text-[#059669]" />
-                <span>VALID UNTIL: {currentUser?.planValidUntil || '01 DEC 2028'}</span>
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setHomeScreen('PRO version')}
-              className="h-10 px-5 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] hover:brightness-105 text-white font-black uppercase text-[10.5px] tracking-wider shadow-[0_4px_0_#1E3A8A] transition-all whitespace-nowrap shrink-0 self-start"
-            >
-              UPGRADE PACKAGE
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <button
-              type="button"
-              onClick={() => setHomeScreen('Bill Book')}
-              className="bg-[#FFF1F2] dark:bg-[#161b22] rounded-[24px] border-2 border-b-[5px] border-[#E11D48] shadow-[0_4px_0_rgba(225,29,72,0.12)] p-4 text-left hover:-translate-y-0.5 transition-transform"
-            >
-              <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#0F172A]/75 dark:text-slate-400">
-                <FileText className="w-3.5 h-3.5 text-[#E11D48]" />
-                <span>BILLS LIMITS</span>
-              </div>
-              <div className="mt-2 flex items-baseline gap-1 font-mono tabular-nums">
-                <span className="text-2xl font-black text-[#0F172A] dark:text-white">{metrics.billsCount}</span>
-                <span className="text-sm font-bold text-slate-400">/ ∞</span>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setHomeScreen('Catalog')}
-              className="bg-[#EFF6FF] dark:bg-[#161b22] rounded-[24px] border-2 border-b-[5px] border-[#2563EB] shadow-[0_4px_0_rgba(37,99,235,0.12)] p-4 text-left hover:-translate-y-0.5 transition-transform"
-            >
-              <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#0F172A]/75 dark:text-slate-400">
-                <Package className="w-3.5 h-3.5 text-[#2563EB]" />
-                <span>PRODUCT LIMITS</span>
-              </div>
-              <div className="mt-2 flex items-baseline gap-1 font-mono tabular-nums">
-                <span className="text-2xl font-black text-[#0F172A] dark:text-white">{totalInventoryCount}</span>
-                <span className="text-sm font-bold text-slate-400">/ ∞</span>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setHomeScreen('Appointments')}
-              className="bg-white dark:bg-[#161b22] rounded-[24px] border-2 border-b-[5px] border-[#059669] shadow-[0_4px_0_rgba(5,150,105,0.12)] p-4 text-left hover:-translate-y-0.5 transition-transform"
-            >
-              <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#0F172A]/75 dark:text-slate-400">
-                <Calendar className="w-3.5 h-3.5 text-[#059669]" />
-                <span>APPOINTMENTS</span>
-              </div>
-              <div className="mt-2 flex items-baseline gap-1 font-mono tabular-nums">
-                <span className="text-2xl font-black text-[#0F172A] dark:text-white">{metrics.bookingsCount}</span>
-                <span className="text-sm font-bold text-slate-400">/ ∞</span>
-              </div>
-            </button>
-          </div>
-        </section>
-
-        {/* 5. SPECIAL DESIGN AI AGENT THICK 3D PATTI + ALL FEATURES 3D PATTI GRID */}
+        {/* 5. ALL FEATURES 3D PATTI GRID */}
         <section className="space-y-4 pt-1">
-          {/* SPECIAL THICK 3D PATTI FOR SPECIAL DESIGN AI AGENT */}
-          <button
-            type="button"
-            onClick={() => setHomeScreen('Special Design AI Agent')}
-            className="group w-full rounded-[24px] bg-[#EFF6FF] dark:bg-[#14223d] border-2 border-b-[6px] border-[#2563EB] shadow-[0_5px_0_rgba(37,99,235,0.14)] hover:-translate-y-1 active:translate-y-[3px] px-5 sm:px-7 py-5 sm:py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-left transition-all duration-150"
-          >
-            <div className="flex items-center gap-4 min-w-0">
-              <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] border-2 border-[#1E3A8A] shadow-[0_4px_0_#1E3A8A] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                <Bot className="w-8 h-8 text-[#FACC15] stroke-[2.6]" />
-              </div>
-              <div className="min-w-0 space-y-1">
-                <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] text-white text-[10px] font-black uppercase tracking-[0.16em]">
-                  <Sparkles className="w-3 h-3 text-[#FACC15]" />
-                  <span>AI AGENT · FEATURED MODULE</span>
-                </div>
-                <h2 className="text-xl sm:text-3xl font-black italic uppercase tracking-tight leading-none drop-shadow-[0_2px_0_rgba(15,23,42,0.1)]">
-                  <span className="text-[#0284C7]">SPECIAL</span>{' '}
-                  <span className="text-[#9333EA]">DESIGN</span>{' '}
-                  <span className="text-[#F97316]">AI AGENT</span>
-                </h2>
-                <p className="text-xs sm:text-sm font-extrabold uppercase tracking-wide text-[#0F172A]/80 dark:text-slate-200">
-                  CLICK TO OPEN DEDICATED AI AGENT WORKSPACE
-                </p>
-              </div>
-            </div>
-
-            <div className="inline-flex items-center gap-2 px-5 py-3 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] text-white border border-[#1E3A8A] shadow-[0_4px_0_#1E3A8A] font-black uppercase text-xs sm:text-sm tracking-wider shrink-0 self-end sm:self-center">
-              <span>OPEN AI AGENT</span>
-              <ChevronRight className="w-5 h-5 stroke-[3] text-[#FACC15] group-hover:translate-x-0.5 transition-transform" />
-            </div>
-          </button>
-
           <div className="flex items-center justify-between gap-2 text-left pt-2">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] shadow-[0_3px_0_#1E3A8A] flex items-center justify-center">
@@ -598,41 +707,52 @@ export default function IntroScreen() {
             </span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-5">
-            {quickLinks.map((tile, idx) => {
+          <div className="rounded-[30px] bg-gradient-to-b from-[#F1F5F9] via-[#E8EEF5] to-[#DFE7F0] dark:from-[#1f2937] dark:via-[#162032] dark:to-[#0f172a] border-[4px] border-b-[8px] border-[#94A3B8] border-b-[#64748B] dark:border-[#38BDF8] shadow-[0_8px_0_#94A3B8,0_18px_32px_rgba(15,23,42,0.14),inset_0_2px_0_rgba(255,255,255,0.95)] p-4 sm:p-6 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-5">
+            {quickLinks.map((tile) => {
               const Icon = tile.icon;
-              const shade = QUICK_LINK_BLUE_PINK_SHADES[idx % QUICK_LINK_BLUE_PINK_SHADES.length];
+              const shade = QUICK_LINK_CATEGORY_THEMES[tile.category];
               return (
                 <button
                   key={tile.target}
                   type="button"
                   onClick={() => setHomeScreen(tile.target)}
                   className={cn(
-                    'group relative aspect-square w-full rounded-[24px] border-2 border-b-[6px] p-3.5 sm:p-4 flex flex-col items-center justify-between text-center transition-all duration-150 hover:-translate-y-1.5 active:translate-y-[4px] active:shadow-none',
+                    'group relative overflow-hidden aspect-square w-full rounded-[24px] border-[3px] border-b-[7px] p-3.5 sm:p-4 flex flex-col items-center justify-between text-center transition-all duration-150 hover:-translate-y-1.5 active:translate-y-[4px] active:shadow-none',
                     shade.cardBg
                   )}
                 >
-                  {/* Top subtle glossy 3D highlight bar */}
-                  <div className="w-12 h-1.5 rounded-full bg-white/90 dark:bg-white/15 shrink-0" />
+                  {/* Soft silky glossy 3D sheen */}
+                  <div className="pointer-events-none absolute inset-x-2 top-1.5 h-[38%] rounded-t-[18px] bg-gradient-to-b from-white/75 via-white/30 to-transparent" />
 
-                  {/* Large centered 3D raised icon pedestal */}
+                  {/* Soft category pill indicator */}
+                  <span
+                    className={cn(
+                      'relative z-10 px-2.5 py-0.5 rounded-full border text-[8.5px] font-black uppercase tracking-[0.14em] shadow-sm shrink-0',
+                      shade.tagBg
+                    )}
+                  >
+                    {shade.tag}
+                  </span>
+
+                  {/* Centered 3D raised smooth pastel icon emblem */}
                   <div
                     className={cn(
-                      'w-16 h-16 sm:w-20 sm:h-20 rounded-2xl border-2 flex items-center justify-center shrink-0 group-hover:scale-105 group-hover:-translate-y-0.5 transition-transform',
+                      'relative z-10 w-16 h-16 sm:w-20 sm:h-20 rounded-[20px] border-2 flex items-center justify-center shrink-0 group-hover:scale-105 group-hover:-translate-y-0.5 transition-transform duration-150',
                       shade.iconPedestalBg
                     )}
                   >
-                    <Icon className={cn('w-9 h-9 sm:w-11 sm:h-11 stroke-[2.3]', shade.iconColor)} />
+                    <div className="pointer-events-none absolute inset-x-1.5 top-1 h-[44%] rounded-t-[14px] bg-gradient-to-b from-white/80 to-transparent" />
+                    <Icon className={cn('relative z-10 w-8 h-8 sm:w-10 sm:h-10 stroke-[2.25]', shade.iconColor)} />
                   </div>
 
-                  {/* Bold Feature Title + Purpose Tag */}
-                  <div className="w-full space-y-1.5 min-w-0">
-                    <span className="block text-[12.5px] sm:text-[14px] font-black uppercase tracking-[0.02em] text-[#0F172A] dark:text-white leading-tight line-clamp-2">
+                  {/* Crisp Category-Toned Title + Soft Purpose Pill */}
+                  <div className="relative z-10 w-full space-y-1.5 min-w-0">
+                    <span className={cn('block text-[12.5px] sm:text-[14px] font-black uppercase tracking-[0.03em] leading-tight line-clamp-2', shade.titleColor)}>
                       {tile.label}
                     </span>
                     <span
                       className={cn(
-                        'inline-block max-w-full truncate px-2.5 py-0.5 rounded-full border text-[9.5px] sm:text-[10px] font-extrabold uppercase tracking-wider',
+                        'inline-block max-w-full truncate px-2.5 py-0.5 rounded-full border text-[9.5px] sm:text-[10px] font-extrabold uppercase tracking-wider shadow-sm',
                         shade.purposeBg
                       )}
                     >
@@ -645,8 +765,8 @@ export default function IntroScreen() {
           </div>
         </section>
 
-        {/* 6. 5 LIGHT-TONE PASTEL + BLACK 3D KPI CARDS */}
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 pt-1">
+        {/* 6. 5 BOLD 3D KPI BOXES ON A 3D PATTI */}
+        <section className="rounded-[28px] bg-gradient-to-b from-white via-[#F1F5F9] to-[#E2E8F0] dark:from-[#1e293b] dark:to-[#0f172a] border-[4px] border-b-[8px] border-[#0F172A] dark:border-[#38BDF8] shadow-[0_8px_0_#0F172A,0_16px_28px_rgba(15,23,42,0.2),inset_0_3px_0_rgba(255,255,255,0.95)] p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
           {kpiCards.map((card) => {
             const Icon = card.icon;
             return (
@@ -655,7 +775,7 @@ export default function IntroScreen() {
                 type="button"
                 onClick={() => setHomeScreen(card.target)}
                 className={cn(
-                  'relative overflow-hidden rounded-[24px] border-2 border-b-[6px] p-5 text-left text-[#0F172A] dark:text-white hover:-translate-y-1 active:translate-y-[3px] active:shadow-none transition-all flex flex-col justify-between min-h-[148px]',
+                  'relative overflow-hidden rounded-[22px] border-[3px] border-b-[7px] p-5 text-left text-[#0F172A] dark:text-white hover:-translate-y-1.5 active:translate-y-[4px] active:shadow-none transition-all flex flex-col justify-between min-h-[148px]',
                   card.gradient
                 )}
               >
@@ -668,7 +788,7 @@ export default function IntroScreen() {
                       {card.value}
                     </p>
                   </div>
-                  <div className={cn('w-9 h-9 rounded-full border shadow-[0_3px_0_#1E3A8A] flex items-center justify-center shrink-0', card.iconBg)}>
+                  <div className={cn('w-9 h-9 rounded-full border-2 shadow-[0_3px_0_#1E3A8A] flex items-center justify-center shrink-0', card.iconBg)}>
                     <Icon className="w-4 h-4 stroke-[2.5]" />
                   </div>
                 </div>
@@ -683,10 +803,12 @@ export default function IntroScreen() {
           })}
         </section>
 
-        {/* 7. ANALYTICS FILTER BAR */}
-        <section className="flex flex-wrap items-center justify-between gap-3 pt-2">
-          <div className="flex items-center gap-2">
-            <Filter className="w-4 h-4 text-[#2563EB] dark:text-blue-400" />
+        {/* 7. ANALYTICS FILTER 3D PATTI BAR */}
+        <section className="rounded-[24px] bg-gradient-to-b from-white via-[#F1F5F9] to-[#E2E8F0] dark:from-[#1e293b] dark:to-[#0f172a] border-[4px] border-b-[8px] border-[#0F172A] dark:border-[#38BDF8] shadow-[0_7px_0_#0F172A,0_14px_24px_rgba(15,23,42,0.18),inset_0_2px_0_rgba(255,255,255,0.95)] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] border-2 border-[#0F172A] shadow-[0_3px_0_#0F172A] flex items-center justify-center text-[#FACC15]">
+              <Filter className="w-4 h-4" />
+            </div>
             <h3 className="text-sm font-black italic uppercase tracking-wide drop-shadow-[0_1px_0_rgba(15,23,42,0.1)]">
               <span className="text-[#0284C7]">ANALYTICS</span>{' '}
               <span className="text-[#9333EA]">FILTER</span>
@@ -694,10 +816,10 @@ export default function IntroScreen() {
           </div>
 
           <Select value={timeFilter} onValueChange={(v) => setTimeFilter(v as TimeFilter)}>
-            <SelectTrigger className="w-40 h-10 rounded-full border-2 border-[#2563EB] dark:border-white/20 bg-white dark:bg-[#161b22] text-[#0F172A] dark:text-white shadow-[0_3px_0_#1E3A8A] font-black uppercase text-[11px] tracking-wider">
+            <SelectTrigger className="w-44 h-10 rounded-full border-[3px] border-[#0F172A] dark:border-[#38BDF8] bg-white dark:bg-[#161b22] text-[#0F172A] dark:text-white shadow-[0_4px_0_#0F172A] font-black uppercase text-[11px] tracking-wider">
               <SelectValue />
             </SelectTrigger>
-            <SelectContent className="rounded-[24px] border-2 border-b-[4px] border-[#2563EB] bg-white dark:bg-[#161b22] text-[#0F172A] dark:text-white">
+            <SelectContent className="rounded-[20px] border-[3px] border-b-[6px] border-[#0F172A] bg-white dark:bg-[#161b22] text-[#0F172A] dark:text-white">
               <SelectItem value="ALL_TIME" className="font-bold text-xs uppercase">ALL TIME</SelectItem>
               <SelectItem value="TODAY" className="font-bold text-xs uppercase">TODAY</SelectItem>
               <SelectItem value="THIS_MONTH" className="font-bold text-xs uppercase">THIS MONTH</SelectItem>
@@ -706,45 +828,45 @@ export default function IntroScreen() {
           </Select>
         </section>
 
-        {/* 8. REGIONAL HUB NETWORK (STORES / BRANCHES) */}
-        <section className="space-y-3">
-          <div className="flex items-center justify-between gap-3">
+        {/* 8. REGIONAL HUB NETWORK (STORES / BRANCHES) ON BOLD 3D PATTI */}
+        <section className="rounded-[28px] bg-gradient-to-b from-white via-[#F1F5F9] to-[#E2E8F0] dark:from-[#1e293b] dark:to-[#0f172a] border-[4px] border-b-[8px] border-[#0F172A] dark:border-[#38BDF8] shadow-[0_8px_0_#0F172A,0_16px_28px_rgba(15,23,42,0.2),inset_0_3px_0_rgba(255,255,255,0.95)] p-5 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between gap-3 pb-3 border-b-2 border-[#0F172A]/10 dark:border-white/10">
             <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] shadow-[0_2px_0_#1E3A8A] flex items-center justify-center text-[#FACC15]">
-                <MapPin className="w-3.5 h-3.5" />
+              <div className="w-8 h-8 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] border-2 border-[#0F172A] shadow-[0_3px_0_#0F172A] flex items-center justify-center text-[#FACC15]">
+                <MapPin className="w-4 h-4" />
               </div>
-              <span className="text-[10.5px] font-black uppercase tracking-[0.16em] text-[#2563EB] dark:text-blue-400">
+              <span className="text-xs font-black uppercase tracking-[0.16em] text-[#1D4ED8] dark:text-blue-300">
                 REGIONAL HUB NETWORK
               </span>
             </div>
             <button
               type="button"
               onClick={() => setHomeScreen('Settings')}
-              className="text-[10px] font-black uppercase tracking-wider text-[#0F172A]/70 hover:text-[#2563EB] dark:hover:text-white"
+              className="px-3.5 py-1.5 rounded-full bg-white dark:bg-[#0f172a] border-2 border-[#0F172A] dark:border-[#38BDF8] shadow-[0_3px_0_#0F172A] text-[10px] font-black uppercase tracking-wider text-[#0F172A] dark:text-white hover:-translate-y-0.5 active:translate-y-[2px] active:shadow-none transition-all"
             >
               Manage Hubs →
             </button>
           </div>
 
-          <div className="flex gap-4 overflow-x-auto pb-2 no-scrollbar">
+          <div className="flex gap-4 overflow-x-auto pt-1 pb-3 no-scrollbar">
             {hubCards.map((hub) => (
               <button
                 key={hub.id}
                 type="button"
                 onClick={() => setHomeScreen('Daily Report')}
-                className="min-w-[230px] max-w-[260px] shrink-0 rounded-[24px] bg-[#EFF6FF] dark:bg-[#161b22] border-2 border-b-[5px] border-[#2563EB] shadow-[0_4px_0_rgba(37,99,235,0.12)] p-4 flex items-center gap-3.5 text-left hover:-translate-y-0.5 transition-transform"
+                className="min-w-[240px] max-w-[270px] shrink-0 rounded-[22px] bg-gradient-to-b from-white via-[#EFF6FF] to-[#DBEAFE] dark:from-[#172540] dark:to-[#0f172a] border-[3px] border-[#1D4ED8] border-b-[7px] border-b-[#1E3A8A] shadow-[0_6px_0_#1E3A8A,0_12px_20px_rgba(29,78,216,0.2),inset_0_2px_0_rgba(255,255,255,0.95)] p-4 flex items-center gap-3.5 text-left hover:-translate-y-1.5 active:translate-y-[4px] active:shadow-none transition-all"
               >
-                <div className="w-11 h-11 rounded-xl bg-white dark:bg-blue-950/40 border-2 border-[#2563EB]/30 flex items-center justify-center text-[#2563EB] shrink-0">
-                  <Store className="w-5 h-5" />
+                <div className="w-12 h-12 rounded-2xl bg-gradient-to-b from-white to-[#EFF6FF] dark:from-[#0f172a] dark:to-[#1e293b] border-[3px] border-[#1D4ED8] shadow-[0_3px_0_#1E3A8A] flex items-center justify-center text-[#1D4ED8] dark:text-sky-400 shrink-0">
+                  <Store className="w-5 h-5 stroke-[2.5]" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[8.5px] font-extrabold uppercase tracking-widest text-[#0F172A]/60">
+                  <p className="text-[9px] font-extrabold uppercase tracking-widest text-[#0F172A]/65 dark:text-slate-300">
                     HUB REVENUE
                   </p>
                   <p className="text-xs font-black uppercase text-[#0F172A] dark:text-white truncate mt-0.5">
                     {hub.name}
                   </p>
-                  <p className="text-base font-black font-mono tabular-nums text-[#2563EB] dark:text-blue-400 mt-0.5">
+                  <p className="text-base font-black font-mono tabular-nums text-[#1D4ED8] dark:text-sky-300 mt-0.5">
                     {formatINR(hub.revenue)}
                   </p>
                 </div>
@@ -753,46 +875,46 @@ export default function IntroScreen() {
           </div>
         </section>
 
-        {/* 9. WORKFORCE CONTRIBUTION HUB (STAFF) */}
-        <section className="space-y-3">
-          <div className="flex items-center justify-between gap-3">
+        {/* 9. WORKFORCE CONTRIBUTION HUB (STAFF) ON BOLD 3D PATTI */}
+        <section className="rounded-[28px] bg-gradient-to-b from-white via-[#F1F5F9] to-[#E2E8F0] dark:from-[#1e293b] dark:to-[#0f172a] border-[4px] border-b-[8px] border-[#0F172A] dark:border-[#FB7185] shadow-[0_8px_0_#0F172A,0_16px_28px_rgba(15,23,42,0.2),inset_0_3px_0_rgba(255,255,255,0.95)] p-5 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between gap-3 pb-3 border-b-2 border-[#0F172A]/10 dark:border-white/10">
             <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] flex items-center justify-center text-[#FACC15]">
-                <Users className="w-3.5 h-3.5" />
+              <div className="w-8 h-8 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] border-2 border-[#0F172A] shadow-[0_3px_0_#0F172A] flex items-center justify-center text-[#FACC15]">
+                <Users className="w-4 h-4" />
               </div>
-              <span className="text-[10.5px] font-black uppercase tracking-[0.16em] text-[#E11D48] dark:text-pink-400">
+              <span className="text-xs font-black uppercase tracking-[0.16em] text-[#E11D48] dark:text-rose-300">
                 WORKFORCE CONTRIBUTION HUB
               </span>
             </div>
             <button
               type="button"
               onClick={() => setHomeScreen('Staff Management')}
-              className="text-[10px] font-black uppercase tracking-wider text-[#0F172A]/70 hover:text-[#2563EB] dark:hover:text-white"
+              className="px-3.5 py-1.5 rounded-full bg-white dark:bg-[#0f172a] border-2 border-[#0F172A] dark:border-[#FB7185] shadow-[0_3px_0_#0F172A] text-[10px] font-black uppercase tracking-wider text-[#0F172A] dark:text-white hover:-translate-y-0.5 active:translate-y-[2px] active:shadow-none transition-all"
             >
               Manage Staff →
             </button>
           </div>
 
           {staffCards.length > 0 ? (
-            <div className="flex gap-4 overflow-x-auto pb-2 no-scrollbar">
+            <div className="flex gap-4 overflow-x-auto pt-1 pb-3 no-scrollbar">
               {staffCards.map((member) => (
                 <button
                   key={member.id}
                   type="button"
                   onClick={() => setHomeScreen('Staff Management')}
-                  className="min-w-[225px] max-w-[250px] shrink-0 rounded-[24px] bg-[#FFF1F2] dark:bg-[#161b22] border-2 border-b-[5px] border-[#E11D48] shadow-[0_4px_0_rgba(225,29,72,0.12)] p-4 flex items-center gap-3.5 text-left hover:-translate-y-0.5 transition-transform"
+                  className="min-w-[235px] max-w-[260px] shrink-0 rounded-[22px] bg-gradient-to-b from-white via-[#FFF1F2] to-[#FFE4E6] dark:from-[#2c1322] dark:to-[#1b0b15] border-[3px] border-[#E11D48] border-b-[7px] border-b-[#9F1239] shadow-[0_6px_0_#9F1239,0_12px_20px_rgba(225,29,72,0.2),inset_0_2px_0_rgba(255,255,255,0.95)] p-4 flex items-center gap-3.5 text-left hover:-translate-y-1.5 active:translate-y-[4px] active:shadow-none transition-all"
                 >
-                  <div className="w-10 h-10 rounded-full bg-[#059669] border-2 border-white shadow-[0_2px_0_#047857] flex items-center justify-center text-white font-black text-base shrink-0">
+                  <div className="w-11 h-11 rounded-full bg-[#059669] border-[3px] border-white shadow-[0_3px_0_#065F46] flex items-center justify-center text-white font-black text-base shrink-0">
                     {member.initial}
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[8.5px] font-extrabold uppercase tracking-widest text-[#0F172A]/60">
+                    <p className="text-[9px] font-extrabold uppercase tracking-widest text-[#0F172A]/65 dark:text-slate-300">
                       CONTRIBUTION
                     </p>
                     <p className="text-xs font-black uppercase text-[#0F172A] dark:text-white truncate mt-0.5">
                       {member.name}
                     </p>
-                    <p className="text-base font-black font-mono tabular-nums text-[#E11D48] dark:text-pink-400 mt-0.5">
+                    <p className="text-base font-black font-mono tabular-nums text-[#E11D48] dark:text-rose-300 mt-0.5">
                       {formatINR(member.contribution)}
                     </p>
                   </div>
@@ -800,19 +922,19 @@ export default function IntroScreen() {
               ))}
             </div>
           ) : (
-            <div className="rounded-[24px] bg-[#FFF1F2] dark:bg-[#161b22] border-2 border-b-[5px] border-[#E11D48] p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="rounded-[22px] bg-gradient-to-b from-white via-[#FFF1F2] to-[#FFE4E6] dark:from-[#2c1322] dark:to-[#1b0b15] border-[3px] border-[#E11D48] border-b-[7px] border-b-[#9F1239] shadow-[0_6px_0_#9F1239,0_10px_18px_rgba(225,29,72,0.16),inset_0_2px_0_rgba(255,255,255,0.95)] p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
               <div className="text-left">
                 <p className="text-xs font-black uppercase text-[#0F172A] dark:text-white">
                   No Staff Members Added Yet
                 </p>
-                <p className="text-xs text-[#0F172A]/70 mt-0.5">
+                <p className="text-xs text-[#0F172A]/75 dark:text-slate-300 mt-0.5">
                   Add your team members in Staff Management to track individual sales contribution here.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setHomeScreen('Staff Management')}
-                className="h-9 px-5 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] hover:brightness-105 text-white font-black uppercase text-[10px] tracking-wider shadow-[0_4px_0_#1E3A8A] whitespace-nowrap shrink-0"
+                className="h-10 px-5 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] hover:brightness-105 text-white font-black uppercase text-[10px] tracking-wider border-2 border-[#0F172A] shadow-[0_4px_0_#0F172A] whitespace-nowrap shrink-0"
               >
                 + Add Staff Member
               </button>
@@ -820,38 +942,67 @@ export default function IntroScreen() {
           )}
         </section>
 
-        {/* 10. LIFETIME ANALYTICS VAULT (4 DARK CARDS) */}
-        <section className="space-y-3 pt-1">
-          <div className="flex items-center gap-2 text-left">
-            <Lock className="w-4 h-4 text-[#2563EB]" />
-            <h3 className="text-sm font-black italic uppercase tracking-wide drop-shadow-[0_1px_0_rgba(15,23,42,0.1)]">
+        {/* 10. LIFETIME ANALYTICS VAULT ON BOLD 3D PATTI */}
+        <section className="rounded-[28px] bg-gradient-to-b from-white via-[#F1F5F9] to-[#E2E8F0] dark:from-[#1e293b] dark:to-[#0f172a] border-[4px] border-b-[8px] border-[#0F172A] dark:border-[#38BDF8] shadow-[0_8px_0_#0F172A,0_16px_28px_rgba(15,23,42,0.2),inset_0_3px_0_rgba(255,255,255,0.95)] p-5 sm:p-6 space-y-4">
+          <div className="flex items-center gap-2.5 text-left pb-3 border-b-2 border-[#0F172A]/10 dark:border-white/10">
+            <div className="w-8 h-8 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] border-2 border-[#0F172A] shadow-[0_3px_0_#0F172A] flex items-center justify-center text-[#FACC15]">
+              <Lock className="w-4 h-4" />
+            </div>
+            <h3 className="text-sm sm:text-base font-black italic uppercase tracking-wide drop-shadow-[0_1px_0_rgba(15,23,42,0.1)]">
               <span className="text-[#0284C7]">LIFETIME</span>{' '}
               <span className="text-[#9333EA]">ANALYTICS</span>{' '}
               <span className="text-[#F97316]">VAULT</span>
             </h3>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-1">
             {[
-              { label: 'LIFETIME TURNOVER', value: formatINR(metrics.totalIncome), target: 'Finance', tone: 'bg-[#EFF6FF] border-[#2563EB]', accent: 'text-[#2563EB]' },
-              { label: 'ANNUAL PERFORMANCE', value: formatINR(metrics.annualRevenue), target: 'Daily Report', tone: 'bg-[#ECFDF5] border-[#059669]', accent: 'text-[#059669]' },
-              { label: 'WORKFORCE STRENGTH', value: `${metrics.staffCount} ACTIVE`, target: 'Staff Management', tone: 'bg-[#FFF1F2] border-[#E11D48]', accent: 'text-[#E11D48]' },
-              { label: 'NETWORK REACH', value: `${metrics.clientsCount} CLIENTS`, target: 'Client Book', tone: 'bg-[#EFF6FF] border-[#2563EB]', accent: 'text-[#2563EB]' },
+              {
+                label: 'LIFETIME TURNOVER',
+                value: formatINR(metrics.totalIncome),
+                target: 'Finance',
+                tone: 'bg-gradient-to-b from-white via-[#EFF6FF] to-[#DBEAFE] border-[#1D4ED8] border-b-[#1E3A8A] shadow-[0_6px_0_#1E3A8A,0_12px_20px_rgba(29,78,216,0.2),inset_0_2px_0_rgba(255,255,255,0.95)] dark:from-[#172540] dark:to-[#0f172a]',
+                accent: 'text-[#1D4ED8] dark:text-sky-300',
+              },
+              {
+                label: 'ANNUAL PERFORMANCE',
+                value: formatINR(metrics.annualRevenue),
+                target: 'Daily Report',
+                tone: 'bg-gradient-to-b from-white via-[#ECFDF5] to-[#D1FAE5] border-[#059669] border-b-[#065F46] shadow-[0_6px_0_#065F46,0_12px_20px_rgba(5,150,105,0.2),inset_0_2px_0_rgba(255,255,255,0.95)] dark:from-[#0d261e] dark:to-[#071a14]',
+                accent: 'text-[#059669] dark:text-emerald-300',
+              },
+              {
+                label: 'WORKFORCE STRENGTH',
+                value: `${metrics.staffCount} ACTIVE`,
+                target: 'Staff Management',
+                tone: 'bg-gradient-to-b from-white via-[#FFF1F2] to-[#FFE4E6] border-[#E11D48] border-b-[#9F1239] shadow-[0_6px_0_#9F1239,0_12px_20px_rgba(225,29,72,0.2),inset_0_2px_0_rgba(255,255,255,0.95)] dark:from-[#2c1322] dark:to-[#1b0b15]',
+                accent: 'text-[#E11D48] dark:text-rose-300',
+              },
+              {
+                label: 'NETWORK REACH',
+                value: `${metrics.clientsCount} CLIENTS`,
+                target: 'Client Book',
+                tone: 'bg-gradient-to-b from-white via-[#FFFBEB] to-[#FEF3C7] border-[#D97706] border-b-[#92400E] shadow-[0_6px_0_#92400E,0_12px_20px_rgba(217,119,6,0.2),inset_0_2px_0_rgba(255,255,255,0.95)] dark:from-[#3a260e] dark:to-[#221608]',
+                accent: 'text-[#B45309] dark:text-amber-300',
+              },
             ].map((vault) => (
               <button
                 key={vault.label}
                 type="button"
                 onClick={() => setHomeScreen(vault.target)}
-                className={cn('rounded-[24px] border-2 border-b-[5px] p-5 text-left text-[#0F172A] shadow-[0_4px_0_rgba(15,23,42,0.08)] hover:-translate-y-0.5 transition-transform space-y-2', vault.tone)}
+                className={cn(
+                  'rounded-[22px] border-[3px] border-b-[7px] p-5 text-left text-[#0F172A] dark:text-white hover:-translate-y-1.5 active:translate-y-[4px] active:shadow-none transition-all space-y-2',
+                  vault.tone
+                )}
               >
-                <div className={cn('inline-flex items-center gap-1.5 text-[9px] font-extrabold uppercase tracking-[0.14em]', vault.accent)}>
+                <div className={cn('inline-flex items-center gap-1.5 text-[9.5px] font-extrabold uppercase tracking-[0.14em]', vault.accent)}>
                   <ShieldCheck className="w-3.5 h-3.5" />
                   <span>SECURE DATA</span>
                 </div>
-                <p className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-[#0F172A]/70">
+                <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#0F172A]/75 dark:text-slate-300">
                   {vault.label}
                 </p>
-                <p className="text-xl sm:text-2xl font-black italic font-mono tabular-nums tracking-tight text-[#0F172A]">
+                <p className="text-xl sm:text-2xl font-black italic font-mono tabular-nums tracking-tight text-[#0F172A] dark:text-white">
                   {vault.value}
                 </p>
               </button>
@@ -859,27 +1010,62 @@ export default function IntroScreen() {
           </div>
         </section>
 
-        {/* 11. BOTTOM DARK CTA BANNER */}
-        <section className="rounded-[24px] bg-[#EFF6FF] border-2 border-b-[6px] border-[#2563EB] px-6 sm:px-8 py-6 sm:py-7 text-[#0F172A] shadow-[0_5px_0_rgba(37,99,235,0.12)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        {/* 11. BOTTOM CTA 3D PATTI BANNER */}
+        <section className="rounded-[28px] bg-gradient-to-b from-white via-[#EFF6FF] to-[#DBEAFE] dark:from-[#172540] dark:to-[#0f172a] border-[4px] border-b-[8px] border-[#0F172A] dark:border-[#38BDF8] px-6 sm:px-8 py-6 sm:py-7 text-[#0F172A] dark:text-white shadow-[0_8px_0_#0F172A,0_16px_28px_rgba(15,23,42,0.2),inset_0_3px_0_rgba(255,255,255,0.95)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="text-left space-y-1 max-w-xl">
             <h3 className="text-lg sm:text-xl font-black italic uppercase tracking-tight drop-shadow-[0_1px_0_rgba(15,23,42,0.1)]">
               <span className="text-[#0284C7]">ELEVATE</span>{' '}
               <span className="text-[#9333EA]">YOUR BUSINESS</span>{' '}
               <span className="text-[#F97316]">PROFILE</span>
             </h3>
-            <p className="text-xs text-[#0F172A]/75 leading-relaxed">
+            <p className="text-xs text-[#0F172A]/75 dark:text-slate-300 leading-relaxed">
               Complete your settings to unlock professional PDF invoices, custom branding, and seamless digital catalog sharing.
             </p>
           </div>
           <button
             type="button"
             onClick={() => setHomeScreen('Settings')}
-            className="h-11 px-6 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] hover:brightness-105 text-white font-black uppercase text-[11px] tracking-wider shadow-[0_4px_0_#1E3A8A] transition-all whitespace-nowrap shrink-0"
+            className="h-11 px-6 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] hover:brightness-105 text-white font-black uppercase text-[11px] tracking-wider border-2 border-[#0F172A] shadow-[0_4px_0_#0F172A] transition-all whitespace-nowrap shrink-0"
           >
             CONFIGURE SETTINGS
           </button>
         </section>
+
+        {/* 12. FOOTER TERMS & PRIVACY POLICY */}
+        <footer className="pt-6 pb-4 border-t-2 border-[#2563EB]/15 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3">
+            <span className="text-[11px] font-black uppercase tracking-wider text-[#0F172A]/70 dark:text-slate-400">
+              {storeTitle} · POWERED BY DIGITAL MY BUSINESS © 2026
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-4 text-[11px] font-black uppercase tracking-wider text-[#0F172A]/70 dark:text-slate-400">
+            <button
+              type="button"
+              onClick={() => setHomeScreen('Settings')}
+              className="hover:text-[#2563EB] transition-colors"
+            >
+              Terms &amp; Conditions
+            </button>
+            <span>•</span>
+            <button
+              type="button"
+              onClick={() => setHomeScreen('Settings')}
+              className="hover:text-[#2563EB] transition-colors"
+            >
+              Privacy Policy
+            </button>
+            <span>•</span>
+            <button
+              type="button"
+              onClick={() => setHomeScreen('Settings')}
+              className="hover:text-[#2563EB] transition-colors"
+            >
+              Support
+            </button>
+          </div>
+        </footer>
       </div>
     </div>
   );
 }
+

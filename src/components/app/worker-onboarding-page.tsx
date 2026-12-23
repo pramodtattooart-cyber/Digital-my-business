@@ -377,7 +377,7 @@ export default function WorkerOnboardingPage({ jobId, jobData }: { jobId?: strin
                             </CardHeader>
                             <CardContent className="p-8 sm:p-16 space-y-12 text-center">
                                 <div className="p-10 bg-black/60 rounded-[3rem] border-4 border-black shadow-inner relative overflow-hidden group">
-                                    <div className="absolute -top-4 -right-4 p-8 opacity-5 group-hover:rotate-12 transition-transform duration-[2s]"><Zap className="w-64 h-64 text-red-600" /></div>
+                                    <div className="absolute -top-4 -right-4 p-8 opacity-5 group-hover:rotate-12 transition-transform [transition-duration:2s]"><Zap className="w-64 h-64 text-red-600" /></div>
                                     <div className="space-y-4 relative z-10">
                                         <p className="text-[10px] font-black text-gray-600 uppercase tracking-[0.5em]">MAGNITUDE TO SETTLE</p>
                                         <h4 className="text-7xl sm:text-9xl font-black italic text-white drop-shadow-[0_10px_20px_rgba(255,255,255,0.1)]">₹1,999</h4>
@@ -436,7 +436,7 @@ export default function WorkerOnboardingPage({ jobId, jobData }: { jobId?: strin
                                 <div className="p-8 bg-black/40 rounded-[2rem] border-2 border-white/5 space-y-6 text-left">
                                      <div className="flex items-center gap-4 mb-4"><Info className="w-5 h-5 text-blue-500" /><h5 className="text-[10px] font-black uppercase text-gray-400 tracking-[0.3em]">MISSION OBJECTIVES</h5></div>
                                      <div className="grid gap-4">
-                                         <div className="flex items-center gap-4 text-xs font-bold italic text-gray-300"><Badge className="bg-purple-600 text-white rounded-lg h-6 w-6 p-0 flex items-center justify-center font-black">1</Badge> Master the Dukaango App Hub Interface.</div>
+                                         <div className="flex items-center gap-4 text-xs font-bold italic text-gray-300"><Badge className="bg-purple-600 text-white rounded-lg h-6 w-6 p-0 flex items-center justify-center font-black">1</Badge> Master the Digital My Business Interface.</div>
                                          <div className="flex items-center gap-4 text-xs font-bold italic text-gray-300"><Badge className="bg-purple-600 text-white rounded-lg h-6 w-6 p-0 flex items-center justify-center font-black">2</Badge> Client Node Registration Protocol.</div>
                                          <div className="flex items-center gap-4 text-xs font-bold italic text-gray-300"><Badge className="bg-purple-600 text-white rounded-lg h-6 w-6 p-0 flex items-center justify-center font-black">3</Badge> Visual Asset Auditing & Catalog Sync.</div>
                                      </div>

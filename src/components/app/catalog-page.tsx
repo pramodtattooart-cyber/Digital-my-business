@@ -100,6 +100,7 @@ import {
     collection, 
     query, 
     orderBy, 
+    limit,
     doc, 
     serverTimestamp, 
     addDoc, 
@@ -109,6 +110,14 @@ import {
     where 
 } from 'firebase/firestore';
 import { useAppState } from '@/context/app-state-provider';
+import {
+    LOCAL_CATALOG_EVENT,
+    LocalCatalogItem,
+    readLocalCatalogItems,
+    removeLocalCatalogItem,
+    sortItemsNewestFirst,
+    upsertLocalCatalogItem,
+} from '@/lib/local-catalog-store';
 import { InstagramVideosShowcase } from '@/components/app/instagram-videos-showcase';
 import { 
     Dialog, 
@@ -246,9 +255,23 @@ export default function CatalogPage() {
         [currentUser]
     );
 
+    const [localItems, setLocalItems] = useState<LocalCatalogItem[]>([]);
+
+    useEffect(() => {
+        const refreshLocal = () => setLocalItems(readLocalCatalogItems());
+        refreshLocal();
+        window.addEventListener(LOCAL_CATALOG_EVENT, refreshLocal);
+        window.addEventListener('storage', refreshLocal);
+        return () => {
+            window.removeEventListener(LOCAL_CATALOG_EVENT, refreshLocal);
+            window.removeEventListener('storage', refreshLocal);
+        };
+    }, []);
+
+    // Use bounded query without orderBy('updatedAt') so docs missing updatedAt are never silently hidden
     const itemsRef = useMemoFirebase(() => {
         if (!firestore || !targetUid || !areServicesAvailable) return null;
-        return query(collection(firestore, 'users', targetUid, 'items'), orderBy('updatedAt', 'desc'));
+        return query(collection(firestore, 'users', targetUid, 'items'), limit(200));
     }, [firestore, targetUid, areServicesAvailable]);
 
     const categoriesRef = useMemoFirebase(() => {
@@ -256,7 +279,11 @@ export default function CatalogPage() {
         return query(collection(firestore, 'users', targetUid, 'categories'), orderBy('name', 'asc'));
     }, [firestore, targetUid, areServicesAvailable]);
 
-    const { data: items, isLoading } = useCollection(itemsRef);
+    const { data: rawItems, isLoading } = useCollection(itemsRef);
+    const items = useMemo(
+        () => sortItemsNewestFirst(Array.isArray(rawItems) ? rawItems : []),
+        [rawItems]
+    );
     const { data: dbCategories } = useCollection(categoriesRef);
 
     // --- GOOGLE MY BUSINESS IMPORTED ITEMS (SAME ITEMS SHOWN IN MY CATALOGUE) ---
@@ -312,16 +339,26 @@ export default function CatalogPage() {
         });
     }, [rawGooglePhotos, items, businessDetails.name, businessDetails.category]);
 
-    // Merge Firestore items + unlinked Google imported items (zero duplicates)
+    // Merge Firestore items + local/guest items + unlinked Google imported items (zero duplicates)
     const combinedCatalogItems = useMemo(() => {
         const firestoreList = (items || []).map((it: any) => ({
             ...it,
             isGoogleImport: Boolean(it.source === 'google_business' || it.googlePhotoId),
         }));
 
+        const localOnlyList = localItems
+            .filter((loc) => !firestoreList.some((it: any) => it.id === loc.id))
+            .map((loc) => ({
+                ...loc,
+                isGoogleImport: Boolean(loc.source === 'google_business' || loc.googlePhotoId),
+                isLocalOnly: true,
+            }));
+
+        const allKnownRows = [...localOnlyList, ...firestoreList];
+
         const unlinkedGoogleRows = googleImportedItems
             .filter((g) => {
-                return !firestoreList.some(
+                return !allKnownRows.some(
                     (it: any) =>
                         (it.googlePhotoId && it.googlePhotoId === g.id) ||
                         (g.catalogItemId && it.id === g.catalogItemId) ||
@@ -345,8 +382,8 @@ export default function CatalogPage() {
                 _googleItemRef: g,
             }));
 
-        return [...unlinkedGoogleRows, ...firestoreList];
-    }, [items, googleImportedItems]);
+        return [...sortItemsNewestFirst(allKnownRows), ...unlinkedGoogleRows];
+    }, [items, localItems, googleImportedItems]);
 
     // --- LIVE STATS (INCLUDES GOOGLE IMPORTED ITEMS) ---
     const stats = useMemo(() => {
@@ -479,17 +516,39 @@ export default function CatalogPage() {
 
         try {
             let savedDocId = formData.id || '';
+            const canWriteCloud = Boolean(firestore && targetUid && user && !user.isAnonymous);
+            const nowMs = Date.now();
 
-            if (firestore && targetUid && user && !user.isAnonymous) {
-                if (savedDocId) {
+            if (canWriteCloud && firestore && targetUid) {
+                const isExistingLocal = savedDocId.startsWith('local-');
+                if (savedDocId && !isExistingLocal) {
                     await updateDoc(doc(firestore, 'users', targetUid, 'items', savedDocId), payload);
                 } else {
+                    const oldLocalId = isExistingLocal ? savedDocId : '';
                     const docRef = await addDoc(collection(firestore, 'users', targetUid, 'items'), {
                         ...payload,
                         createdAt: serverTimestamp(),
                     });
                     savedDocId = docRef.id;
+                    if (oldLocalId) {
+                        setLocalItems(removeLocalCatalogItem(oldLocalId));
+                    }
                 }
+            } else {
+                // Guest / unauthenticated preview: persist locally so item ALWAYS appears in Catalog & My Live Shop
+                if (!savedDocId) {
+                    savedDocId = `local-${nowMs}-${Math.random().toString(36).slice(2, 7)}`;
+                }
+                const localRecord: LocalCatalogItem = {
+                    ...payload,
+                    id: savedDocId,
+                    createdAtMs: Number(formData.createdAt || nowMs),
+                    updatedAtMs: nowMs,
+                    isLocalOnly: true,
+                };
+                delete localRecord.updatedAt;
+                delete localRecord.createdAt;
+                setLocalItems(upsertLocalCatalogItem(localRecord));
             }
 
             // If this item is linked to a Google Business photo, sync all updated details back to businessDetails.googleCataloguePhotos
@@ -569,11 +628,14 @@ export default function CatalogPage() {
             }
 
             toast({
-                title: savedDocId ? 'Item Saved & Synced ✓' : 'Item Saved ✓',
-                description: `${cleanName}${cleanPrice ? ` (₹${cleanPrice})` : ''} — ${finalStatus === 'PUBLISHED' ? 'My Catalogue me live update ho gaya.' : 'Draft me save ho gaya.'}`,
+                title: 'Item Saved & Live ✓',
+                description: `${cleanName}${cleanPrice ? ` (₹${cleanPrice})` : ''} — ${finalStatus === 'PUBLISHED' ? 'Catalog aur My Live Shop dono me dikh raha hai.' : 'Draft me save ho gaya.'}`,
             });
             setIsWizardOpen(false);
             resetProductForm();
+            setFilterStatus('ALL');
+            setFilterType('ALL');
+            setViewMode('list');
         } catch (e: any) {
             console.error("[CATALOG_SAVE] Sync Failed:", e);
             toast({
@@ -673,9 +735,19 @@ export default function CatalogPage() {
     };
 
     const handleDelete = async (id: string) => {
-        if (!firestore || !targetUid) return;
+        if (id.startsWith('local-')) {
+            setLocalItems(removeLocalCatalogItem(id));
+            toast({ title: "Item Deleted", variant: 'destructive' });
+            return;
+        }
+        if (!firestore || !targetUid) {
+            setLocalItems(removeLocalCatalogItem(id));
+            toast({ title: "Item Deleted", variant: 'destructive' });
+            return;
+        }
         try {
             await deleteDoc(doc(firestore, 'users', targetUid, 'items', id));
+            setLocalItems(removeLocalCatalogItem(id));
             toast({ title: "Item Deleted", variant: 'destructive' });
         } catch (e) { console.error("Delete catalog item error:", e); toast({ variant: 'destructive', title: "Delete Failed" }); }
     };
@@ -1101,13 +1173,23 @@ export default function CatalogPage() {
                                         <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mt-2 italic">Kisi bhi item par click karke Name, Price, Photos, Variants, Stock &amp; Booking edit karein • Filter: {filterStatus}</p>
                                     </div>
                                 </div>
-                                <Button
-                                    type="button"
-                                    onClick={() => { resetProductForm(); setIsWizardOpen(true); }}
-                                    className="h-12 px-6 bg-blue-600 hover:bg-blue-700 text-white font-black uppercase text-xs rounded-xl shadow-lg shrink-0"
-                                >
-                                    <Plus className="w-4 h-4 mr-2" /> Add Manual Item
-                                </Button>
+                                <div className="flex flex-wrap items-center gap-3 shrink-0">
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        onClick={() => setHomeScreen('My Catalogue')}
+                                        className="h-12 px-5 border-2 border-emerald-600 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 font-black uppercase text-xs rounded-xl shrink-0"
+                                    >
+                                        <Eye className="w-4 h-4 mr-2" /> Open My Live Shop
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        onClick={() => { resetProductForm(); setIsWizardOpen(true); }}
+                                        className="h-12 px-6 bg-blue-600 hover:bg-blue-700 text-white font-black uppercase text-xs rounded-xl shadow-lg shrink-0"
+                                    >
+                                        <Plus className="w-4 h-4 mr-2" /> Add Manual Item
+                                    </Button>
+                                </div>
                             </div>
                             
                             <Card className="bg-white dark:bg-[#161b22] border-[6px] border-black rounded-[3rem] overflow-hidden shadow-2xl border-b-[20px] border-black">

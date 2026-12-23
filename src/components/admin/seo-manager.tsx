@@ -95,11 +95,11 @@ export function SeoManager() {
 
     // --- REALTIME CONFIG STATE ---
     const [config, setConfig] = useState<any>({
-        siteName: 'SUPREME HUB',
+        siteName: 'DIGITAL MY BUSINESS',
         tagline: 'Universal Business Suite',
         siteUrl: 'https://supremehub.app',
         status: 'Live',
-        metaTitle: 'SUPREME HUB - UNIVERSAL BUSINESS SUITE',
+        metaTitle: 'DIGITAL MY BUSINESS - BUSINESS SUITE',
         metaDesc: 'Manage your business empire with smart billing, digital albums, and AI power.',
         keywords: 'billing, business, ai assistant, tattoo, menu, hub',
         favicon: '',
@@ -136,8 +136,8 @@ export function SeoManager() {
         },
         redirects: [],
         pages: [
-            { id: '1', name: 'Homepage', url: '/', score: 98, title: 'Supreme Hub - Professional Digital Suite', desc: 'Manage your business empire with smart billing.', status: 'Indexed' },
-            { id: '2', name: 'Catalog', url: '/catalog', score: 85, title: 'Digital Catalog - Supreme Hub', desc: 'Browse our professional asset collection.', status: 'Indexed' },
+            { id: '1', name: 'Homepage', url: '/', score: 98, title: 'Digital My Business - Professional Digital Suite', desc: 'Manage your business empire with smart billing.', status: 'Indexed' },
+            { id: '2', name: 'Catalog', url: '/catalog', score: 85, title: 'Digital Catalog - Digital My Business', desc: 'Browse our professional asset collection.', status: 'Indexed' },
             { id: '3', name: 'Bill Book', url: '/bill-book', score: 92, title: 'Bill Book Pro - Intelligent Invoicing', desc: 'Generate professional invoices instantly.', status: 'Indexed' },
             { id: '4', name: 'Booking', url: '/booking', score: 78, title: 'Appointment Booking Node', desc: 'Schedule your sessions with our masters.', status: 'Indexed' }
         ]

@@ -107,6 +107,12 @@ import { Textarea } from '@/components/ui/textarea';
 import Image from 'next/image';
 import { FirestorePermissionError, type SecurityRuleContext } from '@/firebase/errors';
 import { errorEmitter } from '@/firebase/error-emitter';
+import {
+    readLocalContacts,
+    upsertLocalContact,
+    buildClientContactId,
+    type LocalClientContact,
+} from '@/lib/client-wallet-sync';
 
 // --- SUB-COMPONENTS ---
 import ClientProfileView from './client-360-profile';
@@ -114,6 +120,7 @@ import CampaignHub from './campaign-hub';
 
 const quickFilters = [
     { label: 'All Clients', id: 'all' },
+    { label: 'Bill Book', id: 'bill_book' },
     { label: 'VIP Members', id: 'vip' },
     { label: 'Recent Visits', id: 'recent' },
     { label: 'At Risk', id: 'at_risk' },
@@ -142,13 +149,43 @@ export default function ClientBookPage() {
     const [isGroupDialogOpen, setIsGroupDialogOpen] = useState(false);
     const [groupName, setGroupName] = useState('');
 
+    // --- LOCAL AUTO-SAVED CLIENTS (BILL BOOK + GUEST MODE) ---
+    const [localContacts, setLocalContacts] = useState<LocalClientContact[]>([]);
+
+    useEffect(() => {
+        const refreshLocal = () => setLocalContacts(readLocalContacts());
+        refreshLocal();
+        window.addEventListener('storage', refreshLocal);
+        window.addEventListener('dmb:contacts-updated', refreshLocal);
+        return () => {
+            window.removeEventListener('storage', refreshLocal);
+            window.removeEventListener('dmb:contacts-updated', refreshLocal);
+        };
+    }, []);
+
     // --- FETCH DATA NODES ---
     const contactsQuery = useMemoFirebase(() => {
         if (!firestore || !user || !areServicesAvailable) return null;
         return query(collection(firestore, 'users', user.uid, 'contacts'), orderBy('updatedAt', 'desc'));
     }, [firestore, user, areServicesAvailable]);
 
-    const { data: contacts, isLoading: isContactsLoading } = useCollection(contactsQuery);
+    const { data: cloudContacts, isLoading: isContactsLoading } = useCollection(contactsQuery);
+
+    const contacts = useMemo(() => {
+        const mergedMap = new Map<string, any>();
+        if (Array.isArray(cloudContacts)) {
+            cloudContacts.forEach((c: any) => {
+                if (c?.id) mergedMap.set(c.id, c);
+            });
+        }
+        localContacts.forEach((lc) => {
+            if (!lc?.id) return;
+            if (!mergedMap.has(lc.id)) {
+                mergedMap.set(lc.id, lc);
+            }
+        });
+        return Array.from(mergedMap.values());
+    }, [cloudContacts, localContacts]);
 
     const groupsQuery = useMemoFirebase(() => {
         if (!firestore || !user || !areServicesAvailable) return null;
@@ -169,7 +206,8 @@ export default function ClientBookPage() {
             const matchesStatus = statusFilter === 'ALL' || c.status === statusFilter;
             
             let matchesQuickFilter = true;
-            if (activeQuickFilter === 'vip') matchesQuickFilter = (c.tags || []).includes('VIP');
+            if (activeQuickFilter === 'bill_book') matchesQuickFilter = (c.tags || []).includes('Bill Book') || c.source === 'bill_book';
+            else if (activeQuickFilter === 'vip') matchesQuickFilter = (c.tags || []).includes('VIP');
             else if (activeQuickFilter === 'at_risk') matchesQuickFilter = (c.healthScore || 100) < 40;
             else if (activeQuickFilter === 'wa_optin') matchesQuickFilter = c.whatsappStatus === 'Opted In';
             
@@ -183,9 +221,9 @@ export default function ClientBookPage() {
             total: contacts.length,
             vip: contacts.filter(c => (c.tags || []).includes('VIP')).length,
             risk: contacts.filter(c => (c.healthScore || 100) < 40).length,
-            value: contacts.reduce((acc, c) => acc + (c.lifetimeValue || 0), 0),
+            value: contacts.reduce((acc, c) => acc + (Number(c.lifetimeValue) || 0), 0),
             new: contacts.filter(c => {
-                const created = c.createdAt?.toDate ? c.createdAt.toDate() : new Date();
+                const created = c.createdAt?.toDate ? c.createdAt.toDate() : (c.createdAt ? new Date(c.createdAt) : new Date());
                 return (Date.now() - created.getTime()) < 86400000 * 30; // 30 days
             }).length
         };
@@ -401,10 +439,17 @@ export default function ClientBookPage() {
                                                         </div>
                                                     </TableCell>
                                                     <TableCell>
-                                                        <Badge className="border-black/5 bg-black/5 text-gray-500 font-black text-[8px] px-3 uppercase tracking-tighter shadow-sm">{client.store || 'MAIN HUB'}</Badge>
+                                                        <div className="flex flex-col gap-1 items-start">
+                                                            <Badge className="border-black/5 bg-black/5 text-gray-500 font-black text-[8px] px-3 uppercase tracking-tighter shadow-sm">
+                                                                {client.source === 'bill_book' ? 'BILL BOOK AUTO' : (client.store || 'MAIN HUB')}
+                                                            </Badge>
+                                                            {client.lastBillNo && (
+                                                                <span className="text-[9px] font-black text-blue-600 uppercase tracking-wider">#{client.lastBillNo}</span>
+                                                            )}
+                                                        </div>
                                                     </TableCell>
                                                     <TableCell className="font-bold text-xs italic text-gray-500">{client.lastVisit || 'NEVER'}</TableCell>
-                                                    <TableCell className="font-black text-xl italic text-emerald-600">₹{(client.lifetimeValue || 0).toLocaleString()}</TableCell>
+                                                    <TableCell className="font-black text-xl italic text-emerald-600">₹{(Number(client.lifetimeValue) || 0).toLocaleString()}</TableCell>
                                                     <TableCell>
                                                         <div className="flex flex-col gap-1.5">
                                                             <div className="flex justify-between text-[8px] font-black uppercase">
@@ -533,13 +578,38 @@ function AddClientForm({ isOpen, onOpenChange }: any) {
         const trimmedName = form.name.trim();
         const trimmedPhone = form.phone1.trim();
 
-        if (!trimmedName || !trimmedPhone || !user || !firestore) {
+        if (!trimmedName || !trimmedPhone) {
             toast({ variant: 'destructive', title: 'Data Incomplete', description: 'Name and Mobile Line are mandatory.' });
             return;
         }
 
         setIsSaving(true);
-        const contactId = trimmedPhone.replace(/\D/g, '') || Date.now().toString();
+        const contactId = buildClientContactId(trimmedPhone, trimmedName);
+        const nowIso = new Date().toISOString();
+
+        // Always sync local cache (supports Guest Mode too)
+        upsertLocalContact({
+            ...form,
+            id: contactId,
+            name: trimmedName.toUpperCase(),
+            phone1: trimmedPhone,
+            photo,
+            status: 'Active',
+            lifetimeValue: 0,
+            healthScore: 100,
+            createdAt: nowIso,
+            updatedAt: nowIso,
+        });
+
+        if (!user || !firestore) {
+            toast({ title: 'Identity Indexed ✓', description: `${trimmedName} saved to Client Book.` });
+            onOpenChange(false);
+            setForm({ name: '', phone1: '', email: '', dob: '', city: '', address: '', whatsappStatus: 'Opted In', tags: ['New Client'] });
+            setPhoto(null);
+            setIsSaving(false);
+            return;
+        }
+
         const contactRef = doc(firestore, 'users', user.uid, 'contacts', contactId);
         
         const payload = {
@@ -548,6 +618,7 @@ function AddClientForm({ isOpen, onOpenChange }: any) {
             name: trimmedName.toUpperCase(),
             phone1: trimmedPhone,
             photo,
+            status: 'Active',
             lifetimeValue: 0,
             healthScore: 100,
             updatedAt: serverTimestamp(),

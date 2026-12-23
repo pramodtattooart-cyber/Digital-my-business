@@ -8,17 +8,29 @@ import {
   verifyFirebaseIdToken,
 } from '@/lib/server/firestore-rest';
 import {
+  DEFAULT_EXTERNAL_API_BASE_URL,
   DEFAULT_EXTERNAL_WEBSITE_URL,
+  JOB_PORTAL_API_BASE_URL,
   dispatchExternalPostWithRetry,
   findAgentByReferralCode,
+  generateUniqueEventId,
   getExternalConnectionConfig,
   normalizeReferralCode,
   normalizeSubscriptionStatus,
   normalizeVerificationStatus,
+  recordSyncLog,
   resolveConfiguredCommission,
+  sanitizePhotoUrl,
   sanitizeString,
   upsertReferredVendor,
 } from '@/lib/server/referral-bridge';
+import {
+  buildJobPortalTrackPayload,
+  buildJobPortalVendorSyncPayload,
+  lookupJobPortalReferralCode,
+  syncVendorToJobPortalDirect,
+  type JobPortalVendorInput,
+} from '@/lib/server/job-portal-bridge';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,6 +39,7 @@ const syncVendorRequestSchema = z.object({
   referralId: z.string().min(3).max(40),
   agentName: z.string().max(120).optional(),
   agentId: z.string().max(128).optional(),
+  eventId: z.string().max(120).optional(),
   eventType: z
     .enum([
       'vendor_joined',
@@ -44,6 +57,7 @@ const syncVendorRequestSchema = z.object({
   category: z.string().max(120).optional(),
   tagline: z.string().max(200).optional(),
   description: z.string().max(1500).optional(),
+  photoUrl: z.string().max(350000).optional(),
   logo: z.string().max(350000).optional(),
   banner: z.string().max(350000).optional(),
   address: z.string().max(400).optional(),
@@ -66,6 +80,16 @@ const syncVendorRequestSchema = z.object({
       returnPolicy: z.string().max(4000).optional(),
     })
     .optional(),
+  socialLinks: z
+    .object({
+      whatsapp: z.string().max(100).optional(),
+      instagram: z.string().max(300).optional(),
+      facebook: z.string().max(300).optional(),
+      youtube: z.string().max(300).optional(),
+    })
+    .optional(),
+  kycStatus: z.string().max(40).optional(),
+  ownerName: z.string().max(150).optional(),
   hasSubscription: z.boolean().optional(),
   subscriptionStatus: z.string().max(60).optional(),
   subscriptionPlan: z.string().max(120).optional(),
@@ -76,17 +100,9 @@ const syncVendorRequestSchema = z.object({
   verificationStatus: z.string().max(40).optional(),
   status: z.string().max(40).optional(),
   registrationDate: z.string().max(60).optional(),
+  lastUpdatedDate: z.string().max(60).optional(),
 });
 
-/**
- * Authenticated server-side proxy for syncing vendor registration, profile edits,
- * verification changes, and subscription lifecycle events to the Agent Website.
- *
- * Security:
- * - Requires Firebase ID token (owner UID must match externalVendorId OR caller is Admin).
- * - Never exposes x-api-key or x-webhook-secret to the browser.
- * - Dynamically resolves commission from existing plan/bridge configuration.
- */
 export async function POST(req: NextRequest) {
   const token = extractBearerToken(req);
   if (!token) {
@@ -98,7 +114,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: false, error: 'Invalid or expired auth token.' }, { status: 401 });
   }
 
-  let rawBody: any;
+  let rawBody: unknown;
   try {
     rawBody = await req.json();
   } catch {
@@ -119,7 +135,6 @@ export async function POST(req: NextRequest) {
 
   const input = parsed.data;
 
-  // Enforce ownership: vendor can only sync their own UID; admins can sync any vendor
   if (verifiedUser.uid !== input.externalVendorId) {
     const adminUser = await verifyAdminRequest(req);
     if (!adminUser) {
@@ -135,18 +150,19 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: false, error: 'Invalid referral ID format.' }, { status: 400 });
   }
 
+  const eventId = sanitizeString(input.eventId, 120) || generateUniqueEventId('evt');
+  const now = new Date().toISOString();
+
   try {
-    const conn = await getExternalConnectionConfig();
+    const conn = await getExternalConnectionConfig(token);
     const sourceWebsite =
       sanitizeString(process.env.EXTERNAL_SOURCE_WEBSITE || conn.websiteUrl, 200) ||
       DEFAULT_EXTERNAL_WEBSITE_URL;
 
-    // Load authoritative vendor record from Firestore `users/{uid}` to fill any unprovided fields
     const userDoc = await getFirestoreDoc('users', input.externalVendorId, token).catch(() => null);
     const biz = userDoc?.businessDetails || {};
     const sub = userDoc?.subscription || {};
 
-    // Subscription payment guard: only mark subscribed when payment is confirmed or active
     const rawSubStatus =
       input.subscriptionStatus ??
       sub.status ??
@@ -181,7 +197,7 @@ export async function POST(req: NextRequest) {
         input.verificationStatus ?? input.status ?? biz.verificationStatus ?? biz.accountStatus
       ) || 'Pending';
 
-    const commission = await resolveConfiguredCommission(subscriptionPlan, subscriptionAmount);
+    const commission = await resolveConfiguredCommission(subscriptionPlan, subscriptionAmount, token);
 
     const resolveNumeric = (val: unknown): number | null => {
       if (typeof val === 'number' && Number.isFinite(val)) return val;
@@ -192,36 +208,36 @@ export async function POST(req: NextRequest) {
       return null;
     };
 
-    const sanitizeMediaUrl = (raw: unknown): string => {
-      if (typeof raw !== 'string') return '';
-      const trimmed = raw.trim();
-      if (!trimmed) return '';
-      if (trimmed.startsWith('https://') || trimmed.startsWith('http://') || trimmed.startsWith('/')) {
-        return trimmed.slice(0, 2048);
-      }
-      if (trimmed.startsWith('data:image/') && trimmed.length <= 220000) {
-        return trimmed;
-      }
-      return '';
-    };
-
     const rawPolicies = input.policies || biz.policies || {};
+    const rawSocial = input.socialLinks || biz.socialLinks || {};
+    const resolvedOwnerName = sanitizeString(
+      input.ownerName ?? input.vendorName ?? biz.ownerName ?? userDoc?.displayName,
+      150
+    );
+    const resolvedPhotoUrl = sanitizePhotoUrl(
+      input.photoUrl ?? input.logo ?? biz.logo ?? userDoc?.photoURL
+    );
+    const resolvedRegistrationDate = sanitizeString(
+      input.registrationDate ?? userDoc?.createdAt ?? now,
+      60
+    );
+    const resolvedLastUpdatedDate = sanitizeString(input.lastUpdatedDate ?? now, 60);
+
     const vendorPayload = {
       referralId: referralCode,
       externalVendorId: input.externalVendorId,
-      vendorName: sanitizeString(
-        input.vendorName ?? userDoc?.displayName ?? biz.ownerName,
-        150
-      ),
+      vendorName: resolvedOwnerName,
+      ownerName: resolvedOwnerName,
       shopName: sanitizeString(input.shopName ?? biz.name, 200),
       mobile: sanitizeString(input.mobile ?? userDoc?.phoneNumber ?? biz.phone, 30),
-      whatsapp: sanitizeString(input.whatsapp ?? biz.socialLinks?.whatsapp ?? biz.phone, 32),
+      whatsapp: sanitizeString(input.whatsapp ?? rawSocial.whatsapp ?? biz.onlineRadar?.whatsappNumber ?? biz.phone, 32),
       email: sanitizeString(input.email ?? userDoc?.email ?? verifiedUser.email, 160),
       category: sanitizeString(input.category ?? biz.category ?? biz.businessType, 120),
       tagline: sanitizeString(input.tagline ?? biz.tagline, 200),
       description: sanitizeString(input.description ?? biz.description, 1500),
-      logo: sanitizeMediaUrl(input.logo ?? biz.logo ?? userDoc?.photoURL),
-      banner: sanitizeMediaUrl(input.banner ?? biz.banner),
+      photoUrl: resolvedPhotoUrl,
+      logo: resolvedPhotoUrl,
+      banner: sanitizePhotoUrl(input.banner ?? biz.banner),
       address: sanitizeString(input.address ?? biz.address, 400),
       city: sanitizeString(input.city ?? biz.city, 100),
       state: sanitizeString(input.state ?? biz.state, 100),
@@ -232,9 +248,16 @@ export async function POST(req: NextRequest) {
       googleReviewCount: resolveNumeric(input.googleReviewCount ?? biz.googleReviewCount),
       googleMapsUri: sanitizeString(input.googleMapsUri ?? biz.googleMapsUri, 500),
       googlePlaceId: sanitizeString(input.googlePlaceId ?? biz.googlePlaceId, 200),
-      gst: sanitizeString(input.gst ?? biz.tax?.gstin ?? biz.gstin ?? biz.gst, 40),
+      gst: sanitizeString(input.gst ?? biz.registrationNumber ?? biz.tax?.gstin ?? biz.gstin ?? biz.gst, 40),
       pan: sanitizeString(input.pan ?? biz.tax?.pan ?? biz.pan, 40),
+      kycStatus: sanitizeString(input.kycStatus ?? biz.kyc?.status ?? 'REQUIRED', 40),
       website: sanitizeString(input.website ?? biz.website ?? sourceWebsite, 200),
+      socialLinks: {
+        whatsapp: sanitizeString(rawSocial.whatsapp ?? biz.onlineRadar?.whatsappNumber ?? '', 100),
+        instagram: sanitizeString(rawSocial.instagram ?? biz.instagramUsername ?? '', 300),
+        facebook: sanitizeString(rawSocial.facebook ?? '', 300),
+        youtube: sanitizeString(rawSocial.youtube ?? biz.youtubeVideoUrl ?? '', 300),
+      },
       policies: {
         termsAndConditions: sanitizeString(rawPolicies.termsAndConditions, 4000),
         privacyPolicy: sanitizeString(rawPolicies.privacyPolicy, 4000),
@@ -258,135 +281,277 @@ export async function POST(req: NextRequest) {
       verificationStatus,
       vendorJoinedStatus: 'Joined' as const,
       commission,
-      registrationDate: sanitizeString(
-        input.registrationDate ?? userDoc?.createdAt ?? new Date().toISOString(),
-        60
-      ),
+      registrationDate: resolvedRegistrationDate,
+      lastUpdatedDate: resolvedLastUpdatedDate,
+      eventId,
     };
 
-    // 1. Local Agent upsert (if the agent belongs to this Firebase project)
-    let localSynced = false;
-    let localAgentName = '';
-    const localAgent = await findAgentByReferralCode(referralCode).catch(() => null);
-    if (localAgent) {
-      await upsertReferredVendor(vendorPayload, localAgent).catch((err) => {
-        console.warn('Local referred_vendors upsert skipped:', err?.message);
-      });
-      localSynced = true;
-      localAgentName = localAgent.agentName;
-    }
+    const [localAgent, jobPortalAgent] = await Promise.all([
+      findAgentByReferralCode(referralCode, token).catch(() => null),
+      lookupJobPortalReferralCode(referralCode).catch(() => null),
+    ]);
 
-    // 2. Outbound sync to configured External Agent Website (if enabled & distinct host & secrets configured)
-    let externalSyncResult: { ok: boolean; status: number; error?: string } | null = null;
-    const outboundWebhookSecret = process.env.EXTERNAL_AGENT_WEBHOOK_SECRET?.trim() || '';
-    const outboundApiKey = process.env.EXTERNAL_AGENT_API_KEY?.trim() || '';
+    const effectiveAgent = localAgent
+      ? localAgent
+      : jobPortalAgent?.found
+      ? {
+          agentId: jobPortalAgent.candidateUid,
+          agentName: jobPortalAgent.agentName,
+          referralId: jobPortalAgent.referralId,
+          role: jobPortalAgent.role || 'Job Portal Agent',
+          status: 'Active',
+          sourceCollection: 'external' as const,
+        }
+      : {
+          agentId: sanitizeString(input.agentId, 128) || `EXT_${referralCode}`,
+          agentName: sanitizeString(input.agentName, 120) || `Agent (${referralCode})`,
+          referralId: referralCode,
+          role: 'External Agent',
+          status: 'Active',
+          sourceCollection: 'external' as const,
+        };
+
+    const isCallerAdmin = Boolean(await verifyAdminRequest(req).catch(() => null));
+    const localReferredPayload = isCallerAdmin
+      ? vendorPayload
+      : {
+          ...vendorPayload,
+          commission: 0,
+          verificationStatus: 'Pending',
+          status: 'Pending',
+        };
+
+    let localSynced = false;
+    let localAgentName = effectiveAgent.agentName;
+    await upsertReferredVendor(localReferredPayload, effectiveAgent, {
+      bearerToken: token,
+      allowReassign: true,
+    })
+      .then(() => {
+        localSynced = true;
+      })
+      .catch((err) => {
+        const msg = String(err?.message || '');
+        if (!msg.includes('(403)') && !msg.includes('PERMISSION_DENIED')) {
+          console.warn('referred_vendors upsert skipped:', msg.slice(0, 160));
+        }
+      });
+
+    let externalSyncResult: { ok: boolean; status: number; channel?: string; error?: string } | null =
+      null;
+    const outboundWebhookSecret =
+      process.env.EXTERNAL_AGENT_WEBHOOK_SECRET?.trim() ||
+      process.env.EXTERNAL_AGENT_API_KEY?.trim() ||
+      process.env.REFERRAL_WEBHOOK_SECRET?.trim() ||
+      process.env.REFERRAL_API_KEY?.trim() ||
+      '';
+    const outboundApiKey =
+      process.env.EXTERNAL_AGENT_API_KEY?.trim() ||
+      process.env.REFERRAL_API_KEY?.trim() ||
+      outboundWebhookSecret;
+
     const missingEnvVars: string[] = [];
-    if (!process.env.EXTERNAL_AGENT_API_BASE_URL?.trim()) {
-      missingEnvVars.push('EXTERNAL_AGENT_API_BASE_URL');
-    }
     if (!outboundWebhookSecret) {
       missingEnvVars.push('EXTERNAL_AGENT_WEBHOOK_SECRET');
     }
-    if (!outboundApiKey) {
-      missingEnvVars.push('EXTERNAL_AGENT_API_KEY');
-    }
-    const currentOrigin = req.nextUrl.origin;
 
-    if (conn.enabled && conn.apiBaseUrl) {
-      let targetOrigin = '';
-      try {
-        targetOrigin = new URL(conn.apiBaseUrl).origin;
-      } catch {
-        targetOrigin = '';
-      }
+    const jpInput: JobPortalVendorInput = {
+      referralId: effectiveAgent.referralId,
+      externalVendorId: input.externalVendorId,
+      vendorName: vendorPayload.vendorName || vendorPayload.shopName,
+      ownerName: vendorPayload.ownerName || vendorPayload.vendorName,
+      shopName: vendorPayload.shopName || vendorPayload.vendorName,
+      mobile: vendorPayload.mobile,
+      whatsapp: vendorPayload.whatsapp,
+      email: vendorPayload.email,
+      category: vendorPayload.category || 'MyBusiness Vendor',
+      tagline: vendorPayload.tagline,
+      description: vendorPayload.description,
+      address: vendorPayload.address,
+      city: vendorPayload.city,
+      state: vendorPayload.state,
+      pincode: vendorPayload.pincode,
+      website: vendorPayload.website || sourceWebsite,
+      sourceWebsite,
+      photoUrl: vendorPayload.photoUrl.startsWith('http') ? vendorPayload.photoUrl : '',
+      logo: vendorPayload.logo.startsWith('http') ? vendorPayload.logo : '',
+      gst: vendorPayload.gst,
+      pan: vendorPayload.pan,
+      hasSubscription: vendorPayload.hasSubscription,
+      subscriptionStatus: vendorPayload.subscriptionStatus,
+      subscriptionPlan: vendorPayload.subscriptionPlan,
+      subscriptionAmount: vendorPayload.subscriptionAmount,
+      paymentStatus: vendorPayload.paymentStatus,
+      subscriptionStartDate: vendorPayload.subscriptionStartDate,
+      subscriptionExpiryDate: vendorPayload.subscriptionExpiryDate,
+      verificationStatus: vendorPayload.verificationStatus,
+      status: vendorPayload.status,
+      commission: Math.min(1000, Number(vendorPayload.commission || 250)),
+      registrationDate: vendorPayload.registrationDate,
+      lastUpdatedDate: vendorPayload.lastUpdatedDate,
+      eventId,
+    };
 
-      const isRemoteHost = Boolean(targetOrigin && targetOrigin !== currentOrigin);
-      if (isRemoteHost && outboundWebhookSecret) {
+    if (conn.enabled && outboundWebhookSecret) {
+      const currentOrigin = req.nextUrl.origin;
+      const candidateBaseUrls = Array.from(
+        new Set(
+          [conn.apiBaseUrl, DEFAULT_EXTERNAL_API_BASE_URL, JOB_PORTAL_API_BASE_URL]
+            .map((u) => String(u || '').trim())
+            .filter(Boolean)
+        )
+      );
+
+      // 1. Primary: Official JobConnect Pro Vendor Profile Sync API
+      // POST https://ais-pre-6tw4f3thasmq275huwygg6-251363069032.asia-southeast1.run.app/api/referrals/vendor-sync
+      // Headers: Content-Type: application/json, x-webhook-secret: <EXTERNAL_AGENT_WEBHOOK_SECRET>
+      const jpVendorPayload = buildJobPortalVendorSyncPayload(jpInput);
+      let httpErrorText = '';
+      let httpLastStatus = 0;
+
+      for (const baseUrl of candidateBaseUrls) {
+        let targetOrigin = '';
+        try {
+          targetOrigin = new URL(baseUrl).origin;
+        } catch {
+          continue;
+        }
+        if (!targetOrigin || targetOrigin === currentOrigin) continue;
+
         const resSync = await dispatchExternalPostWithRetry({
           endpointPath: '/api/referrals/vendor-sync',
           headerName: 'x-webhook-secret',
           secretValue: outboundWebhookSecret,
-          payload: vendorPayload,
+          payload: jpVendorPayload,
           eventType: input.eventType,
-          referralId: referralCode,
-          agentId: localAgent?.agentId,
+          eventId,
+          referralId: effectiveAgent.referralId,
+          agentId: effectiveAgent.agentId,
           externalVendorId: input.externalVendorId,
           sourceWebsite,
-          apiBaseUrl: conn.apiBaseUrl,
+          apiBaseUrl: baseUrl,
+          maxAttempts: 2,
+          bearerToken: token,
         });
-        externalSyncResult = {
-          ok: resSync.ok,
-          status: resSync.status,
-          error: resSync.ok ? undefined : resSync.bodyText,
-        };
 
-        // Also send tracking counter event when vendor joined or verification changed
-        if (
-          outboundApiKey &&
-          (input.eventType === 'vendor_joined' ||
-            input.eventType === 'vendor_verified' ||
-            input.eventType === 'vendor_status_changed')
-        ) {
-          const trackEvent =
-            verificationStatus === 'Verified'
-              ? 'verified'
-              : input.eventType === 'vendor_joined'
-              ? 'joined'
-              : 'status_changed';
-
-          await dispatchExternalPostWithRetry({
-            endpointPath: '/api/track-referral',
-            headerName: 'x-api-key',
-            secretValue: outboundApiKey,
-            payload: {
-              referralId: referralCode,
-              externalVendorId: input.externalVendorId,
-              event: trackEvent,
-              verificationStatus,
-              vendorName: vendorPayload.vendorName,
-              shopName: vendorPayload.shopName,
-              mobile: vendorPayload.mobile,
-              email: vendorPayload.email,
-              sourceWebsite,
-            },
-            eventType: `track_${trackEvent}`,
-            referralId: referralCode,
-            agentId: localAgent?.agentId,
-            externalVendorId: input.externalVendorId,
-            sourceWebsite,
-            apiBaseUrl: conn.apiBaseUrl,
-          });
+        httpLastStatus = resSync.status;
+        if (resSync.ok) {
+          externalSyncResult = {
+            ok: true,
+            status: resSync.status,
+            channel: 'job-portal-http-api',
+          };
+          break;
         }
+        httpErrorText = resSync.bodyText || `HTTP ${resSync.status}`;
+      }
+
+      // 2. Automatic Fallback: Direct JobConnect Pro Firestore Bridge (works even when preview URL returns 302)
+      if (!externalSyncResult?.ok) {
+        const directRes = await syncVendorToJobPortalDirect(
+          jpInput,
+          outboundWebhookSecret,
+          jobPortalAgent
+        );
+        if (directRes.ok) {
+          externalSyncResult = {
+            ok: true,
+            status: directRes.status,
+            channel: 'job-portal-direct-firestore',
+          };
+          if (directRes.agent?.agentName) localAgentName = directRes.agent.agentName;
+          await recordSyncLog(
+            {
+              eventId,
+              direction: 'outbound',
+              endpoint: 'job-portal-firestore/vendors+workers',
+              eventType: input.eventType,
+              sourceWebsite,
+              targetUrl: `firestore://dukaango-ogv4x/vendors/${directRes.vendorDocId || ''}`,
+              referralId: effectiveAgent.referralId,
+              agentId: directRes.agent?.workerDocId || effectiveAgent.agentId,
+              externalVendorId: input.externalVendorId,
+              status: 'success',
+              httpStatus: directRes.status || 200,
+              attempts: 1,
+              responseSnippet: JSON.stringify({
+                vendorDocId: directRes.vendorDocId,
+                agentName: directRes.agent?.agentName,
+                eventId,
+              }),
+            },
+            token
+          ).catch(() => {});
+        } else {
+          externalSyncResult = {
+            ok: false,
+            status: directRes.status || httpLastStatus,
+            channel: 'dual-channel',
+            error: directRes.error || httpErrorText || 'External Job Portal sync failed.',
+          };
+        }
+      }
+
+      // Optional event tracking webhook if EXTERNAL_AGENT_API_KEY is separately configured
+      if (
+        outboundApiKey &&
+        externalSyncResult?.channel === 'job-portal-http-api' &&
+        (input.eventType === 'vendor_joined' ||
+          input.eventType === 'vendor_verified' ||
+          input.eventType === 'vendor_status_changed')
+      ) {
+        const trackEvent: 'joined' | 'verified' | 'status_changed' =
+          input.eventType === 'vendor_verified'
+            ? 'verified'
+            : input.eventType === 'vendor_status_changed'
+            ? 'status_changed'
+            : 'joined';
+        const jpTrackPayload = buildJobPortalTrackPayload(jpInput, trackEvent);
+        await dispatchExternalPostWithRetry({
+          endpointPath: '/api/track-referral',
+          headerName: 'x-api-key',
+          secretValue: outboundApiKey,
+          payload: jpTrackPayload,
+          eventType: `track_${trackEvent}`,
+          eventId: `${eventId}_trk`,
+          referralId: effectiveAgent.referralId,
+          agentId: effectiveAgent.agentId,
+          externalVendorId: input.externalVendorId,
+          sourceWebsite,
+          apiBaseUrl: conn.apiBaseUrl || DEFAULT_EXTERNAL_API_BASE_URL,
+          maxAttempts: 1,
+          bearerToken: token,
+        }).catch(() => {});
       }
     }
 
-    // 3. Persist sync status & permanent referral fields on the vendor's `users/{uid}` document
-    const now = new Date().toISOString();
     const resolvedAgentName =
       localAgentName || sanitizeString(input.agentName, 120) || userDoc?.agentName || '';
     const resolvedAgentId =
-      localAgent?.agentId || sanitizeString(input.agentId, 128) || userDoc?.agentId || '';
+      effectiveAgent.agentId || sanitizeString(input.agentId, 128) || userDoc?.agentId || '';
     const overallStatus =
-      externalSyncResult === null
-        ? localSynced
+      externalSyncResult !== null
+        ? externalSyncResult.ok
           ? 'synced'
-          : 'pending_external_config'
-        : externalSyncResult.ok
-        ? 'synced'
-        : 'failed';
+          : 'failed'
+        : missingEnvVars.length > 0
+        ? 'pending_external_config'
+        : localSynced
+        ? 'local_indexed'
+        : 'pending_external_config';
 
     const syncErrorMsg =
       externalSyncResult && !externalSyncResult.ok
-        ? externalSyncResult.error || 'External Agent Website API sync failed.'
-        : overallStatus === 'pending_external_config'
-        ? `External Agent API secrets not set yet (${missingEnvVars.join(', ')}). Referral ID saved on your profile.`
+        ? externalSyncResult.error || 'External Job Portal sync failed.'
+        : missingEnvVars.length > 0
+        ? `Vendor Dukaango me save ho gaya hai, lekin JobConnect Pro Agent Dashboard me bhejne ke liye server secret (${missingEnvVars.join(', ')}) AI Studio Settings → Secrets me set karna zaroori hai.`
         : '';
 
     await patchFirestoreDoc(
       'users',
       input.externalVendorId,
       {
-        agentReferralId: referralCode,
+        agentReferralId: effectiveAgent.referralId,
         agentName: resolvedAgentName,
         agentId: resolvedAgentId,
         referralVerifiedAt: userDoc?.referralVerifiedAt || now,
@@ -394,11 +559,13 @@ export async function POST(req: NextRequest) {
         referralLastSyncAt: now,
         referralSyncError: syncErrorMsg.slice(0, 480),
         referralSync: {
-          referralId: referralCode,
+          referralId: effectiveAgent.referralId,
           agentName: resolvedAgentName,
           lastEvent: input.eventType,
+          lastEventId: eventId,
           lastSyncAt: now,
           status: overallStatus,
+          channel: externalSyncResult?.channel || 'local',
           lastError: syncErrorMsg || null,
         },
       },
@@ -411,10 +578,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         success: localSynced || Boolean(externalSyncResult?.ok),
+        eventId,
         localSynced,
         externalSynced: Boolean(externalSyncResult?.ok),
+        channel: externalSyncResult?.channel || (localSynced ? 'local' : 'none'),
         status: overallStatus,
-        referralId: referralCode,
+        referralId: effectiveAgent.referralId,
+        agentId: resolvedAgentId || undefined,
         agentName: resolvedAgentName || undefined,
         targetApiBaseUrl: conn.apiBaseUrl,
         missingEnvVars: missingEnvVars.length > 0 ? missingEnvVars : undefined,
@@ -425,7 +595,7 @@ export async function POST(req: NextRequest) {
   } catch (err: any) {
     console.error('POST /api/external-referral/sync-vendor error:', err);
     return NextResponse.json(
-      { success: false, error: err?.message || 'Vendor synchronization failed.' },
+      { success: false, eventId, error: err?.message || 'Vendor synchronization failed.' },
       { status: 500 }
     );
   }

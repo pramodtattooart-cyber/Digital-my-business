@@ -295,7 +295,7 @@ export default function DailyReportPage() {
                     {/* 🔱 REVENUE & COLLECTION TRENDS 🔱 */}
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
                         <Card className="lg:col-span-8 bg-white dark:bg-[#161b22] border-[6px] border-black rounded-[3rem] p-8 sm:p-12 shadow-2xl border-b-[25px] border-black text-left relative overflow-hidden group">
-                             <div className="absolute top-0 right-0 p-10 opacity-5 group-hover:rotate-12 transition-transform duration-[2s]"><TrendingUp className="w-64 h-64 text-blue-600" /></div>
+                             <div className="absolute top-0 right-0 p-10 opacity-5 group-hover:rotate-12 transition-transform [transition-duration:2s]"><TrendingUp className="w-64 h-64 text-blue-600" /></div>
                              <CardHeader className="p-0 mb-10 border-b-4 border-black/5 pb-6 flex flex-row items-center justify-between relative z-10">
                                 <div className="space-y-1">
                                     <CardTitle className="text-2xl font-black italic uppercase text-foreground">Revenue Inflow Matrix</CardTitle>

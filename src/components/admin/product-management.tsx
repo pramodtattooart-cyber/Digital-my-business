@@ -40,7 +40,7 @@ import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError, type SecurityRuleContext } from '@/firebase/errors';
 
 export function ProductManagement() {
-    const { firestore } = useFirebase();
+    const { firestore, user } = useFirebase();
     const { toast } = useToast();
     const [search, setSearch] = useState('');
     const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -48,9 +48,9 @@ export function ProductManagement() {
     const [editingProduct, setEditingProduct] = useState<any>(null);
 
     const productsRef = useMemoFirebase(() => {
-        if (!firestore) return null;
+        if (!firestore || !user) return null;
         return query(collection(firestore, 'products'), orderBy('updatedAt', 'desc'));
-    }, [firestore]);
+    }, [firestore, user?.uid]);
 
     const { data: products, isLoading } = useCollection(productsRef);
 

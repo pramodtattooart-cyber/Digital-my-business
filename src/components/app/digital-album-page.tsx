@@ -83,7 +83,7 @@ const borderColors = [
     { id: 'white', value: '#ffffff', label: 'Pure White' },
     { id: 'pink', value: '#e91e63', label: 'Supreme Pink' },
     { id: 'blue', value: '#3b82f6', label: 'Neural Blue' },
-    { id: 'orange', value: '#FF8C00', label: 'Dukaango Orange' },
+    { id: 'orange', value: '#FF8C00', label: 'Brand Orange' },
     { id: 'emerald', value: '#10b981', label: 'Green Signal' },
 ];
 
@@ -1020,7 +1020,7 @@ export default function DigitalAlbumPage() {
                                     const layout = photo.layoutStyle || 'full';
 
                                     return (
-                                        <div key={photo.id} className={cn("absolute w-full h-full transition-all duration-[800ms] origin-left flex items-center justify-center", isFlipped ? "-rotate-y-[180deg] opacity-0 z-0" : "rotate-y-0 opacity-100 z-10", !isCurrent && !isFlipped && "opacity-0 pointer-events-none")} style={{ backfaceVisibility: 'hidden', transformStyle: 'preserve-3d' }}>
+                                        <div key={photo.id} className={cn("absolute w-full h-full transition-all [transition-duration:800ms] origin-left flex items-center justify-center", isFlipped ? "-rotate-y-[180deg] opacity-0 z-0" : "rotate-y-0 opacity-100 z-10", !isCurrent && !isFlipped && "opacity-0 pointer-events-none")} style={{ backfaceVisibility: 'hidden', transformStyle: 'preserve-3d' }}>
                                             <div 
                                                 className={cn(
                                                     "relative w-full h-full border-black bg-[#0d0d0f] shadow-2xl overflow-hidden flex flex-col group transition-all",

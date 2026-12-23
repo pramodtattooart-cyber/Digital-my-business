@@ -34,12 +34,14 @@ export interface FirestoreErrorInfo {
 
 let connectionTested = false;
 
-async function testFirestoreConnection(firestore: Firestore) {
+async function testFirestoreConnection(firestore: Firestore, auth: Auth) {
   if (connectionTested) return;
   connectionTested = true;
+  if (!auth.currentUser) return;
   try {
     await getDocFromServer(doc(firestore, 'test', 'connection'));
-  } catch (error) {
+  } catch (error: any) {
+    if (error?.code === 'permission-denied') return;
     if (error instanceof Error && error.message.includes('the client is offline')) {
       console.error('Please check your Firebase configuration: Firestore client is offline.');
     }
@@ -101,7 +103,7 @@ export function initializeFirebase(): {
   const storage = getStorage(app);
 
   // Startup connectivity validation (non-blocking)
-  void testFirestoreConnection(firestore);
+  void testFirestoreConnection(firestore, auth);
 
   return {
     firebaseApp: app,

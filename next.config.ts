@@ -1,7 +1,7 @@
 import type {NextConfig} from 'next';
 
 const nextConfig: NextConfig = {
-  output: "standalone",
+  output: 'standalone',
   env: {
     NEXT_PUBLIC_BASE_URL:
       process.env.NEXT_PUBLIC_BASE_URL || 'https://proshahouse.com',
@@ -17,7 +17,14 @@ const nextConfig: NextConfig = {
     '@genkit-ai/next',
     'googleapis',
   ],
+  onDemandEntries: {
+    maxInactiveAge: 20 * 1000,
+    pagesBufferLength: 2,
+  },
   experimental: {
+    webpackMemoryOptimizations: true,
+    cpus: 2,
+    workerThreads: false,
     optimizePackageImports: [
       'lucide-react',
       'recharts',

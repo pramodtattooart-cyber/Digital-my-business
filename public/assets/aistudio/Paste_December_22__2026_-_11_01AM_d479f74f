@@ -1,0 +1,1212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DukaanGo - BillBook Pro & Finance Book</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600;700;800;900&family=Montserrat:wght@700;800;900&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #fdfbf2;
+      --ink: #111111;
+      --lavender: #99aaff;
+      --pink: #ff85b3;
+      --pink-deep: #ff2e6d;
+      --gold: #ffda2b;
+      --emerald: #00c46c;
+      --coral: #ff5c5c;
+      --sky: #5cb8ff;
+      --blue: #2f55ff;
+      --purple: #7c4dff;
+    }
+
+    * {
+      box-sizing: border-box;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+
+    .font-display {
+      font-family: 'Space Grotesk', 'Montserrat', sans-serif;
+      letter-spacing: -0.02em;
+    }
+
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+
+    body {
+      background-color: var(--bg);
+      color: var(--ink);
+      margin: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .neo-card {
+      background: #ffffff;
+      border: 3px solid var(--ink);
+      border-radius: 18px;
+      box-shadow: 5px 5px 0px var(--ink);
+      overflow: hidden;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .neo-card-sm {
+      background: #ffffff;
+      border: 2.5px solid var(--ink);
+      border-radius: 14px;
+      box-shadow: 4px 4px 0px var(--ink);
+    }
+
+    .neo-lift:hover {
+      transform: translate(-2px, -2px);
+      box-shadow: 7px 7px 0px var(--ink);
+    }
+
+    .neo-btn {
+      border: 3px solid var(--ink);
+      border-radius: 9999px;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      box-shadow: 4px 4px 0px var(--ink);
+      transition: transform 0.09s ease, box-shadow 0.09s ease;
+      cursor: pointer;
+    }
+
+    .neo-btn:hover {
+      transform: translate(-1px, -1px);
+      box-shadow: 5px 5px 0px var(--ink);
+    }
+
+    .neo-btn:active {
+      transform: translate(3px, 3px);
+      box-shadow: 1px 1px 0px var(--ink);
+    }
+
+    .neo-input {
+      width: 100%;
+      background: #ffffff;
+      border: 2.5px solid var(--ink);
+      border-radius: 12px;
+      padding: 0.55rem 0.85rem;
+      font-weight: 800;
+      font-size: 0.85rem;
+      color: var(--ink);
+      outline: none;
+    }
+
+    .neo-input:focus {
+      box-shadow: 3px 3px 0px var(--ink);
+      background: #fffef6;
+    }
+
+    .neo-badge {
+      border: 2px solid var(--ink);
+      border-radius: 9999px;
+      box-shadow: 2px 2px 0px var(--ink);
+      font-weight: 900;
+    }
+
+    .sidebar-btn {
+      display: flex;
+      align-items: center;
+      gap: 0.7rem;
+      width: 100%;
+      padding: 0.72rem 0.95rem;
+      border-radius: 14px;
+      border: 2.5px solid transparent;
+      font-weight: 900;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      text-align: left;
+      transition: all 0.12s ease;
+      cursor: pointer;
+    }
+
+    .sidebar-btn:hover {
+      background: #fff6cf;
+      border-color: var(--ink);
+    }
+
+    .sidebar-btn.active {
+      background: var(--emerald);
+      color: #ffffff;
+      border-color: var(--ink);
+      box-shadow: 4px 4px 0px var(--ink);
+    }
+
+    .sidebar-btn.active-pink {
+      background: var(--pink-deep);
+      color: #ffffff;
+      border-color: var(--ink);
+      box-shadow: 4px 4px 0px var(--ink);
+    }
+
+    .filter-pill {
+      border: 2.5px solid var(--ink);
+      border-radius: 9999px;
+      padding: 0.3rem 0.85rem;
+      font-size: 0.7rem;
+      font-weight: 900;
+      text-transform: uppercase;
+      background: #ffffff;
+      box-shadow: 2px 2px 0px var(--ink);
+      cursor: pointer;
+    }
+
+    .filter-pill.active {
+      background: var(--ink);
+      color: var(--gold);
+    }
+
+    .hub-card.active {
+      background: var(--blue) !important;
+      color: #ffffff !important;
+    }
+
+    .hub-card.active .hub-sub {
+      color: rgba(255,255,255,0.85) !important;
+    }
+
+    .page-view { display: none; animation: slideUp 0.18s ease-out; }
+    .page-view.active { display: block; }
+
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .neo-scroll::-webkit-scrollbar { height: 7px; width: 7px; }
+    .neo-scroll::-webkit-scrollbar-track { background: #edeae0; border-radius: 999px; }
+    .neo-scroll::-webkit-scrollbar-thumb { background: var(--ink); border-radius: 999px; }
+
+    @media print {
+      body * { visibility: hidden !important; }
+      #print-modal-card, #print-modal-card * { visibility: visible !important; }
+      #print-modal-card { position: fixed; left: 0; top: 0; width: 100%; border: none; box-shadow: none; }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body class="flex flex-col lg:flex-row">
+
+  <!-- MOBILE TOP BAR -->
+  <header class="lg:hidden flex items-center justify-between bg-white border-b-[3px] border-[#111] px-4 py-3 sticky top-0 z-40">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 bg-[#ffda2b] border-[2.5px] border-[#111] rounded-xl flex items-center justify-center font-display font-black text-lg shadow-[2px_2px_0_#111]">D</div>
+      <div>
+        <div class="font-display font-black text-sm leading-none">DUKAAN<span class="text-[#ff2e6d]">GO</span></div>
+        <div class="text-[10px] font-extrabold text-slate-500">BILLBOOK & FINANCE</div>
+      </div>
+    </div>
+    <button onclick="toggleSidebar()" class="neo-btn bg-[#ffda2b] px-4 py-1.5 text-xs">MENU</button>
+  </header>
+
+  <!-- BACKDROP -->
+  <div id="sidebar-backdrop" onclick="toggleSidebar(true)" class="fixed inset-0 bg-black/45 z-40 hidden lg:hidden"></div>
+
+  <!-- LEFT SIDEBAR -->
+  <aside id="sidebar" class="fixed lg:sticky top-0 left-0 h-screen w-64 bg-white border-r-[3px] border-[#111] flex flex-col justify-between p-4 z-50 transform -translate-x-full lg:translate-x-0 transition-transform duration-200 shrink-0">
+    <div>
+      <!-- Brand -->
+      <div class="flex items-center justify-between pb-4 mb-5 border-b-[2.5px] border-dashed border-slate-200">
+        <div class="flex items-center gap-2.5">
+          <div class="w-10 h-10 bg-[#ffda2b] border-[3px] border-[#111] rounded-xl flex items-center justify-center font-display font-black text-xl shadow-[3px_3px_0_#111]">D</div>
+          <div>
+            <div class="font-display font-black text-base leading-none">BILLBOOK <span class="text-[#ff2e6d]">PRO</span></div>
+            <div class="text-[10px] font-black text-[#00c46c] mt-1">DUKAANGO • [PAID_1Y]</div>
+          </div>
+        </div>
+        <button onclick="toggleSidebar(true)" class="lg:hidden font-black text-2xl leading-none">&times;</button>
+      </div>
+
+      <div class="text-[10px] font-black text-slate-400 tracking-widest uppercase px-2 mb-2">• WORKSPACE</div>
+      <nav class="space-y-2">
+        <button id="nav-billbook" class="sidebar-btn active-pink" onclick="switchView('billbook'); toggleSidebar(true);">
+          <span>🧾</span> Bill Book
+        </button>
+        <button id="nav-create" class="sidebar-btn" onclick="openNewBill(); toggleSidebar(true);">
+          <span>➕</span> Create New Bill
+        </button>
+        <button id="nav-finance" class="sidebar-btn" onclick="switchView('finance'); toggleSidebar(true);">
+          <span>💼</span> Finance Book
+        </button>
+      </nav>
+
+      <div class="text-[10px] font-black text-slate-400 tracking-widest uppercase px-2 mt-6 mb-2">• QUICK ACTIONS</div>
+      <div class="space-y-2">
+        <button onclick="openGstBreakdown(); toggleSidebar(true);" class="sidebar-btn bg-[#fff9db] border-[#111]">
+          <span>📊</span> GST Breakdown
+        </button>
+        <button onclick="resetDemoData()" class="sidebar-btn text-slate-500">
+          <span>↺</span> Reset Demo Data
+        </button>
+      </div>
+    </div>
+
+    <div class="p-3 rounded-2xl bg-[#fdfbf2] border-[2.5px] border-[#111] shadow-[3px_3px_0_#111] flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-full bg-[#2f55ff] text-white border-2 border-[#111] flex items-center justify-center font-display font-black text-xs">PG</div>
+      <div class="min-w-0">
+        <div class="text-xs font-black truncate">PRAMOD</div>
+        <div class="text-[10px] font-extrabold text-slate-500 uppercase">Vendor Admin</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN CONTENT -->
+  <main class="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-[1440px] mx-auto w-full">
+
+    <!-- ==================== VIEW 1: BILL BOOK (DASHBOARD) ==================== -->
+    <section id="view-billbook" class="page-view active">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+        <div>
+          <h1 class="font-display text-3xl sm:text-4xl font-black italic tracking-tight leading-none">
+            BILL BOOK <span class="text-[#ff2e6d]">PRO</span>
+          </h1>
+          <p class="text-[11px] font-black text-slate-500 uppercase tracking-wider mt-1">All Bills Auto-Sync to Finance Book & GST Payable</p>
+        </div>
+        <div class="flex flex-wrap gap-2.5">
+          <button onclick="switchView('finance')" class="neo-btn bg-[#99aaff] px-4 py-2.5 text-xs">💼 OPEN FINANCE BOOK</button>
+          <button onclick="openNewBill()" class="neo-btn bg-[#00c46c] text-white px-5 py-2.5 text-xs">+ CREATE NEW BILL</button>
+        </div>
+      </div>
+
+      <!-- 4 Bill Book KPI Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 mb-7">
+        <div class="neo-card neo-lift bg-[#00c46c] text-white p-5">
+          <div class="text-[11px] font-black uppercase opacity-90 mb-1.5">Total Bills</div>
+          <div id="bb-kpi-count" class="font-display text-4xl font-black tabular-nums">0</div>
+        </div>
+        <div class="neo-card neo-lift bg-[#ff85b3] text-[#111] p-5">
+          <div class="text-[11px] font-black uppercase opacity-90 mb-1.5">Turnover (Collected)</div>
+          <div id="bb-kpi-turnover" class="font-display text-4xl font-black tabular-nums">₹0</div>
+        </div>
+        <div class="neo-card neo-lift bg-[#5cb8ff] text-[#111] p-5">
+          <div class="text-[11px] font-black uppercase opacity-90 mb-1.5">Total Revenue</div>
+          <div id="bb-kpi-revenue" class="font-display text-4xl font-black tabular-nums">₹0</div>
+        </div>
+        <div class="neo-card neo-lift bg-[#ffda2b] text-[#111] p-5 cursor-pointer" onclick="openGstBreakdown()">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-[11px] font-black uppercase">GST Collected</span>
+            <span class="bg-[#111] text-[#ffda2b] text-[9px] font-black px-2 py-0.5 rounded-full">VIEW</span>
+          </div>
+          <div id="bb-kpi-gst" class="font-display text-4xl font-black tabular-nums">₹0</div>
+        </div>
+      </div>
+
+      <!-- Store Hub Network -->
+      <div class="mb-7">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="font-display text-xs font-black uppercase tracking-widest text-slate-600">🏢 STORE HUB NETWORK</h2>
+          <button onclick="setHubFilter('ALL')" class="text-[11px] font-black text-[#ff2e6d] hover:underline uppercase">Show All</button>
+        </div>
+        <div id="hub-cards-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+      </div>
+
+      <!-- Invoice Archive -->
+      <div>
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+          <h2 class="font-display text-sm font-black uppercase tracking-widest">
+            📄 INVOICE ARCHIVE <span id="bb-archive-badge" class="neo-badge bg-[#ffda2b] px-2.5 py-0.5 text-[11px] ml-1">0</span>
+          </h2>
+          <input id="bb-search" type="text" oninput="renderBillBook()" placeholder="🔍 Search client, phone, bill ID..." class="neo-input rounded-full sm:w-80 py-2 px-4 text-xs shadow-[3px_3px_0_#111]" />
+        </div>
+        <div id="bb-invoice-list" class="space-y-3"></div>
+      </div>
+    </section>
+
+
+    <!-- ==================== VIEW 2: CREATE NEW BILL ==================== -->
+    <section id="view-create" class="page-view">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+        <div>
+          <button onclick="switchView('billbook')" class="text-xs font-black uppercase text-[#2f55ff] hover:underline mb-1">← BACK TO BILL BOOK</button>
+          <h1 id="create-title" class="font-display text-3xl sm:text-4xl font-black italic tracking-tight leading-none">CREATE NEW BILL</h1>
+        </div>
+        <button onclick="switchView('finance')" class="neo-btn bg-[#99aaff] px-4 py-2 text-xs">💼 VIEW FINANCE BOOK</button>
+      </div>
+
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+        <!-- Left Form -->
+        <div class="xl:col-span-8 space-y-5">
+          <!-- Meta -->
+          <div class="neo-card">
+            <div class="bg-[#ffda2b] px-5 py-2.5 border-b-[3px] border-[#111] font-display font-black text-xs uppercase tracking-widest">⚡ BILL META</div>
+            <div class="p-4 grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <div>
+                <label class="block text-[10px] font-black uppercase text-slate-500 mb-1">Serial ID</label>
+                <input id="f-bill-id" type="text" readonly class="neo-input bg-amber-50 tabular-nums" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-black uppercase text-slate-500 mb-1">Bill Date</label>
+                <input id="f-bill-date" type="date" class="neo-input" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-black uppercase text-slate-500 mb-1">Store Hub / Branch</label>
+                <select id="f-bill-hub" class="neo-input">
+                  <option value="Bhuleshwar">Bhuleshwar</option>
+                  <option value="Goregaon">Goregaon</option>
+                  <option value="Head Office">Head Office</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Client Identity Hub -->
+          <div class="neo-card">
+            <div class="bg-[#2f55ff] text-white px-5 py-2.5 border-b-[3px] border-[#111] font-display font-black text-xs uppercase tracking-widest">👤 CLIENT IDENTITY HUB</div>
+            <div class="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label class="block text-[10px] font-black uppercase text-slate-500 mb-1">Client Name *</label>
+                <input id="f-client-name" type="text" placeholder="e.g. Rajesh Kumar" class="neo-input" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-black uppercase text-slate-500 mb-1">Phone Number *</label>
+                <input id="f-client-phone" type="tel" placeholder="+91 98765 43210" class="neo-input tabular-nums" />
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-[10px] font-black uppercase text-slate-500 mb-1">Address</label>
+                <input id="f-client-addr" type="text" placeholder="Street / Area / City" class="neo-input" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Production Table -->
+          <div class="neo-card">
+            <div class="bg-[#111] text-white px-5 py-3 border-b-[3px] border-[#111] flex items-center justify-between">
+              <span class="font-display font-black text-xs uppercase tracking-widest">🛒 PRODUCTION TABLE</span>
+              <button onclick="addRow()" class="neo-btn bg-[#ffda2b] text-[#111] px-3.5 py-1 text-[11px]">+ ADD ROW</button>
+            </div>
+            <div class="p-4 overflow-x-auto neo-scroll">
+              <table class="w-full min-w-[520px]">
+                <thead>
+                  <tr class="text-[10px] font-black uppercase text-slate-400 border-b-2 border-slate-200">
+                    <th class="text-left pb-2 pr-2">Item / Service</th>
+                    <th class="text-left pb-2 px-1 w-24">Qty</th>
+                    <th class="text-left pb-2 px-1 w-28">Rate (₹)</th>
+                    <th class="text-right pb-2 px-2 w-28">Amount</th>
+                    <th class="w-9"></th>
+                  </tr>
+                </thead>
+                <tbody id="f-items-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Advance Payment -->
+          <div class="neo-card">
+            <div class="bg-[#00c46c] text-white px-5 py-2.5 border-b-[3px] border-[#111] font-display font-black text-xs uppercase tracking-widest">💳 ADVANCE PAYMENT</div>
+            <div class="p-4 grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+              <div>
+                <label class="block text-[10px] font-black uppercase text-slate-500 mb-1">Advance / Paid Amount (₹)</label>
+                <input id="f-advance" type="number" min="0" value="0" oninput="recalcForm()" class="neo-input tabular-nums" />
+              </div>
+              <div class="bg-emerald-50 border-2 border-dashed border-[#00c46c] rounded-xl p-3 text-xs font-black text-[#008f4e]">
+                Leave 0 for Unpaid, or enter full amount for Paid status.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sticky Total Panel -->
+        <div class="xl:col-span-4 xl:sticky xl:top-6">
+          <div class="neo-card">
+            <div class="bg-[#ffda2b] px-5 py-3.5 border-b-[3px] border-[#111] font-display font-black text-sm uppercase tracking-widest">🧮 TOTAL CALCULATION</div>
+            <div class="p-5 space-y-4">
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <label class="text-[10px] font-black uppercase text-slate-500">Discount</label>
+                  <div class="flex border-2 border-[#111] rounded-full overflow-hidden">
+                    <button id="d-flat" onclick="setDiscMode('flat')" class="px-2.5 py-0.5 text-[10px] font-black bg-[#111] text-[#ffda2b]">₹</button>
+                    <button id="d-pct" onclick="setDiscMode('pct')" class="px-2.5 py-0.5 text-[10px] font-black bg-white text-[#111]">%</button>
+                  </div>
+                </div>
+                <input id="f-discount" type="number" min="0" value="0" oninput="recalcForm()" class="neo-input tabular-nums" />
+              </div>
+
+              <div>
+                <label class="block text-[10px] font-black uppercase text-slate-500 mb-1">GST Rate (%)</label>
+                <select id="f-gst" onchange="recalcForm()" class="neo-input">
+                  <option value="0">0% (No GST)</option>
+                  <option value="5">5% GST</option>
+                  <option value="12">12% GST</option>
+                  <option value="18">18% GST</option>
+                  <option value="28">28% GST</option>
+                </select>
+              </div>
+
+              <div class="border-t-2 border-dashed border-slate-200 pt-3 space-y-2 text-xs font-extrabold tabular-nums">
+                <div class="flex justify-between"><span>SUBTOTAL</span><span id="c-subtotal">₹0.00</span></div>
+                <div class="flex justify-between text-[#ff2e6d]"><span>DISCOUNT (-)</span><span id="c-discount">₹0.00</span></div>
+                <div class="flex justify-between text-[#8a6d00]"><span>GST AMOUNT (+)</span><span id="c-gst">₹0.00</span></div>
+              </div>
+
+              <div class="border-t-[3px] border-[#111] pt-3 flex justify-between items-baseline">
+                <span class="font-display font-black text-sm uppercase">GRAND TOTAL</span>
+                <span id="c-grand" class="font-display font-black text-3xl text-[#2f55ff] tabular-nums">₹0.00</span>
+              </div>
+
+              <div class="bg-[#fff0f4] border-2 border-[#ff2e6d] rounded-xl px-4 py-2.5 flex justify-between text-xs font-black text-[#ff2e6d] tabular-nums">
+                <span>BALANCE DUE</span>
+                <span id="c-balance">₹0.00</span>
+              </div>
+
+              <button onclick="saveBillAndSync()" class="neo-btn w-full bg-[#7c4dff] text-white py-3.5 text-xs">
+                💾 SAVE & SYNC TO FINANCE
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+
+    <!-- ==================== VIEW 3: FINANCE BOOK ==================== -->
+    <section id="view-finance" class="page-view">
+      <!-- Top Lavender/Periwinkle Banner -->
+      <div class="neo-card bg-[#99aaff] p-5 sm:p-6 mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex items-center gap-4">
+          <div class="w-12 h-12 bg-white border-[3px] border-[#111] rounded-2xl flex items-center justify-center text-2xl shadow-[3px_3px_0_#111] shrink-0">💼</div>
+          <div>
+            <h1 class="font-display text-2xl sm:text-3xl font-black italic uppercase tracking-tight leading-none">FINANCE & STOCK MANAGER</h1>
+            <p class="text-[11px] font-black uppercase tracking-wider mt-1 opacity-80">TRACK CASH FLOW, EXPENSES & GST PAYABLE</p>
+          </div>
+        </div>
+        <button onclick="openNewBill()" class="neo-btn bg-[#ffda2b] px-4 py-2 text-xs shrink-0">+ NEW BILL</button>
+      </div>
+
+      <!-- Two Quick-Action 3D Cards -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-7">
+        <div class="neo-card neo-lift bg-[#ff85b3] p-5 flex flex-col justify-between gap-4">
+          <div>
+            <div class="font-display font-black text-base uppercase">📷 AI RETAIL STOCK-IN</div>
+            <p class="text-xs font-extrabold mt-1 opacity-85">Scan product packaging or price tags to instantly import stock into your inventory.</p>
+          </div>
+          <button onclick="showToast('AI Retail Stock-In Scanner ready!')" class="neo-btn bg-white text-[#ff2e6d] px-4 py-2.5 text-xs w-full sm:w-max">
+            SCAN NEW STOCK
+          </button>
+        </div>
+        <div class="neo-card neo-lift bg-white p-5 flex flex-col justify-between gap-4">
+          <div>
+            <div class="font-display font-black text-base uppercase">📦 DIGITAL CATALOG</div>
+            <p class="text-xs font-extrabold text-slate-500 mt-1">Manage product categories, pricing, and monitor stock levels across branches.</p>
+          </div>
+          <button onclick="switchView('billbook')" class="neo-btn bg-[#ffda2b] text-[#111] px-4 py-2.5 text-xs w-full sm:w-max">
+            GO TO MANAGE CATALOG
+          </button>
+        </div>
+      </div>
+
+      <!-- Section Title -->
+      <div class="border-t-[3px] border-[#111] pt-5 mb-4">
+        <h2 class="font-display text-lg font-black uppercase italic flex items-center gap-2">
+          <span>📋</span> BUSINESS FINANCE, EXPENSES & GST
+        </h2>
+        <p class="text-[11px] font-bold text-slate-500">Auto-Income and GST Payable are synced live from your saved Bills.</p>
+      </div>
+
+      <!-- Top 4 Live KPI Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+        <div class="neo-card bg-[#00c46c] text-white p-4">
+          <div class="text-[10px] font-black uppercase tracking-wider opacity-90">AUTO-INCOME (BILLS)</div>
+          <div id="fin-kpi-income" class="font-display text-3xl font-black tabular-nums mt-1">₹0</div>
+        </div>
+        <div class="neo-card bg-[#ff5c5c] text-white p-4">
+          <div class="text-[10px] font-black uppercase tracking-wider opacity-90">TOTAL EXPENSES</div>
+          <div id="fin-kpi-expense" class="font-display text-3xl font-black tabular-nums mt-1">₹0</div>
+        </div>
+        <div class="neo-card bg-[#5cb8ff] text-[#111] p-4">
+          <div class="text-[10px] font-black uppercase tracking-wider opacity-85">NET PROFIT</div>
+          <div id="fin-kpi-profit" class="font-display text-3xl font-black tabular-nums mt-1">₹0</div>
+        </div>
+        <div class="neo-card bg-[#ffda2b] text-[#111] p-4 cursor-pointer" onclick="openGstBreakdown()">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-black uppercase tracking-wider">GST PAYABLE</span>
+            <span class="bg-[#111] text-[#ffda2b] text-[9px] font-black px-2 py-0.5 rounded-full">TO PAY</span>
+          </div>
+          <div id="fin-kpi-gst" class="font-display text-3xl font-black tabular-nums mt-1">₹0</div>
+          <div class="text-[10px] font-black underline mt-0.5">Click for GST rate breakdown</div>
+        </div>
+      </div>
+
+      <!-- Two-Column Main Finance Layout -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start mb-6">
+        <!-- LEFT PANEL: Live Summary + Log Expense Form -->
+        <div class="xl:col-span-4 space-y-4">
+          <div class="neo-card p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-black uppercase text-slate-500">TOTAL EXPENSES</span>
+              <span class="neo-badge bg-[#ffda2b] px-2 py-0.5 text-[9px]">LIVE</span>
+            </div>
+            <div id="left-total-exp" class="font-display text-4xl font-black text-[#ff5c5c] tabular-nums leading-none">₹0</div>
+
+            <div class="space-y-2">
+              <div class="flex justify-between items-center bg-emerald-50 border-2 border-[#00c46c] rounded-full px-3.5 py-1.5 text-xs font-black text-[#008f4e]">
+                <span>AUTO-INCOME:</span><span id="left-auto-inc" class="tabular-nums">₹0</span>
+              </div>
+              <div class="flex justify-between items-center bg-sky-50 border-2 border-[#2f55ff] rounded-full px-3.5 py-1.5 text-xs font-black text-[#2f55ff]">
+                <span>NET PROFIT:</span><span id="left-net-profit" class="tabular-nums">₹0</span>
+              </div>
+              <div onclick="openGstBreakdown()" class="flex justify-between items-center bg-amber-50 border-2 border-[#111] rounded-full px-3.5 py-1.5 text-xs font-black text-[#111] cursor-pointer hover:bg-[#ffda2b]">
+                <span>GST PAYABLE:</span><span id="left-gst-payable" class="tabular-nums">₹0</span>
+              </div>
+            </div>
+
+            <!-- Toggle -->
+            <div class="grid grid-cols-2 gap-2 pt-2">
+              <button id="tog-inc" onclick="setFinMode('income')" class="neo-btn bg-white text-slate-500 py-2 text-[10px]">AUTO-INCOME</button>
+              <button id="tog-exp" onclick="setFinMode('expense')" class="neo-btn bg-[#ff5c5c] text-white py-2 text-[10px]">↘ EXPENSE</button>
+            </div>
+
+            <!-- Form -->
+            <div id="fin-expense-form" class="space-y-3 pt-1">
+              <div>
+                <label class="block text-[10px] font-black uppercase text-slate-500 mb-1">Amount (₹) *</label>
+                <input id="e-amount" type="number" min="1" placeholder="0.00" class="neo-input text-lg tabular-nums" />
+              </div>
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block text-[10px] font-black uppercase text-slate-500 mb-1">Category</label>
+                  <select id="e-category" class="neo-input text-xs">
+                    <option>Office / Rent</option>
+                    <option>Inventory / Stock</option>
+                    <option>Staff Salary</option>
+                    <option>Electricity / Internet</option>
+                    <option>Travel</option>
+                    <option>Marketing</option>
+                    <option>GST Paid</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[10px] font-black uppercase text-slate-500 mb-1">Branch</label>
+                  <select id="e-branch" class="neo-input text-xs">
+                    <option>Main Shop</option>
+                    <option>Bhuleshwar</option>
+                    <option>Goregaon</option>
+                    <option>Head Office</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label class="block text-[10px] font-black uppercase text-slate-500 mb-1">Description</label>
+                <input id="e-desc" type="text" placeholder="What was this expense for?" class="neo-input text-xs" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-black uppercase text-slate-500 mb-1">Date</label>
+                <input id="e-date" type="date" class="neo-input text-xs" />
+              </div>
+              <button onclick="logExpense()" class="neo-btn w-full bg-[#ff5c5c] text-white py-3 text-xs">+ LOG EXPENSE</button>
+            </div>
+
+            <div id="fin-income-note" class="hidden bg-emerald-50 border-2 border-dashed border-[#00c46c] rounded-xl p-4 text-center space-y-2">
+              <div class="text-xs font-black text-[#008f4e]">Auto-Income is automatically synced from Bills!</div>
+              <button onclick="openNewBill()" class="neo-btn bg-[#00c46c] text-white px-4 py-2 text-[11px]">+ CREATE NEW BILL</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT PANEL: TRANSACTION LOGS -->
+        <div class="xl:col-span-8">
+          <div class="neo-card">
+            <div class="bg-[#fdfbf2] px-5 py-4 border-b-[3px] border-[#111] flex flex-wrap items-center justify-between gap-3">
+              <h3 class="font-display text-lg font-black italic uppercase">TRANSACTION LOGS</h3>
+              <span id="log-net-badge" class="neo-badge bg-[#00c46c] text-white px-3 py-1 text-xs tabular-nums">NET: ₹0</span>
+            </div>
+
+            <div class="p-4 border-b-2 border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div class="flex flex-wrap gap-2">
+                <button id="tf-ALL" onclick="setTxFilter('ALL')" class="filter-pill active">ALL</button>
+                <button id="tf-INCOME" onclick="setTxFilter('INCOME')" class="filter-pill">AUTO-INCOME</button>
+                <button id="tf-EXPENSE" onclick="setTxFilter('EXPENSE')" class="filter-pill">EXPENSE</button>
+                <button id="tf-GST" onclick="setTxFilter('GST')" class="filter-pill">WITH GST</button>
+              </div>
+              <input id="tx-search" type="text" oninput="renderFinanceBook()" placeholder="🔍 Search logs..." class="neo-input rounded-full md:w-56 py-1.5 px-4 text-xs" />
+            </div>
+
+            <div class="overflow-x-auto neo-scroll">
+              <table class="w-full min-w-[600px]">
+                <thead>
+                  <tr class="text-[10px] font-black uppercase text-slate-400 border-b-2 border-slate-200 bg-slate-50">
+                    <th class="text-left p-3">Date & Type</th>
+                    <th class="text-left p-3">Description</th>
+                    <th class="text-right p-3">Amount (₹)</th>
+                    <th class="text-center p-3 w-16">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="tx-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Periwinkle Activity History Bar -->
+      <div class="neo-card bg-[#99aaff] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <div class="font-display font-black text-sm uppercase flex items-center gap-2"><span>↺</span> ACTIVITY HISTORY</div>
+          <div id="activity-list" class="text-xs font-extrabold mt-1 opacity-90">Live actions synced.</div>
+        </div>
+        <button onclick="openGstBreakdown()" class="neo-btn bg-white px-4 py-2 text-xs shrink-0">VIEW GST REPORT →</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- GST BREAKDOWN MODAL -->
+  <div id="gst-modal" class="fixed inset-0 bg-black/55 z-50 hidden items-center justify-center p-4 no-print">
+    <div class="neo-card w-full max-w-md">
+      <div class="bg-[#ffda2b] px-5 py-3.5 border-b-[3px] border-[#111] flex items-center justify-between">
+        <span class="font-display font-black text-sm uppercase">📊 GST PAYABLE BREAKDOWN</span>
+        <button onclick="closeGstBreakdown()" class="font-black text-2xl leading-none">&times;</button>
+      </div>
+      <div id="gst-modal-body" class="p-5 space-y-3"></div>
+    </div>
+  </div>
+
+  <!-- PRINT INVOICE MODAL -->
+  <div id="print-modal" class="fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-4">
+    <div id="print-modal-card" class="neo-card w-full max-w-xl max-h-[90vh] overflow-y-auto neo-scroll">
+      <div class="bg-[#ffda2b] px-5 py-3 border-b-[3px] border-[#111] flex items-center justify-between no-print">
+        <span class="font-display font-black text-sm uppercase">🧾 INVOICE PREVIEW</span>
+        <div class="flex gap-2">
+          <button onclick="window.print()" class="neo-btn bg-[#111] text-[#ffda2b] px-3 py-1 text-[10px]">PRINT</button>
+          <button onclick="closePrintModal()" class="font-black text-2xl leading-none">&times;</button>
+        </div>
+      </div>
+      <div id="print-modal-body" class="p-6 space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden neo-card-sm bg-[#111] text-[#ffda2b] px-4 py-2.5 text-xs font-black uppercase no-print"></div>
+
+  <script>
+    const BILLS_KEY = 'dukaango_bills_v3';
+    const EXP_KEY = 'dukaango_expenses_v3';
+    const ACT_KEY = 'dukaango_activity_v3';
+
+    const DEFAULT_BILLS = [
+      {
+        id: 'BILL-778787', date: '2026-12-20', hub: 'Bhuleshwar',
+        clientName: 'Chandan Rai', phone: '7501831023', address: 'Bhuleshwar, Mumbai',
+        items: [{ desc: 'Custom Design Package', qty: 1, rate: 2000 }],
+        discMode: 'flat', discVal: 0, gstPct: 18, advance: 2360
+      },
+      {
+        id: 'BILL-036859', date: '2026-12-18', hub: 'Goregaon',
+        clientName: 'Divya', phone: '8169956654', address: 'Goregaon West, Mumbai',
+        items: [{ desc: 'Minimal Art Session', qty: 1, rate: 1000 }],
+        discMode: 'flat', discVal: 0, gstPct: 12, advance: 1120
+      },
+      {
+        id: 'BILL-136492', date: '2026-12-16', hub: 'Head Office',
+        clientName: 'Jairaj', phone: '9108785938', address: 'Andheri East, Mumbai',
+        items: [{ desc: 'Studio Consultation', qty: 1, rate: 1500 }],
+        discMode: 'flat', discVal: 0, gstPct: 0, advance: 1500
+      },
+      {
+        id: 'BILL-020357', date: '2026-12-14', hub: 'Bhuleshwar',
+        clientName: 'Shankar', phone: '7208302498', address: 'Charni Road, Mumbai',
+        items: [{ desc: 'Sleeve Artwork Session', qty: 1, rate: 7500 }],
+        discMode: 'flat', discVal: 0, gstPct: 18, advance: 8850
+      },
+      {
+        id: 'BILL-556326', date: '2026-12-13', hub: 'Goregaon',
+        clientName: 'Ajay Das', phone: '9046421029', address: 'Malad West, Mumbai',
+        items: [{ desc: 'Full Event Setup & Art', qty: 1, rate: 11500 }],
+        discMode: 'flat', discVal: 0, gstPct: 12, advance: 12880
+      }
+    ];
+
+    const DEFAULT_EXPENSES = [
+      { id: 'EXP-101', date: '2026-12-05', amount: 8000, category: 'Office / Rent', branch: 'Main Shop', desc: 'Shop Monthly Rent' },
+      { id: 'EXP-102', date: '2026-12-12', amount: 1850, category: 'Electricity / Internet', branch: 'Bhuleshwar', desc: 'Electricity & WiFi Bill' },
+      { id: 'EXP-103', date: '2026-12-19', amount: 650, category: 'Staff Salary', branch: 'Main Shop', desc: 'Staff Lunch & Refreshments' }
+    ];
+
+    let bills = loadJSON(BILLS_KEY, DEFAULT_BILLS);
+    let expenses = loadJSON(EXP_KEY, DEFAULT_EXPENSES);
+    let activities = loadJSON(ACT_KEY, ['Synced 5 sample bills and 3 business expenses.']);
+
+    let hubFilter = 'ALL';
+    let txFilter = 'ALL';
+    let editingIdx = null;
+    let discMode = 'flat';
+
+    function loadJSON(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch (e) {}
+      localStorage.setItem(key, JSON.stringify(fallback));
+      return JSON.parse(JSON.stringify(fallback));
+    }
+
+    function saveAll() {
+      localStorage.setItem(BILLS_KEY, JSON.stringify(bills));
+      localStorage.setItem(EXP_KEY, JSON.stringify(expenses));
+      localStorage.setItem(ACT_KEY, JSON.stringify(activities.slice(0, 8)));
+    }
+
+    function logActivity(msg) {
+      activities.unshift(`${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} — ${msg}`);
+      saveAll();
+    }
+
+    function resetDemoData() {
+      bills = JSON.parse(JSON.stringify(DEFAULT_BILLS));
+      expenses = JSON.parse(JSON.stringify(DEFAULT_EXPENSES));
+      activities = ['Demo data reset with 5 bills and 3 expenses.'];
+      saveAll();
+      renderBillBook();
+      renderFinanceBook();
+      showToast('Demo data restored!');
+    }
+
+    function billMath(b) {
+      const subtotal = (b.items || []).reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.rate) || 0), 0);
+      const disc = b.discMode === 'pct' ? subtotal * (Math.min(100, Number(b.discVal) || 0) / 100) : (Number(b.discVal) || 0);
+      const taxable = Math.max(0, subtotal - disc);
+      const gstAmt = Math.round(taxable * ((Number(b.gstPct) || 0) / 100));
+      const grandTotal = Math.round(taxable + gstAmt);
+      const advance = Number(b.advance) || 0;
+      const balance = Math.max(0, grandTotal - advance);
+      return { subtotal, disc, taxable, gstAmt, grandTotal, advance, balance };
+    }
+
+    const fmt = n => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(window._t);
+      window._t = setTimeout(() => t.classList.add('hidden'), 2500);
+    }
+
+    function toggleSidebar(forceClose = false) {
+      const sb = document.getElementById('sidebar');
+      const bd = document.getElementById('sidebar-backdrop');
+      if (forceClose) { sb.classList.add('-translate-x-full'); bd.classList.add('hidden'); return; }
+      sb.classList.toggle('-translate-x-full');
+      bd.classList.toggle('hidden');
+    }
+
+    function switchView(view) {
+      document.querySelectorAll('.page-view').forEach(p => p.classList.remove('active'));
+      document.getElementById('view-' + view).classList.add('active');
+      document.getElementById('nav-billbook').className = view === 'billbook' ? 'sidebar-btn active-pink' : 'sidebar-btn';
+      document.getElementById('nav-create').className = view === 'create' ? 'sidebar-btn active-pink' : 'sidebar-btn';
+      document.getElementById('nav-finance').className = view === 'finance' ? 'sidebar-btn active' : 'sidebar-btn';
+      if (view === 'billbook') renderBillBook();
+      if (view === 'finance') renderFinanceBook();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // --- BILL BOOK ---
+    function setHubFilter(h) { hubFilter = h; renderBillBook(); }
+
+    function renderBillBook() {
+      let turnover = 0, revenue = 0, gstTotal = 0;
+      const hubTotals = { Bhuleshwar: 0, Goregaon: 0, 'Head Office': 0 };
+      bills.forEach(b => {
+        const m = billMath(b);
+        turnover += m.advance;
+        revenue += m.grandTotal;
+        gstTotal += m.gstAmt;
+        if (hubTotals[b.hub] !== undefined) hubTotals[b.hub] += m.grandTotal;
+      });
+
+      document.getElementById('bb-kpi-count').textContent = bills.length;
+      document.getElementById('bb-kpi-turnover').textContent = fmt(turnover);
+      document.getElementById('bb-kpi-revenue').textContent = fmt(revenue);
+      document.getElementById('bb-kpi-gst').textContent = fmt(gstTotal);
+
+      const hubs = [
+        { k: 'ALL', label: 'ALL HUBS', val: revenue, count: bills.length },
+        ...['Bhuleshwar', 'Goregaon', 'Head Office'].map(k => ({
+          k, label: k.toUpperCase(), val: hubTotals[k], count: bills.filter(b => b.hub === k).length
+        }))
+      ];
+      document.getElementById('hub-cards-grid').innerHTML = hubs.map(h => `
+        <button onclick="setHubFilter('${h.k}')" class="neo-card neo-lift hub-card ${hubFilter === h.k ? 'active' : ''} p-4 text-left">
+          <div class="hub-sub text-[10px] font-black uppercase text-slate-500">${h.count} Bills</div>
+          <div class="font-display font-black text-sm uppercase mt-0.5">${h.label}</div>
+          <div class="font-display font-black text-2xl tabular-nums mt-1">${fmt(h.val)}</div>
+        </button>
+      `).join('');
+
+      const q = (document.getElementById('bb-search').value || '').toLowerCase();
+      const filtered = bills.filter(b => {
+        const matchHub = hubFilter === 'ALL' || b.hub === hubFilter;
+        const matchQ = !q || b.id.toLowerCase().includes(q) || b.clientName.toLowerCase().includes(q) || b.phone.includes(q);
+        return matchHub && matchQ;
+      });
+
+      document.getElementById('bb-archive-badge').textContent = filtered.length;
+      document.getElementById('bb-invoice-list').innerHTML = filtered.length === 0
+        ? `<div class="neo-card p-6 text-center font-black text-xs text-slate-400 uppercase">No bills found.</div>`
+        : filtered.map(b => {
+            const idx = bills.indexOf(b);
+            const m = billMath(b);
+            return `
+              <div class="neo-card-sm bg-white px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-3">
+                  <span class="neo-badge bg-[#fff6cf] px-3 py-1 text-[11px] tabular-nums">#${b.id}</span>
+                  <div>
+                    <div class="font-display font-black text-sm uppercase">${b.clientName}</div>
+                    <div class="text-[11px] font-extrabold text-slate-500">${b.phone} • ${b.date} • ${b.hub}</div>
+                  </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-3">
+                  ${b.gstPct > 0 ? `<span class="neo-badge bg-[#ffda2b] px-2.5 py-0.5 text-[10px]">GST ${b.gstPct}%: ${fmt(m.gstAmt)}</span>` : ''}
+                  <span class="font-display font-black text-lg text-[#00a859] tabular-nums">${fmt(m.grandTotal)}</span>
+                  <div class="flex gap-1.5">
+                    <button onclick="openPrintModal(${idx})" class="w-8 h-8 rounded-full border-2 border-[#111] bg-white hover:bg-[#ffda2b]" title="View / Print">👁</button>
+                    <button onclick="editBill(${idx})" class="w-8 h-8 rounded-full border-2 border-[#111] bg-white hover:bg-[#5cb8ff]" title="Edit">✎</button>
+                    <button onclick="deleteBill(${idx})" class="w-8 h-8 rounded-full border-2 border-[#111] bg-white hover:bg-[#ff5c5c] hover:text-white" title="Delete">🗑</button>
+                  </div>
+                </div>
+              </div>`;
+          }).join('');
+    }
+
+    // --- CREATE / EDIT BILL ---
+    function openNewBill() {
+      editingIdx = null;
+      document.getElementById('create-title').textContent = 'CREATE NEW BILL';
+      document.getElementById('f-bill-id').value = 'BILL-' + Math.floor(100000 + Math.random() * 899999);
+      document.getElementById('f-bill-date').value = new Date().toISOString().split('T')[0];
+      document.getElementById('f-bill-hub').value = 'Bhuleshwar';
+      document.getElementById('f-client-name').value = '';
+      document.getElementById('f-client-phone').value = '';
+      document.getElementById('f-client-addr').value = '';
+      document.getElementById('f-discount').value = 0;
+      document.getElementById('f-gst').value = '18';
+      document.getElementById('f-advance').value = 0;
+      setDiscMode('flat');
+      document.getElementById('f-items-body').innerHTML = '';
+      addRow('Custom Service', 1, 1000);
+      recalcForm();
+      switchView('create');
+    }
+
+    function editBill(idx) {
+      editingIdx = idx;
+      const b = bills[idx];
+      document.getElementById('create-title').textContent = 'EDIT #' + b.id;
+      document.getElementById('f-bill-id').value = b.id;
+      document.getElementById('f-bill-date').value = b.date;
+      document.getElementById('f-bill-hub').value = b.hub;
+      document.getElementById('f-client-name').value = b.clientName;
+      document.getElementById('f-client-phone').value = b.phone;
+      document.getElementById('f-client-addr').value = b.address || '';
+      document.getElementById('f-discount').value = b.discVal || 0;
+      document.getElementById('f-gst').value = String(b.gstPct || 0);
+      document.getElementById('f-advance').value = b.advance || 0;
+      setDiscMode(b.discMode || 'flat');
+      document.getElementById('f-items-body').innerHTML = '';
+      (b.items || []).forEach(it => addRow(it.desc, it.qty, it.rate));
+      recalcForm();
+      switchView('create');
+    }
+
+    function setDiscMode(m) {
+      discMode = m;
+      document.getElementById('d-flat').className = m === 'flat' ? 'px-2.5 py-0.5 text-[10px] font-black bg-[#111] text-[#ffda2b]' : 'px-2.5 py-0.5 text-[10px] font-black bg-white text-[#111]';
+      document.getElementById('d-pct').className = m === 'pct' ? 'px-2.5 py-0.5 text-[10px] font-black bg-[#111] text-[#ffda2b]' : 'px-2.5 py-0.5 text-[10px] font-black bg-white text-[#111]';
+      recalcForm();
+    }
+
+    function addRow(desc = '', qty = 1, rate = 0) {
+      const tr = document.createElement('tr');
+      tr.className = 'border-b border-slate-100';
+      tr.innerHTML = `
+        <td class="py-2 pr-2"><input type="text" value="${desc}" placeholder="Item or service..." class="neo-input i-desc text-xs" /></td>
+        <td class="py-2 px-1"><input type="number" min="1" value="${qty}" oninput="recalcForm()" class="neo-input i-qty text-xs tabular-nums" /></td>
+        <td class="py-2 px-1"><input type="number" min="0" value="${rate}" oninput="recalcForm()" class="neo-input i-rate text-xs tabular-nums" /></td>
+        <td class="py-2 px-2 text-right font-display font-black text-xs tabular-nums i-amt">₹0</td>
+        <td class="py-2 text-center"><button onclick="this.closest('tr').remove(); recalcForm();" class="w-7 h-7 rounded-full border-2 border-[#111] bg-pink-50 text-[#ff2e6d] font-black">&times;</button></td>
+      `;
+      document.getElementById('f-items-body').appendChild(tr);
+      recalcForm();
+    }
+
+    function collectForm() {
+      const items = [];
+      document.querySelectorAll('#f-items-body tr').forEach(tr => {
+        items.push({
+          desc: tr.querySelector('.i-desc').value.trim() || 'Service',
+          qty: Number(tr.querySelector('.i-qty').value) || 1,
+          rate: Number(tr.querySelector('.i-rate').value) || 0
+        });
+      });
+      return {
+        id: document.getElementById('f-bill-id').value,
+        date: document.getElementById('f-bill-date').value,
+        hub: document.getElementById('f-bill-hub').value,
+        clientName: document.getElementById('f-client-name').value.trim() || 'Walk-In Client',
+        phone: document.getElementById('f-client-phone').value.trim() || '9800000000',
+        address: document.getElementById('f-client-addr').value.trim(),
+        items,
+        discMode,
+        discVal: Number(document.getElementById('f-discount').value) || 0,
+        gstPct: Number(document.getElementById('f-gst').value) || 0,
+        advance: Number(document.getElementById('f-advance').value) || 0
+      };
+    }
+
+    function recalcForm() {
+      const b = collectForm();
+      document.querySelectorAll('#f-items-body tr').forEach(tr => {
+        const q = Number(tr.querySelector('.i-qty').value) || 0;
+        const r = Number(tr.querySelector('.i-rate').value) || 0;
+        tr.querySelector('.i-amt').textContent = fmt(q * r);
+      });
+      const m = billMath(b);
+      document.getElementById('c-subtotal').textContent = fmt(m.subtotal);
+      document.getElementById('c-discount').textContent = fmt(m.disc);
+      document.getElementById('c-gst').textContent = fmt(m.gstAmt);
+      document.getElementById('c-grand').textContent = fmt(m.grandTotal);
+      document.getElementById('c-balance').textContent = m.balance <= 0 ? 'SETTLED' : fmt(m.balance);
+    }
+
+    function saveBillAndSync() {
+      const b = collectForm();
+      const m = billMath(b);
+      if (editingIdx !== null) {
+        bills[editingIdx] = b;
+        logActivity(`Updated #${b.id} (${b.clientName}) — ${fmt(m.grandTotal)} synced to Finance Book.`);
+      } else {
+        bills.unshift(b);
+        logActivity(`Saved #${b.id} (${b.clientName}) — ${fmt(m.grandTotal)} + GST ${fmt(m.gstAmt)} synced.`);
+      }
+      saveAll();
+      showToast('Bill saved & synced to Finance Book!');
+      switchView('finance');
+    }
+
+    function deleteBill(idx) {
+      const id = bills[idx].id;
+      bills.splice(idx, 1);
+      logActivity(`Deleted bill #${id}.`);
+      saveAll();
+      renderBillBook();
+      renderFinanceBook();
+      showToast(`Deleted #${id}`);
+    }
+
+    // --- FINANCE BOOK ---
+    function setFinMode(mode) {
+      document.getElementById('fin-expense-form').classList.toggle('hidden', mode !== 'expense');
+      document.getElementById('fin-income-note').classList.toggle('hidden', mode !== 'income');
+      document.getElementById('tog-exp').className = mode === 'expense' ? 'neo-btn bg-[#ff5c5c] text-white py-2 text-[10px]' : 'neo-btn bg-white text-slate-500 py-2 text-[10px]';
+      document.getElementById('tog-inc').className = mode === 'income' ? 'neo-btn bg-[#00c46c] text-white py-2 text-[10px]' : 'neo-btn bg-white text-slate-500 py-2 text-[10px]';
+    }
+
+    function setTxFilter(f) {
+      txFilter = f;
+      ['ALL', 'INCOME', 'EXPENSE', 'GST'].forEach(k => {
+        document.getElementById('tf-' + k).classList.toggle('active', k === f);
+      });
+      renderFinanceBook();
+    }
+
+    function logExpense() {
+      const amount = Number(document.getElementById('e-amount').value);
+      if (!amount || amount <= 0) { showToast('Enter a valid expense amount!'); return; }
+      const exp = {
+        id: 'EXP-' + Math.floor(1000 + Math.random() * 8999),
+        amount,
+        category: document.getElementById('e-category').value,
+        branch: document.getElementById('e-branch').value,
+        desc: document.getElementById('e-desc').value.trim() || document.getElementById('e-category').value,
+        date: document.getElementById('e-date').value || new Date().toISOString().split('T')[0]
+      };
+      expenses.unshift(exp);
+      logActivity(`Logged expense: ${exp.desc} (-${fmt(exp.amount)}).`);
+      document.getElementById('e-amount').value = '';
+      document.getElementById('e-desc').value = '';
+      saveAll();
+      renderFinanceBook();
+      showToast('Expense logged!');
+    }
+
+    function deleteExpense(id) {
+      expenses = expenses.filter(e => e.id !== id);
+      logActivity(`Deleted expense ${id}.`);
+      saveAll();
+      renderFinanceBook();
+      showToast('Expense deleted.');
+    }
+
+    function renderFinanceBook() {
+      let autoIncome = 0, gstPayable = 0;
+      bills.forEach(b => {
+        const m = billMath(b);
+        autoIncome += m.grandTotal;
+        gstPayable += m.gstAmt;
+      });
+      const totalExp = expenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+      const netProfit = autoIncome - totalExp;
+
+      document.getElementById('fin-kpi-income').textContent = fmt(autoIncome);
+      document.getElementById('fin-kpi-expense').textContent = fmt(totalExp);
+      document.getElementById('fin-kpi-profit').textContent = fmt(netProfit);
+      document.getElementById('fin-kpi-gst').textContent = fmt(gstPayable);
+
+      document.getElementById('left-total-exp').textContent = fmt(totalExp);
+      document.getElementById('left-auto-inc').textContent = fmt(autoIncome);
+      document.getElementById('left-net-profit').textContent = fmt(netProfit);
+      document.getElementById('left-gst-payable').textContent = fmt(gstPayable);
+      document.getElementById('log-net-badge').textContent = `NET: ${fmt(netProfit)}`;
+
+      // Combine transaction logs
+      const txList = [];
+      bills.forEach((b, idx) => {
+        const m = billMath(b);
+        txList.push({
+          type: 'INCOME', date: b.date, id: b.id, idx,
+          desc: `[AUTO-INCOME] BILL #${b.id} (${b.clientName})`,
+          gstPct: b.gstPct, gstAmt: m.gstAmt, amount: m.grandTotal
+        });
+      });
+      expenses.forEach(e => {
+        txList.push({
+          type: 'EXPENSE', date: e.date, id: e.id,
+          desc: `[${e.category}] ${e.desc} (${e.branch})`,
+          gstPct: 0, gstAmt: 0, amount: e.amount
+        });
+      });
+      txList.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+      const q = (document.getElementById('tx-search').value || '').toLowerCase();
+      const filtered = txList.filter(tx => {
+        const matchType = txFilter === 'ALL' ||
+          (txFilter === 'INCOME' && tx.type === 'INCOME') ||
+          (txFilter === 'EXPENSE' && tx.type === 'EXPENSE') ||
+          (txFilter === 'GST' && tx.gstAmt > 0);
+        const matchQ = !q || tx.desc.toLowerCase().includes(q) || tx.id.toLowerCase().includes(q);
+        return matchType && matchQ;
+      });
+
+      document.getElementById('tx-tbody').innerHTML = filtered.length === 0
+        ? `<tr><td colspan="4" class="p-6 text-center text-xs font-black text-slate-400 uppercase">No transactions found.</td></tr>`
+        : filtered.map(tx => `
+            <tr class="border-b border-slate-100 hover:bg-[#fdfbf2]">
+              <td class="p-3">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="neo-badge ${tx.type === 'INCOME' ? 'bg-[#00c46c] text-white' : 'bg-[#ff5c5c] text-white'} px-2 py-0.5 text-[9px]">${tx.type === 'INCOME' ? 'AUTO-INCOME' : 'EXPENSE'}</span>
+                  ${tx.gstAmt > 0 ? `<span class="neo-badge bg-[#ffda2b] px-2 py-0.5 text-[9px]">GST ${tx.gstPct}%</span>` : ''}
+                </div>
+                <div class="text-[10px] font-extrabold text-slate-400 mt-1 tabular-nums">${tx.date}</div>
+              </td>
+              <td class="p-3">
+                <div class="text-xs font-black">${tx.desc}</div>
+                ${tx.gstAmt > 0 ? `<div class="text-[10px] font-extrabold text-[#8a6d00]">Includes GST: ${fmt(tx.gstAmt)}</div>` : ''}
+              </td>
+              <td class="p-3 text-right font-display font-black text-sm tabular-nums ${tx.type === 'INCOME' ? 'text-[#00a859]' : 'text-[#ff3b3b]'}">
+                ${tx.type === 'INCOME' ? '+' : '-'} ${fmt(tx.amount)}
+              </td>
+              <td class="p-3 text-center">
+                ${tx.type === 'INCOME'
+                  ? `<button onclick="deleteBill(${tx.idx})" class="w-8 h-8 rounded-full border-2 border-[#111] bg-white hover:bg-[#ff5c5c] hover:text-white">🗑</button>`
+                  : `<button onclick="deleteExpense('${tx.id}')" class="w-8 h-8 rounded-full border-2 border-[#111] bg-white hover:bg-[#ff5c5c] hover:text-white">🗑</button>`
+                }
+              </td>
+            </tr>
+          `).join('');
+
+      document.getElementById('activity-list').textContent = activities[0] || 'No recent activity.';
+      document.getElementById('e-date').value = new Date().toISOString().split('T')[0];
+    }
+
+    // --- GST BREAKDOWN MODAL ---
+    function openGstBreakdown() {
+      const buckets = { 5: 0, 12: 0, 18: 0, 28: 0 };
+      let totalGst = 0;
+      bills.forEach(b => {
+        const m = billMath(b);
+        if (m.gstAmt > 0) {
+          buckets[b.gstPct] = (buckets[b.gstPct] || 0) + m.gstAmt;
+          totalGst += m.gstAmt;
+        }
+      });
+      document.getElementById('gst-modal-body').innerHTML = `
+        <div class="space-y-2 text-sm font-black">
+          ${[5, 12, 18, 28].map(rate => `
+            <div class="flex justify-between items-center bg-[#fdfbf2] border-2 border-[#111] rounded-xl px-4 py-2.5 tabular-nums">
+              <span>GST @ ${rate}%</span>
+              <span class="font-display text-[#2f55ff]">${fmt(buckets[rate] || 0)}</span>
+            </div>
+          `).join('')}
+        </div>
+        <div class="bg-[#ffda2b] border-[3px] border-[#111] rounded-xl px-4 py-3 flex justify-between items-center font-display font-black text-base tabular-nums mt-3">
+          <span>TOTAL GST PAYABLE:</span>
+          <span>${fmt(totalGst)}</span>
+        </div>
+        <p class="text-[11px] font-bold text-slate-500">Auto-calculated from all saved GST bills in Bill Book.</p>
+      `;
+      document.getElementById('gst-modal').classList.remove('hidden');
+      document.getElementById('gst-modal').classList.add('flex');
+    }
+
+    function closeGstBreakdown() {
+      document.getElementById('gst-modal').classList.add('hidden');
+      document.getElementById('gst-modal').classList.remove('flex');
+    }
+
+    // --- PRINT MODAL ---
+    function openPrintModal(idx) {
+      const b = bills[idx];
+      const m = billMath(b);
+      document.getElementById('print-modal-body').innerHTML = `
+        <div class="flex justify-between items-start border-b-[3px] border-[#111] pb-3">
+          <div>
+            <div class="font-display text-2xl font-black">DUKAAN<span class="text-[#ff2e6d]">GO</span></div>
+            <div class="text-[11px] font-extrabold text-slate-500 uppercase">${b.hub} Branch</div>
+          </div>
+          <div class="text-right">
+            <div class="font-display font-black text-base">#${b.id}</div>
+            <div class="text-xs font-bold text-slate-500">${b.date}</div>
+          </div>
+        </div>
+        <div class="text-xs font-bold bg-[#fdfbf2] border-2 border-[#111] rounded-xl p-3">
+          <div class="font-black uppercase">${b.clientName}</div>
+          <div>${b.phone}</div>
+          ${b.address ? `<div>${b.address}</div>` : ''}
+        </div>
+        <table class="w-full text-xs">
+          <thead><tr class="bg-[#111] text-white uppercase font-black"><th class="p-2 text-left">Item</th><th class="p-2">Qty</th><th class="p-2 text-right">Amount</th></tr></thead>
+          <tbody>
+            ${b.items.map(it => `<tr class="border-b font-bold"><td class="p-2">${it.desc}</td><td class="p-2 text-center">${it.qty}</td><td class="p-2 text-right">${fmt(it.qty * it.rate)}</td></tr>`).join('')}
+          </tbody>
+        </table>
+        <div class="space-y-1 text-xs font-extrabold text-right tabular-nums">
+          <div>Subtotal: ${fmt(m.subtotal)}</div>
+          <div>Discount: -${fmt(m.disc)}</div>
+          <div>GST (${b.gstPct}%): +${fmt(m.gstAmt)}</div>
+          <div class="font-display text-lg font-black text-[#2f55ff]">Grand Total: ${fmt(m.grandTotal)}</div>
+          <div class="text-[#00a859]">Paid: ${fmt(m.advance)} | Balance: ${fmt(m.balance)}</div>
+        </div>
+      `;
+      document.getElementById('print-modal').classList.remove('hidden');
+      document.getElementById('print-modal').classList.add('flex');
+    }
+
+    function closePrintModal() {
+      document.getElementById('print-modal').classList.add('hidden');
+      document.getElementById('print-modal').classList.remove('flex');
+    }
+
+    // Boot
+    renderBillBook();
+    renderFinanceBook();
+  </script>
+</body>
+</html>

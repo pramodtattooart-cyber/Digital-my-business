@@ -76,6 +76,11 @@ export default function BusinessSystemPage() {
     const { toast } = useToast();
     const [entries, setEntries] = useState<BusinessEntry[]>([]);
     const [activeTab, setActiveTab] = useState('dashboard');
+    const [todayDisplay, setTodayDisplay] = useState('');
+
+    useEffect(() => {
+        setTodayDisplay(new Date().toLocaleDateString());
+    }, []);
     
     // Form State
     const [formData, setFormData] = useState({
@@ -272,7 +277,7 @@ export default function BusinessSystemPage() {
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-8">
                                         <div className="space-y-2">
                                             <Label className="text-[10px] font-black uppercase text-gray-500 tracking-widest">Entry Date</Label>
-                                            <Input readOnly value={new Date().toLocaleDateString()} className="bg-black/40 border-[#30363d] h-14 font-black italic text-blue-500" />
+                                            <Input readOnly value={todayDisplay} className="bg-black/40 border-[#30363d] h-14 font-black italic text-blue-500" />
                                         </div>
                                         <div className="space-y-2">
                                             <Label className="text-[10px] font-black uppercase text-gray-500 tracking-widest">Work Type</Label>
@@ -499,7 +504,7 @@ export default function BusinessSystemPage() {
                     </Tabs>
 
                     <div className="text-center opacity-30 pt-10 border-t border-[#30363d]">
-                        <p className="text-[8px] font-bold text-gray-700 uppercase tracking-[0.6em]">Powered by Supreme Hub • V3.0 PRO</p>
+                        <p className="text-[8px] font-bold text-gray-700 uppercase tracking-[0.6em]">Powered by Digital My Business</p>
                     </div>
 
                 </div>

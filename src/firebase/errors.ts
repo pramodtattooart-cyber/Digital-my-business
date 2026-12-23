@@ -1,6 +1,7 @@
 'use client';
 import { type User, getAuth } from 'firebase/auth';
 import { getApp, getApps } from 'firebase/app';
+import firebaseConfig from '../../firebase-applet-config.json';
 
 export type SecurityRuleContext = {
   path: string;
@@ -94,7 +95,7 @@ function buildRequestObject(context: SecurityRuleContext): SecurityRuleRequest {
   return {
     auth: authObject,
     method: context.operation,
-    path: `/databases/(default)/documents/${context.path}`,
+    path: `/databases/${firebaseConfig.firestoreDatabaseId || '(default)'}/documents/${context.path}`,
     resource: context.requestResourceData ? { data: context.requestResourceData } : undefined,
   };
 }

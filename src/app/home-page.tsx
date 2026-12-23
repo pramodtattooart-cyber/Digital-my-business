@@ -117,7 +117,7 @@ export default function HomePage() {
                       <div className="flex items-center justify-center sm:justify-start gap-2 sm:gap-3">
                         <Badge className="bg-[#00c853] text-black border-none font-black text-[6px] sm:text-[10px] px-3 sm:px-5 py-1 sm:py-2 rounded-lg sm:rounded-xl shadow-lg border-2 border-black">AUTHORIZED NODE ✓</Badge>
                       </div>
-                      <h1 className="text-xl sm:text-4xl lg:text-6xl font-black italic uppercase tracking-tighter text-foreground leading-none truncate">{businessDetails.name || 'SUPREME HUB'}</h1>
+                      <h1 className="text-xl sm:text-4xl lg:text-6xl font-black italic uppercase tracking-tighter text-foreground leading-none truncate">{businessDetails.name || 'DIGITAL MY BUSINESS'}</h1>
                       
                       <div className="flex items-center justify-center sm:justify-start gap-2 text-gray-500">
                           <MapPin className="w-3 h-3 sm:w-4 h-4 text-blue-500" />
@@ -141,7 +141,7 @@ export default function HomePage() {
           </div>
 
           <div className="text-center opacity-30 pt-32 border-t-[4px] border-black/5">
-              <p className="text-[10px] sm:text-sm font-black text-gray-500 uppercase tracking-[1.5em] italic leading-none">SUPREME HUB • UNIVERSAL PROTOCOL © 2026</p>
+              <p className="text-[10px] sm:text-sm font-black text-gray-500 uppercase tracking-[1.5em] italic leading-none">POWERED BY DIGITAL MY BUSINESS © 2026</p>
           </div>
         </div>
       </ScrollArea>

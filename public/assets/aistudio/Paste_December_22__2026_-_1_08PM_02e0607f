@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DUKAAN GO — Advance Sign Up & Login System</title>
+  <!-- Load Tailwind CSS for responsive layout helpers -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Load Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    /* Custom 3D Light-Shaded Brand Theme Variables */
+    :root {
+      --bg-canvas: #f4f7ff;
+      --bg-card: #ffffff;
+      --ink-main: #0f172a;
+      --ink-muted: #5b677d;
+      --sky: #0ea5e9;
+      --sky-deep: #0369a1;
+      --gold: #f59e0b;
+      --gold-deep: #b45309;
+      --pink: #ec4899;
+      --violet: #6366f1;
+      --ok: #10b981;
+      --border: #e2e8f0;
+      --shadow-3d-card: 0 18px 38px rgba(14, 165, 233, 0.12), 0 5px 0 #cbd5e1;
+      --shadow-3d-blue: 0 6px 0 #0369a1, 0 14px 26px rgba(14, 165, 233, 0.34);
+      --shadow-3d-gold: 0 6px 0 #b45309, 0 12px 22px rgba(245, 158, 11, 0.32);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background:
+        radial-gradient(circle at 8% 8%, rgba(14, 165, 233, 0.18), transparent 34%),
+        radial-gradient(circle at 92% 10%, rgba(236, 72, 153, 0.14), transparent 32%),
+        radial-gradient(circle at 50% 100%, rgba(245, 158, 11, 0.16), transparent 40%),
+        var(--bg-canvas);
+      color: var(--ink-main);
+      min-height: 100vh;
+    }
+
+    /* 3D Brand Header */
+    .brand-topbar {
+      background: linear-gradient(135deg, #0b132b 0%, #172554 55%, #1e1b4b 100%);
+      box-shadow: 0 18px 40px rgba(15, 23, 42, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    }
+
+    .dg-badge-outer {
+      background: linear-gradient(145deg, #38bdf8, #2563eb 55%, #ec4899);
+      box-shadow: 0 6px 0 #0c4a6e, 0 12px 24px rgba(56, 189, 248, 0.45);
+    }
+
+    .brand-wordmark {
+      background: linear-gradient(90deg, #7dd3fc 0%, #38bdf8 35%, #f9a8d4 68%, #fde047 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    /* 3D Cards & Interactive Surfaces */
+    .card-3d {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 26px;
+      box-shadow: var(--shadow-3d-card);
+    }
+
+    .btn-3d-primary {
+      background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+      box-shadow: var(--shadow-3d-blue);
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+    .btn-3d-primary:active {
+      transform: translateY(4px);
+      box-shadow: 0 2px 0 #0369a1, 0 6px 14px rgba(14, 165, 233, 0.3);
+    }
+
+    .btn-3d-gold {
+      background: linear-gradient(180deg, #fde047 0%, #f59e0b 100%);
+      box-shadow: var(--shadow-3d-gold);
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+    .btn-3d-gold:active:not(:disabled) {
+      transform: translateY(4px);
+      box-shadow: 0 2px 0 #b45309, 0 6px 12px rgba(245, 158, 11, 0.28);
+    }
+    .btn-3d-gold:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    .nav-pill-active {
+      background: linear-gradient(180deg, #fde047, #f59e0b);
+      color: #0f172a;
+      box-shadow: 0 4px 0 #b45309;
+    }
+
+    .tab-active {
+      background: #ffffff;
+      color: var(--sky-deep);
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08), 0 2px 0 #cbd5e1;
+    }
+
+    .provider-active {
+      border-color: var(--sky) !important;
+      background: linear-gradient(180deg, #f0f9ff 0%, #e0f2fe 100%) !important;
+      color: var(--sky-deep) !important;
+      box-shadow: 0 4px 0 #7dd3fc;
+    }
+
+    /* Form Controls */
+    .dg-input {
+      border: 2px solid #dbeafe;
+      background: #f8fafc;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+    }
+    .dg-input:focus {
+      outline: none;
+      border-color: var(--sky);
+      background: #ffffff;
+      box-shadow: 0 0 0 4px rgba(14, 165, 233, 0.16);
+    }
+    .dg-input:disabled {
+      background: #f1f5f9;
+      border-color: #cbd5e1;
+      color: #475569;
+      cursor: not-allowed;
+    }
+
+    /* Custom Scrollbar for Dispatch Log */
+    .log-scroll::-webkit-scrollbar { width: 6px; }
+    .log-scroll::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 99px; }
+    .log-scroll::-webkit-scrollbar-thumb { background: #bae6fd; border-radius: 99px; }
+
+    /* Toast Notification */
+    #toast {
+      transition: opacity 0.24s ease, transform 0.24s ease;
+    }
+
+    /* Google Account Chooser Modal Animation */
+    #googleModalBackdrop {
+      transition: opacity 0.2s ease;
+    }
+    #googleModalCard {
+      transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
+    }
+    .g-account-row:hover {
+      background: linear-gradient(90deg, #f0f9ff 0%, #fdf2f8 100%);
+      border-color: #7dd3fc;
+    }
+  </style>
+</head>
+<body class="p-4 sm:p-6 md:p-8 pb-16">
+  <div class="max-w-6xl mx-auto">
+
+    <!-- 1. TOP BRAND BAR -->
+    <header class="brand-topbar rounded-3xl p-4 sm:p-5 mb-6 flex flex-wrap items-center justify-between gap-4 text-white">
+      <div class="flex items-center gap-3.5">
+        <!-- Bold 3D DG Badge -->
+        <div class="dg-badge-outer w-14 h-14 sm:w-16 sm:h-16 rounded-2xl p-[3px] flex-shrink-0">
+          <div class="w-full h-full rounded-[13px] bg-[#090d16] flex items-center justify-center font-black text-xl sm:text-2xl text-[#fbbf24] tracking-tight">
+            DG
+          </div>
+        </div>
+        <div>
+          <h1 class="brand-wordmark font-black text-2xl sm:text-3xl tracking-wide leading-none">
+            DUKAAN GO
+          </h1>
+          <p class="text-[11px] sm:text-xs font-extrabold tracking-[0.2em] text-sky-200 uppercase mt-1.5">
+            Digital My Business
+          </p>
+        </div>
+      </div>
+
+      <!-- Two View Tabs -->
+      <nav class="flex flex-wrap gap-2.5" aria-label="Primary views">
+        <button
+          id="navAuth"
+          type="button"
+          onclick="switchView('auth')"
+          class="nav-pill-active px-4 py-2.5 rounded-2xl text-sm font-extrabold transition-transform active:translate-y-0.5 cursor-pointer"
+        >
+          Sign Up / Login
+        </button>
+        <button
+          id="navProfile"
+          type="button"
+          onclick="switchView('profile')"
+          class="bg-white/10 hover:bg-white/20 border border-white/20 text-slate-100 px-4 py-2.5 rounded-2xl text-sm font-extrabold transition-transform active:translate-y-0.5 cursor-pointer"
+        >
+          Vendor Profile &amp; Referral
+        </button>
+      </nav>
+    </header>
+
+    <!-- 2. AUTH VIEW (MAIN GRID) -->
+    <main id="viewAuth" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- Left Card: Advance Sign Up & Login Studio -->
+      <section class="card-3d lg:col-span-7 p-5 sm:p-7">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+          <div>
+            <h2 class="text-xl sm:text-2xl font-black text-slate-900">
+              Advance Sign Up &amp; Login Studio
+            </h2>
+            <p class="text-xs sm:text-sm text-slate-500 mt-1">
+              Manual, Gmail और Mobile — तीनों तरीकों से अकाउंट क्रिएट व लॉगिन करें
+            </p>
+          </div>
+          <span class="px-3 py-1.5 rounded-full text-[11px] font-extrabold border border-sky-200 bg-gradient-to-r from-sky-100 to-pink-100 text-sky-800">
+            3D Light Theme
+          </span>
+        </div>
+
+        <!-- 3 Action Tabs -->
+        <div class="grid grid-cols-3 gap-2 bg-slate-100 p-1.5 rounded-2xl mb-4">
+          <button
+            id="tabManualSignup"
+            type="button"
+            onclick="setAuthTab('manual_signup')"
+            class="tab-active py-2.5 px-2 rounded-xl text-xs sm:text-sm font-extrabold transition-all cursor-pointer"
+          >
+            Manual Sign Up
+          </button>
+          <button
+            id="tabLogin"
+            type="button"
+            onclick="setAuthTab('login')"
+            class="py-2.5 px-2 rounded-xl text-xs sm:text-sm font-extrabold text-slate-600 hover:text-slate-900 transition-all cursor-pointer"
+          >
+            Smart Login
+          </button>
+          <button
+            id="tabPasswordReset"
+            type="button"
+            onclick="setAuthTab('password_dispatch')"
+            class="py-2.5 px-2 rounded-xl text-xs sm:text-sm font-extrabold text-slate-600 hover:text-slate-900 transition-all cursor-pointer"
+          >
+            Create / Send Pass
+          </button>
+        </div>
+
+        <!-- 2 Provider Mode Chips -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+          <button
+            id="modeGmail"
+            type="button"
+            onclick="setProvider('gmail', true)"
+            class="provider-active border-2 border-slate-200 bg-slate-50 rounded-2xl py-3 px-4 text-sm font-extrabold text-slate-800 flex items-center justify-center gap-2 transition-all cursor-pointer"
+          >
+            <span>📧</span>
+            <span>Gmail से (Mail Only)</span>
+          </button>
+          <button
+            id="modeMobile"
+            type="button"
+            onclick="setProvider('mobile')"
+            class="border-2 border-slate-200 bg-slate-50 rounded-2xl py-3 px-4 text-sm font-extrabold text-slate-800 flex items-center justify-center gap-2 transition-all cursor-pointer"
+          >
+            <span>📱</span>
+            <span>Mobile + Mail से (SMS + Mail)</span>
+          </button>
+        </div>
+
+        <!-- 1-Click Continue with Google / Gmail Button -->
+        <button
+          type="button"
+          onclick="openGoogleChooser()"
+          class="w-full mb-5 rounded-2xl py-3 px-4 bg-white border-2 border-slate-200 hover:border-sky-400 shadow-sm hover:shadow-md flex items-center justify-center gap-3 text-sm font-extrabold text-slate-800 transition-all active:translate-y-0.5 cursor-pointer"
+        >
+          <svg class="w-5 h-5 flex-shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.6 3.9-5.5 3.9-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.4 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.8 9.1-9.2 0-.6-.1-1.1-.2-1.6H12z"/>
+            <path fill="#34A853" d="M3.6 7.3l3.2 2.3C7.7 7.4 9.7 6 12 6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.4 14.6 2.5 12 2.5c-3.8 0-7 2.2-8.4 4.8z"/>
+            <path fill="#FBBC05" d="M12 21.5c2.5 0 4.6-.8 6.2-2.2l-2.9-2.4c-.8.6-1.9 1-3.3 1-3.8 0-5.2-2.6-5.5-3.9l-3.2 2.5c1.5 3 4.6 5 8.7 5z"/>
+            <path fill="#4285F4" d="M21.1 12.3c0-.6-.1-1.1-.2-1.6H12v3.9h5.5c-.3 1.4-1.1 2.4-2.2 3.1l2.9 2.4c1.7-1.6 2.9-4.1 2.9-7.8z"/>
+          </svg>
+          <span>Continue with Google / Gmail (Auto Create Account)</span>
+          <span class="hidden sm:inline-block text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">1-CLICK</span>
+        </button>
+
+        <!-- Auth Form -->
+        <form id="authForm" onsubmit="handleAuthSubmit(event)" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
+            <!-- Vendor Name -->
+            <div id="grpVendorName" class="flex flex-col gap-1.5">
+              <label for="vendorName" class="text-xs font-extrabold text-slate-700 flex items-center justify-between">
+                <span>Vendor / Business Name</span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-sky-100 text-sky-700">Required</span>
+              </label>
+              <input
+                id="vendorName"
+                type="text"
+                placeholder="उदा. Sharma Kirana & Mart"
+                class="dg-input rounded-2xl px-3.5 py-3 text-sm font-semibold text-slate-900"
+              />
+            </div>
+
+            <!-- Business Type -->
+            <div id="grpCategory" class="flex flex-col gap-1.5">
+              <label for="businessType" class="text-xs font-extrabold text-slate-700">
+                Business Type
+              </label>
+              <select
+                id="businessType"
+                class="dg-input rounded-2xl px-3.5 py-3 text-sm font-semibold text-slate-900"
+              >
+                <option value="Retail / Product Store">Retail / Product Store</option>
+                <option value="Service Sector / Salon">Service Sector / Salon</option>
+                <option value="Multi-Branch Vendor">Multi-Branch Vendor</option>
+              </select>
+            </div>
+
+            <!-- Gmail ID -->
+            <div id="grpEmail" class="flex flex-col gap-1.5">
+              <label for="emailInput" class="text-xs font-extrabold text-slate-700 flex items-center justify-between">
+                <span>Gmail ID</span>
+                <span id="emailRuleTag" class="text-[10px] px-2 py-0.5 rounded-full bg-pink-100 text-pink-700">Mail Alert</span>
+              </label>
+              <input
+                id="emailInput"
+                type="email"
+                placeholder="vendor@gmail.com"
+                class="dg-input rounded-2xl px-3.5 py-3 text-sm font-semibold text-slate-900"
+              />
+            </div>
+
+            <!-- Mobile Number -->
+            <div id="grpMobile" class="flex flex-col gap-1.5">
+              <label for="mobileInput" class="text-xs font-extrabold text-slate-700 flex items-center justify-between">
+                <span>Mobile Number</span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">SMS + Mail</span>
+              </label>
+              <input
+                id="mobileInput"
+                type="tel"
+                placeholder="+91 98765 43210"
+                class="dg-input rounded-2xl px-3.5 py-3 text-sm font-semibold text-slate-900"
+              />
+            </div>
+
+            <!-- Password -->
+            <div id="grpPassword" class="flex flex-col gap-1.5">
+              <label for="passwordInput" class="text-xs font-extrabold text-slate-700 flex items-center justify-between">
+                <span>Create / Enter Password</span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-sky-100 text-sky-700">Auto Send</span>
+              </label>
+              <input
+                id="passwordInput"
+                type="password"
+                placeholder="कम से कम 4 अक्षर"
+                class="dg-input rounded-2xl px-3.5 py-3 text-sm font-semibold text-slate-900"
+              />
+            </div>
+
+            <!-- Referral ID (Optional) -->
+            <div id="grpReferral" class="flex flex-col gap-1.5">
+              <label for="referralInput" class="text-xs font-extrabold text-slate-700 flex items-center justify-between">
+                <span>Referral ID</span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">Add Later in Profile</span>
+              </label>
+              <input
+                id="referralInput"
+                type="text"
+                placeholder="उदा. DG-MUM-108 (Optional)"
+                class="dg-input rounded-2xl px-3.5 py-3 text-sm font-semibold text-slate-900 uppercase"
+              />
+            </div>
+          </div>
+
+          <!-- Live Dispatch Preview Banner -->
+          <div class="rounded-2xl p-3.5 border-2 border-dashed border-amber-400 bg-gradient-to-r from-amber-50 via-pink-50 to-sky-50 flex flex-wrap items-center justify-between gap-2">
+            <p id="dispatchText" class="text-xs sm:text-sm font-bold text-amber-900">
+              ✉️ Gmail मोड: पासवर्ड / लॉगिन अलर्ट डाले गए Gmail पर भेजा जाएगा।
+            </p>
+            <span id="dispatchChannelBadge" class="font-mono text-[11px] font-extrabold bg-slate-900 text-amber-300 px-2.5 py-1 rounded-lg">
+              MAIL ONLY
+            </span>
+          </div>
+
+          <!-- 3D Primary Submit Button -->
+          <button
+            id="submitAuthBtn"
+            type="submit"
+            class="btn-3d-primary w-full py-4 px-5 rounded-2xl text-white font-black text-sm sm:text-base cursor-pointer"
+          >
+            🚀 Create Account &amp; Send Credentials
+          </button>
+        </form>
+      </section>
+
+      <!-- 3. RIGHT COLUMN: Live Dispatch Log & Referral Rule Summary -->
+      <aside class="lg:col-span-5 flex flex-col gap-6">
+
+        <!-- Live Mail & SMS Dispatch Log -->
+        <div class="card-3d p-5 sm:p-6">
+          <div class="flex items-center justify-between gap-2 mb-4">
+            <h3 class="text-lg font-black text-slate-900">
+              Live Mail &amp; SMS Dispatch Log
+            </h3>
+            <span id="logCount" class="px-3 py-1 rounded-full text-xs font-extrabold bg-sky-100 text-sky-800 border border-sky-200">
+              0 Sent
+            </span>
+          </div>
+
+          <div id="dispatchLog" class="log-scroll flex flex-col gap-3 max-h-[340px] overflow-y-auto pr-1">
+            <div class="rounded-2xl p-3.5 bg-slate-50 border border-slate-200 border-l-[5px] border-l-sky-500">
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <span class="text-xs font-extrabold text-slate-900">System Ready</span>
+                <span class="font-mono text-[11px] font-bold bg-slate-900 text-amber-300 px-2 py-0.5 rounded-md">IDLE</span>
+              </div>
+              <p class="text-xs text-slate-600 leading-relaxed">
+                जैसे ही आप साइनअप, पासवर्ड क्रिएट या लॉगिन करेंगे, यहाँ Gmail / Mobile + Mail डिस्पैच रिकॉर्ड टोकन के साथ दिखेगा।
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Referral Rule Summary Card -->
+        <div class="card-3d p-5 sm:p-6">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <h3 class="text-lg font-black text-slate-900">
+              Referral Rule Summary
+            </h3>
+            <span class="px-3 py-1 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200">
+              One-Time Lock
+            </span>
+          </div>
+          <ul class="space-y-2.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
+            <li class="flex items-start gap-2">
+              <span class="text-sky-600 font-black">1.</span>
+              <span><strong>Sign Up</strong> के समय Referral ID डालें तो अकाउंट के साथ तुरंत जुड़ और लॉक हो जाएगी।</span>
+            </li>
+            <li class="flex items-start gap-2">
+              <span class="text-amber-600 font-black">2.</span>
+              <span>यदि साइनअप में खाली छोड़ दें, तो लॉगिन के बाद <strong>Vendor Profile</strong> से बाद में ऐड कर सकते हैं।</span>
+            </li>
+            <li class="flex items-start gap-2">
+              <span class="text-pink-600 font-black">3.</span>
+              <span>एक बार Referral ID सेव होने पर इनपुट और बटन <strong>Lock</strong> हो जाते हैं ताकि ओवरराइट न हो सके।</span>
+            </li>
+          </ul>
+        </div>
+      </aside>
+    </main>
+
+    <!-- 4. VENDOR PROFILE & REFERRAL VIEW -->
+    <section id="viewProfile" class="hidden">
+      <div class="card-3d p-5 sm:p-7">
+
+        <!-- Active Vendor Banner -->
+        <div class="rounded-3xl p-5 sm:p-6 mb-6 text-white flex flex-wrap items-center justify-between gap-4 bg-gradient-to-r from-sky-600 via-indigo-600 to-pink-500 shadow-lg">
+          <div class="flex items-center gap-4">
+            <div
+              id="profAvatar"
+              class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white/20 border-2 border-white/50 flex items-center justify-center font-black text-xl sm:text-2xl text-amber-200 shadow-md flex-shrink-0"
+            >
+              DG
+            </div>
+            <div>
+              <p class="text-[11px] font-extrabold uppercase tracking-widest text-sky-100">
+                Active Vendor Account
+              </p>
+              <h2 id="profName" class="text-2xl sm:text-3xl font-black mt-0.5">
+                DukaanGo Demo Vendor
+              </h2>
+              <p id="profMeta" class="text-xs sm:text-sm text-white/95 font-medium mt-1.5">
+                📧 Not Set &nbsp;|&nbsp; 📱 Not Set &nbsp;|&nbsp; 🏷️ Retail / Product Store
+              </p>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span
+              id="profRefBadge"
+              class="px-4 py-2 rounded-full text-xs sm:text-sm font-black bg-white/20 border border-white/40 backdrop-blur-sm"
+            >
+              Referral: Not Added Yet
+            </span>
+            <button
+              type="button"
+              onclick="signOutAndSwitch()"
+              class="px-4 py-2 rounded-full text-xs sm:text-sm font-black bg-slate-900/75 hover:bg-slate-900 border border-white/30 text-amber-200 cursor-pointer transition-colors"
+            >
+              ⇄ Sign Out / Switch Gmail
+            </button>
+          </div>
+        </div>
+
+        <!-- Profile Action Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+
+          <!-- Add Referral ID from Profile -->
+          <div class="rounded-2xl p-5 bg-slate-50 border border-slate-200 flex flex-col justify-between">
+            <div>
+              <h3 class="text-lg font-black text-slate-900 mb-1.5">
+                Add Referral ID from Profile
+              </h3>
+              <p class="text-xs sm:text-sm text-slate-600 mb-4 leading-relaxed">
+                यदि साइनअप के समय Referral ID नहीं डाली थी, तो यहाँ से वेंडर की Referral ID जोड़ें। सेव होने के बाद यह लॉक हो जाएगी।
+              </p>
+
+              <div class="flex flex-col gap-1.5">
+                <label for="profileRefInput" class="text-xs font-extrabold text-slate-700">
+                  Vendor Referral ID
+                </label>
+                <input
+                  id="profileRefInput"
+                  type="text"
+                  placeholder="उदा. DG-PARTNER-777"
+                  class="dg-input rounded-2xl px-3.5 py-3 text-sm font-semibold text-slate-900 uppercase"
+                />
+              </div>
+            </div>
+
+            <div class="mt-5 flex flex-wrap gap-3">
+              <button
+                id="saveProfileRefBtn"
+                type="button"
+                onclick="saveProfileReferral()"
+                class="btn-3d-gold px-5 py-3 rounded-2xl text-slate-900 text-sm font-black cursor-pointer"
+              >
+                Save Referral ID
+              </button>
+              <button
+                type="button"
+                onclick="switchView('auth')"
+                class="px-5 py-3 rounded-2xl text-sm font-extrabold border-2 border-slate-300 bg-white text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                Back to Auth
+              </button>
+            </div>
+          </div>
+
+          <!-- Credential Notification Status -->
+          <div class="rounded-2xl p-5 bg-slate-50 border border-slate-200">
+            <h3 class="text-lg font-black text-slate-900 mb-1.5">
+              Credential Notification Status
+            </h3>
+            <p class="text-xs sm:text-sm text-slate-600 mb-4">
+              अंतिम पासवर्ड / लॉगिन डिस्पैच और सक्रिय अलर्ट चैनल:
+            </p>
+            <div class="space-y-3 text-sm font-bold text-slate-800">
+              <div class="flex items-center justify-between bg-white p-3 rounded-xl border border-slate-200">
+                <span>📧 Gmail Alert Channel</span>
+                <span class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700">Ready</span>
+              </div>
+              <div class="flex items-center justify-between bg-white p-3 rounded-xl border border-slate-200">
+                <span>📱 Mobile + Mail Dual Alert</span>
+                <span class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">Active</span>
+              </div>
+              <div class="flex items-center justify-between bg-white p-3 rounded-xl border border-slate-200">
+                <span>🔑 Last Password Token</span>
+                <span id="profToken" class="font-mono text-xs font-extrabold bg-slate-900 text-amber-300 px-3 py-1 rounded-lg">NONE</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- GOOGLE ACCOUNT CHOOSER MODAL -->
+  <div
+    id="googleModalBackdrop"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm opacity-0"
+    onclick="handleBackdropClick(event)"
+  >
+    <div
+      id="googleModalCard"
+      class="w-full max-w-md bg-white rounded-3xl border border-slate-200 shadow-2xl overflow-hidden scale-95 opacity-0"
+    >
+      <!-- Modal Header -->
+      <div class="px-6 pt-6 pb-4 text-center border-b border-slate-100">
+        <div class="flex items-center justify-center gap-2 mb-3">
+          <svg class="w-7 h-7" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.6 3.9-5.5 3.9-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.4 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.8 9.1-9.2 0-.6-.1-1.1-.2-1.6H12z"/>
+            <path fill="#34A853" d="M3.6 7.3l3.2 2.3C7.7 7.4 9.7 6 12 6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.4 14.6 2.5 12 2.5c-3.8 0-7 2.2-8.4 4.8z"/>
+            <path fill="#FBBC05" d="M12 21.5c2.5 0 4.6-.8 6.2-2.2l-2.9-2.4c-.8.6-1.9 1-3.3 1-3.8 0-5.2-2.6-5.5-3.9l-3.2 2.5c1.5 3 4.6 5 8.7 5z"/>
+            <path fill="#4285F4" d="M21.1 12.3c0-.6-.1-1.1-.2-1.6H12v3.9h5.5c-.3 1.4-1.1 2.4-2.2 3.1l2.9 2.4c1.7-1.6 2.9-4.1 2.9-7.8z"/>
+          </svg>
+          <span class="text-lg font-black text-slate-900">Sign in with Google</span>
+        </div>
+        <h3 class="text-xl font-black text-slate-900">Choose an account</h3>
+        <p class="text-xs sm:text-sm text-slate-500 mt-1">
+          to continue to <strong class="text-sky-600">DUKAAN GO</strong> — क्लिक करते ही अकाउंट ऑटो-क्रिएट हो जाएगा
+        </p>
+      </div>
+
+      <!-- Account List -->
+      <div class="p-4 space-y-2.5 max-h-[300px] overflow-y-auto" id="googleAccountsList">
+        <!-- Populated by JS -->
+      </div>
+
+      <!-- Use Another Account Section -->
+      <div class="px-5 pb-5 pt-2 border-t border-slate-100 bg-slate-50/70">
+        <button
+          id="toggleCustomGmailBtn"
+          type="button"
+          onclick="toggleCustomGmailForm()"
+          class="w-full py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold text-sky-700 hover:bg-sky-100/70 flex items-center justify-center gap-2 transition-colors cursor-pointer"
+        >
+          <span>➕</span>
+          <span>Use another account (नया Gmail डालें)</span>
+        </button>
+
+        <form id="customGmailForm" onsubmit="submitCustomGmail(event)" class="hidden mt-3 space-y-2.5">
+          <input
+            id="customGmailInput"
+            type="email"
+            placeholder="अपना Gmail डालें (उदा. myshop@gmail.com)"
+            class="dg-input w-full rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-900"
+          />
+          <button
+            type="submit"
+            class="btn-3d-primary w-full py-2.5 rounded-xl text-white text-xs sm:text-sm font-black cursor-pointer"
+          >
+            Auto-Create Account with This Gmail
+          </button>
+        </form>
+
+        <div class="mt-3 flex justify-end">
+          <button
+            type="button"
+            onclick="closeGoogleChooser()"
+            class="px-4 py-1.5 rounded-xl text-xs font-extrabold text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 cursor-pointer"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div
+    id="toast"
+    role="status"
+    aria-live="polite"
+    class="fixed bottom-5 right-5 z-50 bg-slate-900 text-white px-5 py-3.5 rounded-2xl text-sm font-extrabold shadow-2xl opacity-0 translate-y-4 pointer-events-none"
+  ></div>
+
+  <script>
+    // Application State
+    const state = {
+      view: 'auth',
+      tab: 'manual_signup', // 'manual_signup' | 'login' | 'password_dispatch'
+      provider: 'gmail',    // 'gmail' | 'mobile'
+      logs: [],
+      vendor: {
+        name: 'DukaanGo Demo Vendor',
+        type: 'Retail / Product Store',
+        email: '',
+        mobile: '',
+        avatar: 'DG',
+        referralId: '',
+        referralLocked: false,
+        lastToken: 'NONE'
+      }
+    };
+
+    // Demo Gmail accounts displayed in the Google Account Chooser Modal
+    const googleAccounts = [
+      {
+        name: 'Sharma Mart',
+        email: 'sharma.mart@gmail.com',
+        initials: 'SM',
+        color: 'from-sky-500 to-blue-600'
+      },
+      {
+        name: 'Rajesh DukaanGo',
+        email: 'rajesh.dukaango@gmail.com',
+        initials: 'RD',
+        color: 'from-amber-400 to-orange-500'
+      },
+      {
+        name: 'Sharma Kirana Contact',
+        email: 'contact.sharmakirana@gmail.com',
+        initials: 'SK',
+        color: 'from-pink-500 to-purple-600'
+      }
+    ];
+
+    let toastTimer = null;
+
+    // Show Toast Notification (never uses alert)
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      toast.textContent = message;
+      toast.classList.remove('opacity-0', 'translate-y-4');
+      toast.classList.add('opacity-100', 'translate-y-0');
+
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', 'translate-y-4');
+      }, 2800);
+    }
+
+    // Switch between Auth View and Vendor Profile View
+    function switchView(view) {
+      state.view = view;
+      document.getElementById('viewAuth').classList.toggle('hidden', view !== 'auth');
+      document.getElementById('viewProfile').classList.toggle('hidden', view !== 'profile');
+
+      const navAuth = document.getElementById('navAuth');
+      const navProfile = document.getElementById('navProfile');
+
+      if (view === 'auth') {
+        navAuth.className = 'nav-pill-active px-4 py-2.5 rounded-2xl text-sm font-extrabold transition-transform active:translate-y-0.5 cursor-pointer';
+        navProfile.className = 'bg-white/10 hover:bg-white/20 border border-white/20 text-slate-100 px-4 py-2.5 rounded-2xl text-sm font-extrabold transition-transform active:translate-y-0.5 cursor-pointer';
+      } else {
+        navProfile.className = 'nav-pill-active px-4 py-2.5 rounded-2xl text-sm font-extrabold transition-transform active:translate-y-0.5 cursor-pointer';
+        navAuth.className = 'bg-white/10 hover:bg-white/20 border border-white/20 text-slate-100 px-4 py-2.5 rounded-2xl text-sm font-extrabold transition-transform active:translate-y-0.5 cursor-pointer';
+      }
+
+      renderProfile();
+    }
+
+    // Switch Auth Action Tab
+    function setAuthTab(tab) {
+      state.tab = tab;
+      const tabs = [
+        { id: 'tabManualSignup', key: 'manual_signup' },
+        { id: 'tabLogin', key: 'login' },
+        { id: 'tabPasswordReset', key: 'password_dispatch' }
+      ];
+
+      tabs.forEach(t => {
+        const el = document.getElementById(t.id);
+        if (t.key === tab) {
+          el.classList.add('tab-active');
+          el.classList.remove('text-slate-600');
+        } else {
+          el.classList.remove('tab-active');
+          el.classList.add('text-slate-600');
+        }
+      });
+
+      const isSignup = tab === 'manual_signup';
+      document.getElementById('grpVendorName').classList.toggle('hidden', !isSignup);
+      document.getElementById('grpCategory').classList.toggle('hidden', !isSignup);
+      document.getElementById('grpReferral').classList.toggle('hidden', !isSignup);
+
+      const submitBtn = document.getElementById('submitAuthBtn');
+      if (tab === 'manual_signup') submitBtn.textContent = '🚀 Create Account & Send Credentials';
+      if (tab === 'login') submitBtn.textContent = '🔐 Login & Dispatch Alert';
+      if (tab === 'password_dispatch') submitBtn.textContent = '✉️ Create Password & Send Mail / SMS';
+
+      updateDispatchPreview();
+    }
+
+    // Switch Provider Mode (Gmail Only vs Mobile + Mail)
+    function setProvider(provider, openChooser = false) {
+      state.provider = provider;
+      document.getElementById('modeGmail').classList.toggle('provider-active', provider === 'gmail');
+      document.getElementById('modeMobile').classList.toggle('provider-active', provider === 'mobile');
+      updateDispatchPreview();
+      if (provider === 'gmail' && openChooser) {
+        openGoogleChooser();
+      }
+    }
+
+    // Build initials from a name or email
+    function getInitials(label) {
+      const cleaned = (label || 'DG').replace(/[^a-zA-Z\s]/g, ' ').trim();
+      const parts = cleaned.split(/\s+/).filter(Boolean);
+      if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+      return cleaned.slice(0, 2).toUpperCase() || 'DG';
+    }
+
+    // Render demo Gmail accounts inside the Google Account Chooser Modal
+    function renderGoogleAccounts() {
+      const list = document.getElementById('googleAccountsList');
+      list.innerHTML = googleAccounts.map(acc => `
+        <button
+          type="button"
+          onclick="selectGoogleAccount('${acc.name.replace(/'/g, "\\'")}', '${acc.email.replace(/'/g, "\\'")}', '${acc.initials}')"
+          class="g-account-row w-full text-left p-3 rounded-2xl border-2 border-slate-100 bg-white flex items-center gap-3.5 transition-all cursor-pointer"
+        >
+          <div class="w-11 h-11 rounded-full bg-gradient-to-br ${acc.color} text-white font-black text-sm flex items-center justify-center flex-shrink-0 shadow-sm">
+            ${acc.initials}
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="text-sm font-extrabold text-slate-900 truncate">${acc.name}</div>
+            <div class="text-xs font-medium text-slate-500 truncate">${acc.email}</div>
+          </div>
+          <span class="text-[11px] font-extrabold text-sky-600 bg-sky-50 px-2.5 py-1 rounded-full flex-shrink-0">
+            Select →
+          </span>
+        </button>
+      `).join('');
+    }
+
+    // Open Google Account Chooser Modal
+    function openGoogleChooser() {
+      renderGoogleAccounts();
+      const backdrop = document.getElementById('googleModalBackdrop');
+      const card = document.getElementById('googleModalCard');
+      backdrop.classList.remove('hidden');
+      backdrop.classList.add('flex');
+      requestAnimationFrame(() => {
+        backdrop.classList.remove('opacity-0');
+        backdrop.classList.add('opacity-100');
+        card.classList.remove('scale-95', 'opacity-0');
+        card.classList.add('scale-100', 'opacity-100');
+      });
+    }
+
+    // Close Google Account Chooser Modal
+    function closeGoogleChooser() {
+      const backdrop = document.getElementById('googleModalBackdrop');
+      const card = document.getElementById('googleModalCard');
+      backdrop.classList.remove('opacity-100');
+      backdrop.classList.add('opacity-0');
+      card.classList.remove('scale-100', 'opacity-100');
+      card.classList.add('scale-95', 'opacity-0');
+      setTimeout(() => {
+        backdrop.classList.add('hidden');
+        backdrop.classList.remove('flex');
+        document.getElementById('customGmailForm').classList.add('hidden');
+        document.getElementById('customGmailInput').value = '';
+      }, 180);
+    }
+
+    function handleBackdropClick(event) {
+      if (event.target.id === 'googleModalBackdrop') {
+        closeGoogleChooser();
+      }
+    }
+
+    function toggleCustomGmailForm() {
+      const form = document.getElementById('customGmailForm');
+      form.classList.toggle('hidden');
+      if (!form.classList.contains('hidden')) {
+        document.getElementById('customGmailInput').focus();
+      }
+    }
+
+    // Handle custom Gmail submission inside the chooser modal
+    function submitCustomGmail(event) {
+      event.preventDefault();
+      const email = document.getElementById('customGmailInput').value.trim().toLowerCase();
+      if (!email || !email.includes('@')) {
+        showToast('कृपया सही Gmail ID दर्ज करें।');
+        return;
+      }
+      const rawName = email.split('@')[0].replace(/[._-]+/g, ' ');
+      const derivedName = rawName
+        .split(' ')
+        .filter(Boolean)
+        .map(w => w[0].toUpperCase() + w.slice(1))
+        .join(' ') || 'DukaanGo Vendor';
+      selectGoogleAccount(derivedName, email, getInitials(derivedName));
+    }
+
+    // Automatically create account when any Gmail account is selected
+    function selectGoogleAccount(name, email, initials) {
+      const token = 'DG-G-' + Math.floor(100000 + Math.random() * 900000);
+
+      state.vendor.name = name;
+      state.vendor.email = email;
+      state.vendor.avatar = initials || getInitials(name);
+      state.vendor.lastToken = token;
+
+      // Also sync auth form fields
+      document.getElementById('vendorName').value = name;
+      document.getElementById('emailInput').value = email;
+
+      const timestamp = new Date().toLocaleTimeString('hi-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      state.logs.unshift({
+        time: timestamp,
+        action: 'Google Auto Sign Up',
+        targets: `Welcome Mail → ${email}`,
+        token,
+        isDual: false,
+        refNote: state.vendor.referralId
+          ? `Referral: ${state.vendor.referralId} (Locked)`
+          : 'Referral: Pending (Add Later in Profile)'
+      });
+
+      renderLogs();
+      renderProfile();
+      closeGoogleChooser();
+      switchView('profile');
+      showToast('Account auto-created via Gmail!');
+    }
+
+    // Sign Out / Switch Gmail Account
+    function signOutAndSwitch() {
+      state.vendor = {
+        name: 'DukaanGo Demo Vendor',
+        type: 'Retail / Product Store',
+        email: '',
+        mobile: '',
+        avatar: 'DG',
+        referralId: '',
+        referralLocked: false,
+        lastToken: 'NONE'
+      };
+      document.getElementById('authForm').reset();
+      switchView('auth');
+      setProvider('gmail', true);
+      showToast('Signed out — कृपया नया Gmail अकाउंट चुनें।');
+    }
+
+    // Update Live Dispatch Preview Banner
+    function updateDispatchPreview() {
+      const textEl = document.getElementById('dispatchText');
+      const badgeEl = document.getElementById('dispatchChannelBadge');
+      if (state.provider === 'gmail') {
+        textEl.textContent = '✉️ Gmail मोड: पासवर्ड / लॉगिन अलर्ट डाले गए Gmail पर भेजा जाएगा।';
+        badgeEl.textContent = 'MAIL ONLY';
+      } else {
+        textEl.textContent = '📱 Mobile मोड: पासवर्ड / लॉगिन अलर्ट Mobile SMS और Linked Mail दोनों पर भेजा जाएगा।';
+        badgeEl.textContent = 'SMS + MAIL';
+      }
+    }
+
+    // Handle Form Submission
+    function handleAuthSubmit(event) {
+      event.preventDefault();
+
+      const name = document.getElementById('vendorName').value.trim() || state.vendor.name || 'DukaanGo Vendor';
+      const type = document.getElementById('businessType').value;
+      const email = document.getElementById('emailInput').value.trim();
+      const mobile = document.getElementById('mobileInput').value.trim();
+      const password = document.getElementById('passwordInput').value.trim();
+      const referral = document.getElementById('referralInput').value.trim().toUpperCase();
+
+      if (state.provider === 'gmail' && !email) {
+        showToast('कृपया Gmail ID डालें।');
+        return;
+      }
+      if (state.provider === 'mobile' && !mobile) {
+        showToast('कृपया Mobile Number डालें।');
+        return;
+      }
+      if (!password || password.length < 4) {
+        showToast('कृपया कम से कम 4 अक्षरों का पासवर्ड डालें।');
+        return;
+      }
+
+      const token = 'DG-' + Math.floor(100000 + Math.random() * 900000);
+      const targets = state.provider === 'gmail'
+        ? `Mail → ${email}`
+        : `SMS → ${mobile}  &  Mail → ${email || 'Linked Gmail'}`;
+
+      // Update active vendor state
+      if (state.tab === 'manual_signup') {
+        state.vendor.name = name;
+        state.vendor.type = type;
+        state.vendor.avatar = getInitials(name);
+      }
+      if (email) state.vendor.email = email;
+      if (mobile) state.vendor.mobile = mobile;
+      state.vendor.lastToken = token;
+
+      // Save & lock referral if provided during signup and not yet locked
+      if (state.tab === 'manual_signup' && referral && !state.vendor.referralLocked) {
+        state.vendor.referralId = referral;
+        state.vendor.referralLocked = true;
+      }
+
+      const actionLabel =
+        state.tab === 'manual_signup' ? 'Manual Sign Up' :
+        state.tab === 'login' ? 'Smart Login' : 'Password Created';
+
+      const timestamp = new Date().toLocaleTimeString('hi-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+      state.logs.unshift({
+        time: timestamp,
+        action: actionLabel,
+        targets,
+        token,
+        isDual: state.provider === 'mobile',
+        refNote: state.vendor.referralId
+          ? `Referral: ${state.vendor.referralId} (Locked)`
+          : 'Referral: Pending (Add Later in Profile)'
+      });
+
+      renderLogs();
+      renderProfile();
+      showToast(`${actionLabel} सफल! टोकन ${token} डिस्पैच हुआ।`);
+    }
+
+    // Render Dispatch Log List
+    function renderLogs() {
+      const container = document.getElementById('dispatchLog');
+      document.getElementById('logCount').textContent = `${state.logs.length} Sent`;
+
+      if (!state.logs.length) return;
+
+      container.innerHTML = state.logs.map(item => `
+        <div class="rounded-2xl p-3.5 border border-slate-200 border-l-[5px] ${item.isDual ? 'bg-amber-50/70 border-l-amber-500' : 'bg-pink-50/60 border-l-pink-500'}">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <span class="text-xs font-extrabold text-slate-900">${item.action} • ${item.time}</span>
+            <span class="font-mono text-[11px] font-bold bg-slate-900 text-amber-300 px-2 py-0.5 rounded-md">${item.token}</span>
+          </div>
+          <p class="text-xs font-bold text-slate-800 break-words">${item.targets}</p>
+          <p class="text-[11px] font-semibold text-slate-500 mt-1">${item.refNote}</p>
+        </div>
+      `).join('');
+    }
+
+    // Render Vendor Profile & Referral Lock State
+    function renderProfile() {
+      const v = state.vendor;
+      document.getElementById('profAvatar').textContent = v.avatar || getInitials(v.name);
+      document.getElementById('profName').textContent = v.name;
+      document.getElementById('profMeta').innerHTML =
+        `📧 ${v.email || 'Not Set'} &nbsp;|&nbsp; 📱 ${v.mobile || 'Not Set'} &nbsp;|&nbsp; 🏷️ ${v.type}`;
+
+      const badge = document.getElementById('profRefBadge');
+      const input = document.getElementById('profileRefInput');
+      const btn = document.getElementById('saveProfileRefBtn');
+
+      if (v.referralLocked && v.referralId) {
+        badge.textContent = `Referral: ${v.referralId} (Locked)`;
+        input.value = v.referralId;
+        input.disabled = true;
+        btn.disabled = true;
+        btn.textContent = '🔒 Referral Locked';
+      } else {
+        badge.textContent = 'Referral: Not Added Yet';
+        input.value = '';
+        input.disabled = false;
+        btn.disabled = false;
+        btn.textContent = 'Save Referral ID';
+      }
+
+      document.getElementById('profToken').textContent = v.lastToken;
+    }
+
+    // One-time Referral Save from Vendor Profile
+    function saveProfileReferral() {
+      const val = document.getElementById('profileRefInput').value.trim().toUpperCase();
+      if (!val) {
+        showToast('कृपया वैध Referral ID डालें।');
+        return;
+      }
+      state.vendor.referralId = val;
+      state.vendor.referralLocked = true;
+      renderProfile();
+      showToast(`Referral ID ${val} प्रोफ़ाइल में सेव और लॉक हो गई!`);
+    }
+
+    // Initialize preview banner
+    window.addEventListener('DOMContentLoaded', () => {
+      updateDispatchPreview();
+      renderProfile();
+    });
+  </script>
+</body>
+</html>

@@ -87,7 +87,7 @@ export function SecurityHub() {
 
                 <div className="lg:col-span-4 space-y-10 text-left">
                     <Card className="bg-[#161b22] border-4 border-black rounded-[3rem] p-10 border-b-[15px] shadow-2xl relative overflow-hidden group">
-                         <div className="absolute top-0 right-0 p-8 opacity-5 group-hover:rotate-12 transition-transform duration-[2s]"><Lock className="w-40 h-40" /></div>
+                         <div className="absolute top-0 right-0 p-8 opacity-5 group-hover:rotate-12 transition-transform [transition-duration:2s]"><Lock className="w-40 h-40" /></div>
                          <h4 className="text-sm font-black uppercase text-[#FF8C00] tracking-widest italic mb-8">Role Permission Grid</h4>
                          <div className="space-y-6">
                              <PermissionRow label="MASTER ADMIN" desc="FULL PROTOCOL ACCESS" color="text-red-500" />

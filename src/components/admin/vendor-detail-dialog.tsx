@@ -61,7 +61,7 @@ import Image from 'next/image';
 const ALL_APP_TOOLS = [
     'My Catalogue', 'Bill Book', 'Chat', 'My Wallet', 'Consultation', 'Appointments', 
     'Service Book', 'Supreme AI Assistant', 'Catalog', 'Promotion Hub', 'Client Book', 
-    'Daily Report', 'Finance', 'Job House', 'Ambassador Dashboard', 'AI Design Studio', 
+    'Daily Report', 'Finance', 'Job House', 'AI Design Studio', 
     'Digital Album', 'Multi Social Media Post', 'Diary / Notes', 'Tasks', 'Calculator', 
     'Watch', 'My Vault', 'Staff Management', 'AI Visual Counter'
 ];
@@ -193,11 +193,16 @@ export function VendorManagementDialog({ isOpen, onOpenChange, vendor }: any) {
                             )}
                         </div>
                         <div className="text-left space-y-1">
-                            <div className="flex items-center gap-3">
+                            <div className="flex flex-wrap items-center gap-3">
                                 <DialogTitle className="text-3xl font-black italic uppercase tracking-tighter text-white">{localData.businessDetails?.name || 'VEND_NODE'}</DialogTitle>
-                                <Badge className="bg-emerald-500 text-white border-none font-black text-[9px] uppercase px-4 h-6 rounded-lg shadow-lg animate-pulse">ACTIVE NODE</Badge>
+                                <Badge className="bg-emerald-500 text-white border-none font-black text-[10px] uppercase px-4 h-6 rounded-lg shadow-lg animate-pulse">ACTIVE NODE</Badge>
+                                {localData.agentReferralId && (
+                                    <Badge className="bg-indigo-500 text-white border-none font-black text-[11px] uppercase px-3 h-6 rounded-lg shadow-lg">
+                                        AGENT REF: {localData.agentReferralId}
+                                    </Badge>
+                                )}
                             </div>
-                            <DialogDescription className="text-[10px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-3">
+                            <DialogDescription className="text-[11px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-3">
                                 <Fingerprint className="w-3 h-3 text-blue-500" /> NODE_ID: {localData.id} • MASTER SYNC V50.5
                             </DialogDescription>
                         </div>
@@ -234,8 +239,17 @@ export function VendorManagementDialog({ isOpen, onOpenChange, vendor }: any) {
                                                     <Input value={localData.businessDetails?.name || ''} onChange={e => updateNestedField('businessDetails.name', e.target.value.toUpperCase())} className="h-14 bg-black/5 dark:bg-black/40 border-2 border-black/5 rounded-2xl font-black italic uppercase text-lg px-6 text-foreground" />
                                                 </div>
                                                 <div className="space-y-2">
-                                                    <Label className="text-[10px] font-black uppercase text-gray-500 tracking-widest ml-1">Owner Full Name</Label>
+                                                    <Label className="text-[11px] font-black uppercase text-gray-500 tracking-widest ml-1">Owner Full Name</Label>
                                                     <Input value={localData.businessDetails?.ownerName || ''} onChange={e => updateNestedField('businessDetails.ownerName', e.target.value.toUpperCase())} className="h-14 bg-black/5 dark:bg-black/40 border-2 border-black/5 rounded-2xl font-black italic text-lg px-6 text-foreground" />
+                                                </div>
+                                                <div className="space-y-2">
+                                                    <Label className="text-[11px] font-black uppercase text-indigo-600 tracking-widest ml-1">Linked Agent Refer ID</Label>
+                                                    <Input
+                                                        value={localData.agentReferralId || ''}
+                                                        onChange={e => setLocalData({ ...localData, agentReferralId: e.target.value.trim().toUpperCase() })}
+                                                        placeholder="e.g. REF-AGENT01"
+                                                        className="h-14 bg-indigo-50/70 dark:bg-indigo-950/30 border-2 border-indigo-200 rounded-2xl font-black uppercase text-lg px-6 text-indigo-900 dark:text-indigo-200"
+                                                    />
                                                 </div>
                                             </div>
                                         </div>

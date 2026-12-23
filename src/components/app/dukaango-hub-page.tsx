@@ -48,13 +48,13 @@ export default function DukaangoHubPage() {
         toast({ title: "Neural Cloud Sync Initiated...", description: "Mapping external features to local hub." });
         setTimeout(() => {
             setIsSyncing(false);
-            toast({ title: "Dukaango Hub Synchronized ✓", description: "All features are now accessible via the neural link." });
+            toast({ title: "Digital My Business Hub Synchronized ✓", description: "All features are now accessible via the neural link." });
         }, 2500);
     };
 
     const handleOpenInNew = () => {
         window.open(externalUrl, '_blank');
-        toast({ title: "External Node Accessed", description: "Opening Dukaango in a full neural view." });
+        toast({ title: "External Node Accessed", description: "Opening Digital My Business Cloud in a full view." });
     };
 
     return (
@@ -70,7 +70,7 @@ export default function DukaangoHubPage() {
                         <div className="flex items-center gap-5">
                             <div className="p-3 sm:p-4 bg-blue-600 rounded-3xl shadow-xl transform -rotate-3 border-2 border-white/20"><Cloud className="w-8 h-8 sm:w-10 sm:h-10 text-white" /></div>
                             <div>
-                                <h1 className="text-2xl sm:text-4xl font-black italic uppercase tracking-tighter text-foreground leading-none">Dukaango Cloud Hub</h1>
+                                <h1 className="text-2xl sm:text-4xl font-black italic uppercase tracking-tighter text-foreground leading-none">Digital My Business Cloud Hub</h1>
                                 <p className="text-[10px] font-black text-blue-500 uppercase tracking-widest mt-1">Multi-Project Neural Sync Node V1.0</p>
                             </div>
                         </div>
@@ -90,7 +90,7 @@ export default function DukaangoHubPage() {
                     {/* 🔱 CLOUD PREVIEW PORTAL 🔱 */}
                     <Card className="bg-[#161b22] border-[6px] border-black rounded-[3rem] overflow-hidden shadow-2xl border-b-[30px] border-black relative group">
                         <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/carbon-fibre.png')] opacity-10"></div>
-                        <div className="absolute top-0 right-0 p-10 opacity-5 group-hover:rotate-12 transition-transform duration-[2s]"><Globe className="w-64 h-64 text-blue-600" /></div>
+                        <div className="absolute top-0 right-0 p-10 opacity-5 group-hover:rotate-12 transition-transform [transition-duration:2s]"><Globe className="w-64 h-64 text-blue-600" /></div>
                         
                         <CardHeader className="p-10 sm:p-14 border-b-4 border-white/5 bg-black/40 flex flex-col md:flex-row items-center justify-between gap-8 relative z-10">
                             <div className="space-y-4 text-center md:text-left">
@@ -111,7 +111,7 @@ export default function DukaangoHubPage() {
                                 <iframe 
                                     src={externalUrl} 
                                     className="w-full h-full border-none opacity-80 group-hover:opacity-100 transition-opacity" 
-                                    title="Dukaango Cloud Project"
+                                    title="Digital My Business Cloud"
                                 />
                             </div>
                             
@@ -121,7 +121,7 @@ export default function DukaangoHubPage() {
                                     <div className="p-5 bg-blue-600 rounded-2xl w-fit mx-auto shadow-2xl"><Zap className="w-10 h-10 text-white fill-current" /></div>
                                     <div className="space-y-1">
                                         <h3 className="text-2xl font-black italic uppercase text-white">LIVE CLOUD LINK</h3>
-                                        <p className="text-[10px] font-bold text-blue-400 uppercase tracking-widest">Dukaango features are synced with Supreme Hub</p>
+                                        <p className="text-[10px] font-bold text-blue-400 uppercase tracking-widest">Cloud features are synced with Digital My Business</p>
                                     </div>
                                     <div className="grid grid-cols-2 gap-4">
                                         <Button onClick={handleSyncProtocol} className="h-12 bg-white text-black font-black uppercase text-[10px] rounded-xl border-b-4 border-gray-400">SYNC DATA</Button>
@@ -152,13 +152,13 @@ export default function DukaangoHubPage() {
                             title="Neural AI Sync" 
                             icon={Bot} 
                             status="Optimized" 
-                            desc="Dukaango AI logic is now running within the Supreme Hub environment." 
+                            desc="Smart automation is now running within Digital My Business." 
                             color="text-purple-500" 
                         />
                     </div>
 
                     <div className="pt-20 text-center opacity-30">
-                        <p className="text-[12px] font-black text-gray-500 uppercase tracking-[1em] italic leading-none">SUPREME HUB • CLOUD INTEGRATION ARCHITECTURE © 2026</p>
+                        <p className="text-[12px] font-black text-gray-500 uppercase tracking-[1em] italic leading-none">POWERED BY DIGITAL MY BUSINESS © 2026</p>
                     </div>
                 </div>
             </ScrollArea>

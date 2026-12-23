@@ -33,8 +33,8 @@ import {
     BarChart3
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import { useFirebase, useCollection, useMemoFirebase, useUser } from '@/firebase';
-import { collection, query, limit, orderBy } from 'firebase/firestore';
+import { useFirebase, useCollection, useDoc, useMemoFirebase, useUser } from '@/firebase';
+import { collection, doc, query, limit, orderBy } from 'firebase/firestore';
 import { useAppState } from '@/context/app-state-provider';
 import { cn } from '@/lib/utils';
 import { 
@@ -62,7 +62,17 @@ export default function SenaAdminPage() {
     const [activeView, setActiveView] = useState('dashboard');
     const { firestore, areServicesAvailable } = useFirebase();
     const { user } = useUser();
-    const isVerifiedAdmin = Boolean(user && user.email === 'pramodmehandiarts@gmail.com');
+    const adminDocRef = useMemoFirebase(() => {
+        if (!firestore || !areServicesAvailable || !user) return null;
+        return doc(firestore, 'admins', user.uid);
+    }, [firestore, areServicesAvailable, user?.uid]);
+    const { data: adminRecord, isLoading: isAdminDocLoading } = useDoc(adminDocRef);
+    const isVerifiedOwnerEmail = Boolean(
+        user &&
+        user.email?.toLowerCase() === 'pramodmehandiarts@gmail.com' &&
+        user.emailVerified === true
+    );
+    const isVerifiedAdmin = Boolean(isVerifiedOwnerEmail || adminRecord);
 
     // --- LIVE DATA NODES ---
     const vendorsRef = useMemoFirebase(() => {
@@ -99,11 +109,25 @@ export default function SenaAdminPage() {
         { id: 'payments', label: 'REVENUE', icon: Wallet, color: 'text-emerald-600', bg: 'bg-emerald-50' },
     ];
 
-    if (isVendorsLoading) {
+    if (isAdminDocLoading || isVendorsLoading) {
         return (
             <div className="flex flex-col items-center justify-center py-40 gap-6">
                 <Loader2 className="w-16 h-16 text-blue-600 animate-spin" />
                 <p className="text-slate-400 font-black uppercase tracking-[0.4em] text-xs">Syncing Master Node Dashboard...</p>
+            </div>
+        );
+    }
+
+    if (!isVerifiedAdmin) {
+        return (
+            <div className="flex flex-col items-center justify-center py-28 px-6 text-center space-y-4">
+                <div className="w-16 h-16 rounded-2xl bg-sky-50 border-2 border-sky-200 flex items-center justify-center">
+                    <ShieldCheck className="w-9 h-9 text-sky-600" />
+                </div>
+                <h2 className="text-xl font-black uppercase text-slate-900">Verified Admin Access Required</h2>
+                <p className="text-xs font-semibold text-slate-600 max-w-md">
+                    Please sign in with the verified Admin Google account (pramodmehandiarts@gmail.com) to load vendors, payouts, and network workers.
+                </p>
             </div>
         );
     }

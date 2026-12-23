@@ -46,9 +46,13 @@ export default function PurchaseRegisterPage() {
     // --- FORM STATE ---
     const [vendorName, setVendorName] = useState('');
     const [billNo, setBillNo] = useState('');
-    const [purchaseDate, setPurchaseDate] = useState(new Date().toISOString().split('T')[0]);
+    const [purchaseDate, setPurchaseDate] = useState('');
     const [totalMagnitude, setTotalMagnitude] = useState('');
     const [isSaving, setIsSaving] = useState(false);
+
+    React.useEffect(() => {
+        setPurchaseDate(new Date().toISOString().split('T')[0]);
+    }, []);
 
     const handleSavePurchase = async () => {
         if (!targetUid || !firestore) return;

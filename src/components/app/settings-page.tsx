@@ -22,6 +22,7 @@ import {
   ImageIcon,
   Landmark,
   Layers,
+  Link2,
   Loader2,
   MapPin,
   MessageCircle,
@@ -72,12 +73,20 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
-import { syncVendorProfileClient } from '@/lib/referral-client';
+import {
+  connectHomepageReferralClient,
+  getStoredReferralCode,
+  syncVendorProfileClient,
+} from '@/lib/referral-client';
+import { upsertLocalReferredVendor } from '@/lib/local-referred-vendors-store';
 import { OFFICIAL_BRAND_LOGO, resolveBrandLogo } from '@/lib/brand-logo';
+import { PRIMARY_SITE_URL } from '@/lib/site-config';
 import { GoogleBusinessSettings } from '@/components/app/google-business-settings';
 import { VendorReferralSyncCard, buildFullVendorSyncPayload } from '@/components/app/vendor-referral-sync-card';
+import { VendorSeoManager } from '@/components/app/vendor-seo-manager';
 import { InstagramProfileSettings } from '@/components/app/instagram-profile-settings';
 import { InstagramVideosShowcase } from '@/components/app/instagram-videos-showcase';
+import { extractYouTubeEmbedUrl } from '@/components/app/promo-video-slider';
 import { cn } from '@/lib/utils';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -186,23 +195,7 @@ function compressUploadedImage(file: File, maxDim = 960, quality = 0.78): Promis
   });
 }
 
-/**
- * Extracts a safe YouTube embed URL from watch, share, shorts, or embed URLs.
- */
-function extractYouTubeEmbedUrl(rawUrl: string): string | null {
-  if (!rawUrl || typeof rawUrl !== 'string') return null;
-  const trimmed = rawUrl.trim();
-  const patterns = [
-    /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/)([A-Za-z0-9_-]{11})/,
-  ];
-  for (const re of patterns) {
-    const m = trimmed.match(re);
-    if (m?.[1]) {
-      return `https://www.youtube.com/embed/${m[1]}?rel=0`;
-    }
-  }
-  return null;
-}
+
 
 /**
  * Extracts a safe Google Maps embed URL from a pasted iframe string, share link,
@@ -293,6 +286,7 @@ export default function SettingsPage() {
   const [promoTitle, setPromoTitle] = useState('');
   const [promoUrl, setPromoUrl] = useState('');
   const [editingPromoId, setEditingPromoId] = useState<string | null>(null);
+  const [isSavingPromo, setIsSavingPromo] = useState(false);
 
   // File input refs
   const bannerInputRef = useRef<HTMLInputElement>(null);
@@ -333,7 +327,18 @@ export default function SettingsPage() {
       tagline: base.tagline || '',
       logo: base.logo || '',
       banner: base.banner || '',
+      banners: Array.isArray(base.banners)
+        ? base.banners
+        : base.banner
+        ? [base.banner]
+        : [],
       bannerPosition: base.bannerPosition || 'center',
+      customDomain: base.customDomain || '',
+      verifiedSubdomain: base.verifiedSubdomain || '',
+      domainStatus: base.domainStatus || '',
+      thumbnailPoster: base.thumbnailPoster || '',
+      catalogueShareAnalytics: base.catalogueShareAnalytics || undefined,
+      catalogueTheme: base.catalogueTheme || undefined,
       upiId: base.upiId || base.payout?.upiId || '',
       googleMapsUri: base.googleMapsUri || '',
       googleMapsEmbed: base.googleMapsEmbed || '',
@@ -574,12 +579,76 @@ export default function SettingsPage() {
       website: payloadToSave.onlineRadar?.websiteUrl || payloadToSave.website || '',
     };
 
-    // Guest mode persistence
+    // Guest / domain-free local mode persistence
     if (isGuestMode || !firestore || !effectiveUid) {
       try {
         setBusinessDetails(prepared);
         if (typeof window !== 'undefined') {
-          window.sessionStorage.setItem('dmb_guest_business_details', JSON.stringify(prepared));
+          const serialized = JSON.stringify(prepared);
+          window.sessionStorage.setItem('dmb_guest_business_details', serialized);
+          window.localStorage.setItem('dmb_guest_business_details', serialized);
+        }
+        const storedRef = getStoredReferralCode();
+        if (storedRef) {
+          const nowIso = new Date().toISOString();
+          const guestVendorId =
+            effectiveUid ||
+            `local_${String(prepared.phone || prepared.name || 'vendor')
+              .replace(/[^a-zA-Z0-9_-]/g, '_')
+              .slice(0, 48)}`;
+          upsertLocalReferredVendor({
+            id: `${guestVendorId}__${storedRef}`,
+            externalVendorId: guestVendorId,
+            referralId: storedRef,
+            agentId: `EXT_${storedRef}`,
+            agentName: `Agent (${storedRef})`,
+            vendorName: prepared.ownerName || currentUser?.displayName || prepared.name || 'Vendor',
+            shopName: prepared.name || '',
+            mobile: prepared.phone || '',
+            whatsapp: prepared.socialLinks?.whatsapp || prepared.onlineRadar?.whatsappNumber || prepared.phone || '',
+            email: prepared.email || '',
+            category: prepared.category || prepared.businessType || '',
+            tagline: prepared.tagline || '',
+            description: prepared.description || '',
+            logo: prepared.logo || '',
+            banner: prepared.banner || '',
+            address: prepared.address || '',
+            city: prepared.city || '',
+            state: prepared.state || '',
+            pincode: prepared.pincode || '',
+            gst: prepared.registrationNumber || prepared.tax?.gstin || prepared.gstin || '',
+            pan: prepared.tax?.pan || prepared.pan || '',
+            website: prepared.onlineRadar?.websiteUrl || prepared.website || PRIMARY_SITE_URL,
+            hasSubscription: false,
+            subscriptionStatus: 'without_subscription',
+            subscriptionPlan: 'Free',
+            subscriptionAmount: 0,
+            commission: 0,
+            vendorJoinedStatus: 'Joined',
+            verificationStatus: prepared.kyc?.status === 'APPROVED' ? 'Verified' : 'Pending',
+            sourceWebsite: typeof window !== 'undefined' ? window.location.origin : PRIMARY_SITE_URL,
+            registrationDate: nowIso,
+            lastSyncDate: nowIso,
+          });
+          void connectHomepageReferralClient({
+            referralId: storedRef,
+            externalVendorId: guestVendorId,
+            vendorName: prepared.ownerName || currentUser?.displayName || prepared.name || 'Vendor',
+            shopName: prepared.name || 'Dukaango Store',
+            mobile: prepared.phone || '',
+            email: prepared.email || '',
+            category: prepared.category || prepared.businessType || 'Retail / Local Business',
+            address: prepared.address || '',
+            city: prepared.city || '',
+            state: prepared.state || '',
+            pincode: prepared.pincode || '',
+            photoUrl:
+              typeof prepared.logo === 'string' && prepared.logo.startsWith('http')
+                ? prepared.logo
+                : '',
+            gst: prepared.registrationNumber || prepared.tax?.gstin || prepared.gstin || '',
+            pan: prepared.tax?.pan || prepared.pan || '',
+          }).catch(() => {});
         }
         setOriginalDetails(JSON.parse(JSON.stringify(prepared)));
         setSaveSuccess(true);
@@ -592,10 +661,12 @@ export default function SettingsPage() {
 
     const userRef = doc(firestore, 'users', effectiveUid);
     try {
+      const pendingRef = getStoredReferralCode();
       await setDoc(
         userRef,
         {
           businessDetails: prepared,
+          ...(pendingRef ? { agentReferralId: pendingRef } : {}),
           updatedAt: serverTimestamp(),
         },
         { merge: true }
@@ -605,16 +676,57 @@ export default function SettingsPage() {
       setSaveSuccess(true);
       toast({ title: successTitle, description: 'All business settings, branding, and modules are synchronized.' });
 
-      // Automatically sync updated vendor profile to Agent Referral Bridge if linked
+      // Automatically sync updated vendor profile & vendor name to Agent Referral Bridge if linked
       try {
         const snap = await getDoc(userRef);
         const uData = snap.exists() ? snap.data() : null;
-        const refId = uData?.agentReferralId || uData?.referralId || '';
-        if (refId && (user || currentUser)) {
-          await syncVendorProfileClient(
-            (user || currentUser) as any,
-            buildFullVendorSyncPayload(effectiveUid, refId, prepared, uData, 'profile_updated')
-          );
+        const refId = uData?.agentReferralId || uData?.referralId || pendingRef || '';
+        if (refId) {
+          const payload = buildFullVendorSyncPayload(effectiveUid, refId, prepared, uData, 'profile_updated');
+          const nowIso = new Date().toISOString();
+          upsertLocalReferredVendor({
+            id: `${effectiveUid}__${refId}`,
+            externalVendorId: effectiveUid,
+            referralId: refId,
+            agentId: uData?.agentId || `EXT_${refId}`,
+            agentName: uData?.agentName || `Agent (${refId})`,
+            vendorName: payload.vendorName || payload.ownerName || prepared.name || 'Vendor',
+            shopName: payload.shopName || '',
+            mobile: payload.mobile || '',
+            whatsapp: payload.whatsapp || payload.mobile || '',
+            email: payload.email || '',
+            category: payload.category || '',
+            tagline: payload.tagline || '',
+            description: payload.description || '',
+            logo: payload.logo || '',
+            banner: payload.banner || '',
+            address: payload.address || '',
+            city: payload.city || '',
+            state: payload.state || '',
+            pincode: payload.pincode || '',
+            gst: payload.gst || '',
+            pan: payload.pan || '',
+            website: payload.website || PRIMARY_SITE_URL,
+            googleRating: payload.googleRating ?? null,
+            googleReviewCount: payload.googleReviewCount ?? null,
+            googleMapsUri: payload.googleMapsUri || '',
+            hasSubscription: Boolean(payload.hasSubscription),
+            subscriptionStatus: payload.subscriptionStatus || 'without_subscription',
+            subscriptionPlan: payload.subscriptionPlan || 'Free',
+            subscriptionAmount: Number(payload.subscriptionAmount || 0),
+            commission: 0,
+            vendorJoinedStatus: 'Joined',
+            verificationStatus:
+              payload.kycStatus === 'APPROVED' || payload.verificationStatus === 'Verified'
+                ? 'Verified'
+                : 'Pending',
+            sourceWebsite: typeof window !== 'undefined' ? window.location.origin : PRIMARY_SITE_URL,
+            registrationDate: payload.registrationDate || nowIso,
+            lastSyncDate: nowIso,
+          });
+          if (user) {
+            await syncVendorProfileClient(user, payload);
+          }
         }
       } catch (syncErr) {
         console.error('Vendor profile referral sync deferred:', syncErr);
@@ -735,15 +847,67 @@ export default function SettingsPage() {
     }
   };
 
-  // Cinematic Promos handlers
-  const handleAddOrUpdatePromo = () => {
+  // Cinematic Promos handlers — immediately persist to Firestore + AppState + localStorage
+  const persistPromosImmediately = async (
+    nextList: PromoVideoItem[],
+    successTitle: string,
+    successDesc: string
+  ) => {
+    setIsSavingPromo(true);
+    const nextLocal = setByPath(localDetails, 'cinematicPromos', nextList);
+    setLocalDetails(nextLocal);
+    setOriginalDetails((prev: any) => setByPath(prev || {}, 'cinematicPromos', nextList));
+    setBusinessDetails((prev: any) => ({
+      ...(prev || {}),
+      cinematicPromos: nextList,
+    }));
+
+    try {
+      if (isGuestMode || !firestore || !user?.uid) {
+        if (typeof window !== 'undefined') {
+          const serialized = JSON.stringify({
+            ...(businessDetails || {}),
+            ...nextLocal,
+            cinematicPromos: nextList,
+          });
+          window.sessionStorage.setItem('dmb_guest_business_details', serialized);
+          window.localStorage.setItem('dmb_guest_business_details', serialized);
+        }
+        toast({ title: successTitle, description: successDesc });
+        return;
+      }
+
+      await setDoc(
+        doc(firestore, 'users', user.uid),
+        {
+          businessDetails: {
+            cinematicPromos: nextList,
+          },
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      toast({ title: successTitle, description: successDesc });
+    } catch (error) {
+      console.error('Promo video save error:', error);
+      toast({
+        variant: 'destructive',
+        title: 'Video Save Failed',
+        description: 'Could not save video to cloud. Please check your connection and try again.',
+      });
+    } finally {
+      setIsSavingPromo(false);
+    }
+  };
+
+  const handleAddOrUpdatePromo = async () => {
     const cleanUrl = promoUrl.trim();
     const embed = extractYouTubeEmbedUrl(cleanUrl);
     if (!embed) {
       toast({
         variant: 'destructive',
         title: 'Invalid YouTube URL',
-        description: 'Paste a valid YouTube watch, share (youtu.be), or Shorts link.',
+        description: 'Paste a valid YouTube watch, share (youtu.be), Live, or Shorts link.',
       });
       return;
     }
@@ -755,29 +919,42 @@ export default function SettingsPage() {
       const updated = currentList.map((v) =>
         v.id === editingPromoId ? { ...v, title: cleanTitle, youtubeUrl: cleanUrl } : v
       );
-      updateField('cinematicPromos', updated);
       setEditingPromoId(null);
-      toast({ title: 'Promo Updated', description: 'Click Publish Changes to save.' });
+      setPromoTitle('');
+      setPromoUrl('');
+      await persistPromosImmediately(
+        updated,
+        'Video Updated & Saved',
+        'Updated video is live in the top slider on your Live Shop.'
+      );
     } else {
-      const next: PromoVideoItem[] = [...currentList, { id: `yt-${Date.now()}`, title: cleanTitle, youtubeUrl: cleanUrl }];
-      updateField('cinematicPromos', next);
-      toast({ title: 'Promo Video Added', description: 'Preview ready below. Publish Changes to make live.' });
+      const next: PromoVideoItem[] = [
+        ...currentList,
+        { id: `yt-${Date.now()}`, title: cleanTitle, youtubeUrl: cleanUrl },
+      ];
+      setPromoTitle('');
+      setPromoUrl('');
+      await persistPromosImmediately(
+        next,
+        'Video Saved & Live',
+        'Saved automatically — now visible in the top slider on Live Shop.'
+      );
     }
-    setPromoTitle('');
-    setPromoUrl('');
   };
 
-  const handleRemovePromo = (id: string) => {
+  const handleRemovePromo = async (id: string) => {
     const currentList: PromoVideoItem[] = Array.isArray(localDetails.cinematicPromos) ? localDetails.cinematicPromos : [];
-    updateField(
-      'cinematicPromos',
-      currentList.filter((v) => v.id !== id)
-    );
+    const filtered = currentList.filter((v) => v.id !== id);
     if (editingPromoId === id) {
       setEditingPromoId(null);
       setPromoTitle('');
       setPromoUrl('');
     }
+    await persistPromosImmediately(
+      filtered,
+      'Video Removed',
+      'Removed from saved videos and Live Shop top slider.'
+    );
   };
 
   const resolvedLogo = resolveBrandLogo(localDetails.logo || OFFICIAL_BRAND_LOGO);
@@ -809,55 +986,55 @@ export default function SettingsPage() {
   const promosList: PromoVideoItem[] = Array.isArray(localDetails.cinematicPromos) ? localDetails.cinematicPromos : [];
 
   return (
-    <div className="min-h-full bg-[#f8fafc] text-slate-950 font-sans pb-28">
-      <div className="max-w-6xl mx-auto px-3 sm:px-5 lg:px-6 py-4 sm:py-6 space-y-5">
-        {/* TOP PAGE HEADER BAR */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white border-2 border-black rounded-2xl p-4 shadow-[4px_4px_0px_#0f172a]">
-          <div className="flex items-center gap-3">
+    <div className="min-h-full bg-gradient-to-b from-[#E5ECF4] via-[#DCE5F0] to-[#D4DFEC] text-slate-950 font-sans pb-28">
+      <div className="max-w-6xl mx-auto px-3 sm:px-5 lg:px-6 py-5 sm:py-7 space-y-6">
+        {/* TOP PAGE HEADER BAR (3D HIT LOOK) */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-b from-white via-[#FAFDFE] to-[#EEF4FB] border-[3px] border-[#94A3B8] border-b-[7px] border-b-[#64748B] rounded-[26px] p-5 shadow-[0_8px_0_#CBD5E1,0_16px_28px_rgba(15,23,42,0.12)]">
+          <div className="flex items-center gap-3.5">
             <button
               type="button"
               onClick={() => setHomeScreen('Home')}
-              className="h-10 w-10 rounded-xl border-2 border-black bg-slate-100 hover:bg-yellow-300 flex items-center justify-center transition-colors shrink-0"
+              className="h-12 w-12 rounded-2xl border-[3px] border-[#94A3B8] border-b-[5px] border-b-[#475569] bg-gradient-to-b from-white to-[#EEF2F7] hover:from-[#FEF9C3] hover:to-[#FDE047] flex items-center justify-center transition-all active:translate-y-0.5 shrink-0"
               title="Back to Overview"
             >
-              <ArrowLeft className="h-5 w-5 text-black" />
+              <ArrowLeft className="h-5 w-5 text-slate-950 stroke-[2.75]" />
             </button>
             <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-xl sm:text-2xl font-black tracking-tight uppercase text-black leading-none">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h1 className="text-2xl sm:text-3xl font-black tracking-tight uppercase text-slate-950 leading-none">
                   BUSINESS PROFILE
                 </h1>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-black bg-emerald-300 text-[10px] font-black uppercase tracking-wider text-black">
-                  <BadgeCheck className="h-3 w-3" /> {profileCompletion}% READY
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border-2 border-emerald-600 bg-emerald-200 text-xs font-black uppercase tracking-wider text-emerald-950">
+                  <BadgeCheck className="h-4 w-4" /> {profileCompletion}% READY
                 </span>
               </div>
-              <p className="text-xs font-medium text-slate-600 mt-1">
-                Configure branding, identity KYC, payouts, multi-store hubs, online radar, and invoice design.
+              <p className="text-sm font-extrabold text-slate-700 mt-1.5">
+                Configure branding, Agent Refer ID external sync, KYC, payouts, multi-store hubs, online radar &amp; invoice design.
               </p>
             </div>
           </div>
 
-          {/* Verified Merchant Pill Card */}
-          <div className="flex items-center gap-3 bg-slate-50 border-2 border-black rounded-xl px-3 py-2 self-start md:self-auto">
-            <div className="h-9 w-9 rounded-lg border border-black overflow-hidden bg-white shrink-0 flex items-center justify-center">
-              <img src={resolvedLogo} alt="Store Logo" className="h-full w-full object-cover" />
+          {/* Verified Merchant 3D Pill Card */}
+          <div className="flex items-center gap-3 bg-gradient-to-b from-white to-[#F1F5F9] border-[3px] border-[#94A3B8] border-b-[5px] border-b-[#64748B] rounded-2xl px-4 py-2.5 self-start md:self-auto shadow-sm">
+            <div className="h-16 w-24 sm:h-[72px] sm:w-28 rounded-2xl border-2 border-slate-400 overflow-hidden bg-white p-1 shrink-0 flex items-center justify-center">
+              <img src={resolvedLogo} alt="Store Logo" className="h-full w-full object-contain" />
             </div>
             <div className="min-w-0">
-              <p className="text-xs font-black text-black truncate max-w-[160px]">
+              <p className="text-sm font-black text-slate-950 truncate max-w-[180px]">
                 {localDetails.name || 'Your Business Name'}
               </p>
-              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+              <p className="text-xs font-black text-slate-600 uppercase tracking-wider">
                 ID: #{merchantIdShort}
               </p>
             </div>
-            <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-emerald-200 shrink-0" title="Merchant Active" />
+            <span className="h-3 w-3 rounded-full bg-emerald-500 ring-4 ring-emerald-200 shrink-0" title="Merchant Active" />
           </div>
         </div>
 
         {/* ============================================================
             A. MASTER CONTROL CENTER
         ============================================================ */}
-        <section className="bg-white border-2 border-black rounded-2xl shadow-[4px_4px_0px_#0f172a] overflow-hidden">
+        <section className="bg-gradient-to-b from-white via-[#FAFEFC] to-[#ECFDF5] border-[3px] border-[#6EE7B7] border-b-[8px] border-b-[#10B981] rounded-[26px] shadow-[0_10px_24px_rgba(5,150,105,0.12)] overflow-hidden">
           <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-start sm:items-center gap-3.5">
               <div className="h-12 w-12 rounded-xl bg-emerald-500 border-2 border-black flex items-center justify-center shrink-0 shadow-[2px_2px_0px_#000]">
@@ -868,11 +1045,11 @@ export default function SettingsPage() {
                   <h2 className="text-base sm:text-lg font-black uppercase tracking-tight text-black">
                     Master Control Center
                   </h2>
-                  <span className="px-2 py-0.5 rounded bg-emerald-100 border border-emerald-700 text-emerald-900 text-[10px] font-black uppercase">
+                  <span className="px-2 py-0.5 rounded bg-emerald-100 border border-emerald-700 text-emerald-900 text-xs font-black uppercase">
                     {localDetails.onlineRadar?.isLive ? 'SYSTEM LIVE' : 'MAINTENANCE'}
                   </span>
                 </div>
-                <p className="text-xs text-slate-600 font-medium mt-0.5">
+                <p className="text-xs text-slate-600 font-bold mt-0.5">
                   Control GST tax engine, delivery rules, store operating hours, Google Business sync & automation protocols.
                 </p>
               </div>
@@ -895,10 +1072,10 @@ export default function SettingsPage() {
             <button
               type="button"
               onClick={() => setHomeScreen('My Catalogue')}
-              className="flex items-center justify-between px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 hover:border-black transition-colors text-left"
+              className="flex items-center justify-between px-3 py-2 rounded-2xl border-2 border-[#CBD5E1] border-b-[5px] border-b-[#94A3B8] bg-gradient-to-b from-white to-[#F1F5F9] hover:-translate-y-0.5 hover:border-blue-400 transition-all shadow-sm text-left"
             >
               <div>
-                <p className="text-[10px] font-bold uppercase text-slate-500">Online Store</p>
+                <p className="text-xs font-bold uppercase text-slate-500">Online Store</p>
                 <p className="text-xs font-black text-black">{localDetails.onlineRadar?.isLive ? 'Active' : 'Paused'}</p>
               </div>
               <Globe className="h-4 w-4 text-blue-600" />
@@ -906,10 +1083,10 @@ export default function SettingsPage() {
             <button
               type="button"
               onClick={() => setHomeScreen('My Wallet')}
-              className="flex items-center justify-between px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 hover:border-black transition-colors text-left"
+              className="flex items-center justify-between px-3 py-2 rounded-2xl border-2 border-[#CBD5E1] border-b-[5px] border-b-[#94A3B8] bg-gradient-to-b from-white to-[#F1F5F9] hover:-translate-y-0.5 hover:border-blue-400 transition-all shadow-sm text-left"
             >
               <div>
-                <p className="text-[10px] font-bold uppercase text-slate-500">Wallet Balance</p>
+                <p className="text-xs font-bold uppercase text-slate-500">Wallet Balance</p>
                 <p className="text-xs font-black text-emerald-700">{formatInr(walletBalance)}</p>
               </div>
               <Wallet className="h-4 w-4 text-emerald-600" />
@@ -917,10 +1094,10 @@ export default function SettingsPage() {
             <button
               type="button"
               onClick={() => setHomeScreen('Staff Management')}
-              className="flex items-center justify-between px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 hover:border-black transition-colors text-left"
+              className="flex items-center justify-between px-3 py-2 rounded-2xl border-2 border-[#CBD5E1] border-b-[5px] border-b-[#94A3B8] bg-gradient-to-b from-white to-[#F1F5F9] hover:-translate-y-0.5 hover:border-blue-400 transition-all shadow-sm text-left"
             >
               <div>
-                <p className="text-[10px] font-bold uppercase text-slate-500">Team Members</p>
+                <p className="text-xs font-bold uppercase text-slate-500">Team Members</p>
                 <p className="text-xs font-black text-black">{staffCount} Active</p>
               </div>
               <Users className="h-4 w-4 text-teal-600" />
@@ -928,10 +1105,10 @@ export default function SettingsPage() {
             <button
               type="button"
               onClick={() => setHomeScreen('Bill Book')}
-              className="flex items-center justify-between px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 hover:border-black transition-colors text-left"
+              className="flex items-center justify-between px-3 py-2 rounded-2xl border-2 border-[#CBD5E1] border-b-[5px] border-b-[#94A3B8] bg-gradient-to-b from-white to-[#F1F5F9] hover:-translate-y-0.5 hover:border-blue-400 transition-all shadow-sm text-left"
             >
               <div>
-                <p className="text-[10px] font-bold uppercase text-slate-500">GST / Tax Engine</p>
+                <p className="text-xs font-bold uppercase text-slate-500">GST / Tax Engine</p>
                 <p className="text-xs font-black text-black">{localDetails.tax?.enabled ? 'GST Active' : 'Standard'}</p>
               </div>
               <Receipt className="h-4 w-4 text-orange-600" />
@@ -957,7 +1134,7 @@ export default function SettingsPage() {
                     <div key={item.key} className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50">
                       <div>
                         <p className="text-xs font-bold text-black">{item.label}</p>
-                        <p className="text-[11px] text-slate-500">{item.desc}</p>
+                        <p className="text-xs sm:text-[13px] text-slate-500">{item.desc}</p>
                       </div>
                       <Switch
                         checked={Boolean(localDetails.masterControls?.[item.key])}
@@ -982,12 +1159,12 @@ export default function SettingsPage() {
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <Label className="text-[11px] font-bold uppercase text-slate-600">GSTIN Number</Label>
+                      <Label className="text-xs sm:text-[13px] font-bold uppercase text-slate-600">GSTIN Number</Label>
                       <Input
                         value={localDetails.tax?.gstin || ''}
                         onChange={(e) => updateField('tax.gstin', e.target.value.toUpperCase())}
                         placeholder="27ABCDE1234F1Z5"
-                        className="mt-1 h-9 border-slate-300 font-semibold text-xs"
+                        className="mt-1 h-9 border-slate-300 font-extrabold text-xs"
                       />
                     </div>
                     <div className="flex items-end justify-between border border-slate-200 rounded-lg px-3 py-2 bg-slate-50">
@@ -998,21 +1175,21 @@ export default function SettingsPage() {
                       />
                     </div>
                     <div>
-                      <Label className="text-[11px] font-bold uppercase text-slate-600">CGST (%)</Label>
+                      <Label className="text-xs sm:text-[13px] font-bold uppercase text-slate-600">CGST (%)</Label>
                       <Input
                         type="number"
                         value={localDetails.tax?.cgst ?? 9}
                         onChange={(e) => updateField('tax.cgst', Number(e.target.value) || 0)}
-                        className="mt-1 h-9 border-slate-300 font-semibold text-xs"
+                        className="mt-1 h-9 border-slate-300 font-extrabold text-xs"
                       />
                     </div>
                     <div>
-                      <Label className="text-[11px] font-bold uppercase text-slate-600">SGST (%)</Label>
+                      <Label className="text-xs sm:text-[13px] font-bold uppercase text-slate-600">SGST (%)</Label>
                       <Input
                         type="number"
                         value={localDetails.tax?.sgst ?? 9}
                         onChange={(e) => updateField('tax.sgst', Number(e.target.value) || 0)}
-                        className="mt-1 h-9 border-slate-300 font-semibold text-xs"
+                        className="mt-1 h-9 border-slate-300 font-extrabold text-xs"
                       />
                     </div>
                   </div>
@@ -1030,21 +1207,21 @@ export default function SettingsPage() {
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <Label className="text-[11px] font-bold uppercase text-slate-600">Delivery Charge (₹)</Label>
+                      <Label className="text-xs sm:text-[13px] font-bold uppercase text-slate-600">Delivery Charge (₹)</Label>
                       <Input
                         type="number"
                         value={localDetails.deliverySettings?.charge ?? 0}
                         onChange={(e) => updateField('deliverySettings.charge', Number(e.target.value) || 0)}
-                        className="mt-1 h-9 border-slate-300 font-semibold text-xs"
+                        className="mt-1 h-9 border-slate-300 font-extrabold text-xs"
                       />
                     </div>
                     <div>
-                      <Label className="text-[11px] font-bold uppercase text-slate-600">Free Delivery Above (₹)</Label>
+                      <Label className="text-xs sm:text-[13px] font-bold uppercase text-slate-600">Free Delivery Above (₹)</Label>
                       <Input
                         type="number"
                         value={localDetails.deliverySettings?.freeThreshold ?? 500}
                         onChange={(e) => updateField('deliverySettings.freeThreshold', Number(e.target.value) || 0)}
-                        className="mt-1 h-9 border-slate-300 font-semibold text-xs"
+                        className="mt-1 h-9 border-slate-300 font-extrabold text-xs"
                       />
                     </div>
                   </div>
@@ -1074,18 +1251,18 @@ export default function SettingsPage() {
                               type="time"
                               value={slot.openTime || '09:00'}
                               onChange={(e) => updateField(`businessHours.${day}.openTime`, e.target.value)}
-                              className="h-7 px-1.5 text-[11px] bg-white"
+                              className="h-7 px-1.5 text-xs sm:text-[13px] bg-white"
                             />
-                            <span className="text-[10px] font-bold text-slate-400">to</span>
+                            <span className="text-xs font-bold text-slate-400">to</span>
                             <Input
                               type="time"
                               value={slot.closeTime || '21:00'}
                               onChange={(e) => updateField(`businessHours.${day}.closeTime`, e.target.value)}
-                              className="h-7 px-1.5 text-[11px] bg-white"
+                              className="h-7 px-1.5 text-xs sm:text-[13px] bg-white"
                             />
                           </div>
                         ) : (
-                          <p className="text-[11px] font-bold text-red-500">Closed</p>
+                          <p className="text-xs sm:text-[13px] font-bold text-red-500">Closed</p>
                         )}
                       </div>
                     );
@@ -1105,22 +1282,84 @@ export default function SettingsPage() {
         </section>
 
         {/* ============================================================
-            B. VISUAL BRANDING (BLUE HEADER)
+            A2. AGENT REFER ID & EXTERNAL WEBSITE SYNC (DEDICATED 3D SECTION)
         ============================================================ */}
-        <section className="bg-white border-2 border-black rounded-2xl shadow-[4px_4px_0px_#0f172a] overflow-hidden">
+        <section className="bg-gradient-to-b from-white via-[#F9FAFF] to-[#EEF2FF] border-[3px] border-[#818CF8] border-b-[8px] border-b-[#4F46E5] rounded-[26px] shadow-[0_10px_24px_rgba(79,70,229,0.14)] overflow-hidden">
+          <div className="bg-gradient-to-r from-[#4F46E5] via-[#6366F1] to-[#4338CA] text-white px-5 py-4 border-b-[3px] border-[#3730A3] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-white/15 border-2 border-white/40 flex items-center justify-center shrink-0">
+                <Link2 className="h-6 w-6 text-white stroke-[2.5]" />
+              </div>
+              <div>
+                <h2 className="text-base sm:text-xl font-black uppercase tracking-wide leading-tight">
+                  Agent Refer ID &amp; External Website Sync
+                </h2>
+                <p className="text-xs sm:text-sm text-indigo-100 font-extrabold mt-0.5">
+                  Agent apna Refer ID add karein — is vendor ka full profile live dusre website par sync hoga
+                </p>
+              </div>
+            </div>
+            <span className="px-3 py-1 rounded-xl bg-white/20 border-2 border-white/40 text-xs font-black uppercase tracking-wider">
+              LIVE API BRIDGE
+            </span>
+          </div>
+          <div className="p-5 sm:p-6">
+            <VendorReferralSyncCard localDetails={localDetails} />
+          </div>
+        </section>
+
+        {/* ============================================================
+            A3. VENDOR GOOGLE SEO, NEAR-ME TAGS & SEARCH VISIBILITY (3D SECTION)
+        ============================================================ */}
+        <section className="bg-gradient-to-b from-white via-[#F6FEFA] to-[#ECFDF5] border-[3px] border-[#34D399] border-b-[8px] border-b-[#059669] rounded-[26px] shadow-[0_10px_24px_rgba(5,150,105,0.14)] overflow-hidden">
+          <div className="bg-gradient-to-r from-[#059669] via-[#10B981] to-[#0284C7] text-white px-5 py-4 border-b-[3px] border-[#065F46] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-white/15 border-2 border-white/40 flex items-center justify-center shrink-0">
+                <Globe className="h-6 w-6 text-white stroke-[2.5]" />
+              </div>
+              <div>
+                <h2 className="text-base sm:text-xl font-black uppercase tracking-wide leading-tight">
+                  Vendor Google SEO &amp; Near-Me Tags Booster
+                </h2>
+                <p className="text-xs sm:text-sm text-emerald-50 font-extrabold mt-0.5">
+                  Google par Business Name &amp; Near-Me search me turant dikhe — Google ke SEO tags automatic import karein
+                </p>
+              </div>
+            </div>
+            <span className="px-3 py-1 rounded-xl bg-white/20 border-2 border-white/40 text-xs font-black uppercase tracking-wider">
+              GOOGLE LOCAL SEO
+            </span>
+          </div>
+          <div className="p-5 sm:p-6">
+            <VendorSeoManager
+              localDetails={localDetails}
+              onPatchDetails={(patch) =>
+                setLocalDetails((prev: any) => ({
+                  ...prev,
+                  ...patch,
+                }))
+              }
+            />
+          </div>
+        </section>
+
+        {/* ============================================================
+            B. VISUAL BRANDING (BLUE 3D HIT LOOK)
+        ============================================================ */}
+        <section className="bg-gradient-to-b from-white via-[#F9FCFF] to-[#EFF6FF] border-[3px] border-[#60A5FA] border-b-[8px] border-b-[#2563EB] rounded-[26px] shadow-[0_10px_24px_rgba(37,99,235,0.12)] overflow-hidden">
           <div className="bg-[#2563eb] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <Palette className="h-5 w-5" />
               <div>
-                <h2 className="text-sm sm:text-base font-black uppercase tracking-wide leading-tight">
+                <h2 className="text-base sm:text-lg font-black uppercase tracking-wide leading-tight">
                   Visual Branding
                 </h2>
-                <p className="text-[11px] text-blue-100 font-medium">
+                <p className="text-xs sm:text-[13px] text-blue-100 font-bold">
                   Storefront cover banner, business logo, alignment & live brand header preview
                 </p>
               </div>
             </div>
-            <span className="px-2.5 py-1 rounded-lg bg-white/15 border border-white/30 text-[10px] font-black uppercase">
+            <span className="px-2.5 py-1 rounded-lg bg-white/15 border border-white/30 text-xs font-black uppercase">
               LIVE PREVIEW
             </span>
           </div>
@@ -1155,7 +1394,7 @@ export default function SettingsPage() {
                   <div className="h-full w-full flex flex-col items-center justify-center text-white/80 p-4 text-center">
                     <ImageIcon className="h-8 w-8 mb-1.5 opacity-80" />
                     <p className="text-xs font-black uppercase tracking-wider">Upload Storefront Cover Banner</p>
-                    <p className="text-[11px] opacity-80">Recommended 1200 × 400 px</p>
+                    <p className="text-xs sm:text-[13px] opacity-80">Recommended 1200 × 400 px</p>
                   </div>
                 )}
 
@@ -1165,7 +1404,7 @@ export default function SettingsPage() {
                     type="button"
                     size="sm"
                     onClick={() => bannerInputRef.current?.click()}
-                    className="h-8 px-3 rounded-lg border-2 border-black bg-white hover:bg-yellow-300 text-black font-black text-[11px] uppercase shadow-[2px_2px_0px_#000]"
+                    className="h-8 px-3 rounded-lg border-2 border-black bg-white hover:bg-yellow-300 text-black font-black text-xs sm:text-[13px] uppercase shadow-[2px_2px_0px_#000]"
                   >
                     <Upload className="h-3.5 w-3.5 mr-1.5" />
                     {localDetails.banner ? 'Replace Banner' : 'Upload Banner'}
@@ -1192,7 +1431,7 @@ export default function SettingsPage() {
                       type="button"
                       onClick={() => updateField('bannerPosition', pos)}
                       className={cn(
-                        'px-2 py-0.5 rounded text-[10px] font-black uppercase transition-colors',
+                        'px-2 py-0.5 rounded text-xs font-black uppercase transition-colors',
                         localDetails.bannerPosition === pos
                           ? 'bg-yellow-400 text-black'
                           : 'text-white/80 hover:text-white'
@@ -1222,7 +1461,7 @@ export default function SettingsPage() {
                     <h3 className="text-base sm:text-lg font-black text-black truncate">
                       {localDetails.name || 'Your Business Display Name'}
                     </h3>
-                    <p className="text-xs font-semibold text-slate-500 truncate">
+                    <p className="text-xs font-extrabold text-slate-500 truncate">
                       {localDetails.tagline || localDetails.category || 'Verified Business Storefront'}
                     </p>
                   </div>
@@ -1255,21 +1494,21 @@ export default function SettingsPage() {
             {/* Tagline quick input */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <Label className="text-[11px] font-black uppercase text-slate-700">Brand Tagline / Subtitle</Label>
+                <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Brand Tagline / Subtitle</Label>
                 <Input
                   value={localDetails.tagline || ''}
                   onChange={(e) => updateField('tagline', e.target.value)}
                   placeholder="e.g. Premium Quality Products & Fast Service"
-                  className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-semibold"
+                  className="mt-1.5 h-11 border-2 border-[#CBD5E1] border-b-[4px] border-b-[#94A3B8] focus:border-blue-600 rounded-xl text-sm font-extrabold bg-white"
                 />
               </div>
               <div>
-                <Label className="text-[11px] font-black uppercase text-slate-700">Owner / Authorized Person Name</Label>
+                <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Owner / Authorized Person Name</Label>
                 <Input
                   value={localDetails.ownerName || ''}
                   onChange={(e) => updateField('ownerName', e.target.value)}
                   placeholder="Full Name"
-                  className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-semibold"
+                  className="mt-1.5 h-11 border-2 border-[#CBD5E1] border-b-[4px] border-b-[#94A3B8] focus:border-blue-600 rounded-xl text-sm font-extrabold bg-white"
                 />
               </div>
             </div>
@@ -1281,15 +1520,15 @@ export default function SettingsPage() {
         ============================================================ */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* C. BUSINESS CORE */}
-          <section className="lg:col-span-7 bg-white border-2 border-black rounded-2xl shadow-[4px_4px_0px_#0f172a] overflow-hidden flex flex-col">
+          <section className="lg:col-span-7 bg-gradient-to-b from-white via-[#FDFEFF] to-[#F3F7FC] border-[3px] border-[#94A3B8] border-b-[8px] border-b-[#64748B] rounded-[26px] shadow-[0_10px_24px_rgba(15,23,42,0.12)] overflow-hidden flex flex-col">
             <div className="bg-[#f97316] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <Building2 className="h-5 w-5" />
                 <div>
-                  <h2 className="text-sm sm:text-base font-black uppercase tracking-wide leading-tight">
+                  <h2 className="text-base sm:text-lg font-black uppercase tracking-wide leading-tight">
                     Business Core
                   </h2>
-                  <p className="text-[11px] text-orange-100 font-medium">
+                  <p className="text-xs sm:text-[13px] text-orange-100 font-bold">
                     Primary business identity, contact info, registration & agent referral sync
                   </p>
                 </div>
@@ -1299,49 +1538,49 @@ export default function SettingsPage() {
             <div className="p-4 sm:p-5 space-y-4 flex-1">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <Label className="text-[11px] font-black uppercase text-slate-700">Business Display Name *</Label>
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Business Display Name *</Label>
                   <Input
                     value={localDetails.name || ''}
                     onChange={(e) => updateField('name', e.target.value)}
                     placeholder="Enter Business Name"
-                    className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-bold"
+                    className="mt-1.5 h-11 border-2 border-[#CBD5E1] border-b-[4px] border-b-[#94A3B8] focus:border-blue-600 rounded-xl text-sm font-black bg-white"
                   />
                 </div>
                 <div>
-                  <Label className="text-[11px] font-black uppercase text-slate-700">Business Registration / GST No.</Label>
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Business Registration / GST No.</Label>
                   <Input
                     value={localDetails.registrationNumber || ''}
                     onChange={(e) => updateField('registrationNumber', e.target.value.toUpperCase())}
                     placeholder="GSTIN / CIN / Udyam No."
-                    className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-semibold"
+                    className="mt-1.5 h-11 border-2 border-[#CBD5E1] border-b-[4px] border-b-[#94A3B8] focus:border-blue-600 rounded-xl text-sm font-extrabold bg-white"
                   />
                 </div>
                 <div>
-                  <Label className="text-[11px] font-black uppercase text-slate-700">Contact Number *</Label>
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Contact Number *</Label>
                   <Input
                     value={localDetails.phone || ''}
                     onChange={(e) => updateField('phone', e.target.value)}
                     placeholder="+91 98765 43210"
-                    className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-semibold"
+                    className="mt-1.5 h-11 border-2 border-[#CBD5E1] border-b-[4px] border-b-[#94A3B8] focus:border-blue-600 rounded-xl text-sm font-extrabold bg-white"
                   />
                 </div>
                 <div>
-                  <Label className="text-[11px] font-black uppercase text-slate-700">Business Email</Label>
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Business Email</Label>
                   <Input
                     type="email"
                     value={localDetails.email || ''}
                     onChange={(e) => updateField('email', e.target.value)}
                     placeholder="business@domain.com"
-                    className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-semibold"
+                    className="mt-1.5 h-11 border-2 border-[#CBD5E1] border-b-[4px] border-b-[#94A3B8] focus:border-blue-600 rounded-xl text-sm font-extrabold bg-white"
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <Label className="text-[11px] font-black uppercase text-slate-700">Business Category</Label>
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Business Category</Label>
                   <Select
                     value={localDetails.category || 'Retail & General Store'}
                     onValueChange={(v) => updateField('category', v)}
                   >
-                    <SelectTrigger className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-semibold bg-white">
+                    <SelectTrigger className="mt-1.5 h-11 border-2 border-[#CBD5E1] border-b-[4px] border-b-[#94A3B8] focus:border-blue-600 rounded-xl text-sm font-extrabold bg-white bg-white">
                       <SelectValue placeholder="Select Category" />
                     </SelectTrigger>
                     <SelectContent>
@@ -1354,21 +1593,18 @@ export default function SettingsPage() {
                   </Select>
                 </div>
                 <div className="sm:col-span-2">
-                  <Label className="text-[11px] font-black uppercase text-slate-700">Business Description</Label>
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Business Description</Label>
                   <Textarea
                     rows={3}
                     value={localDetails.description || ''}
                     onChange={(e) => updateField('description', e.target.value)}
                     placeholder="Describe your products, services, specialties, and customer promise..."
-                    className="mt-1 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-medium"
+                    className="mt-1 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-bold"
                   />
                 </div>
               </div>
 
-              {/* Integrated Existing Agent Referral ID Sync Module */}
-              <div className="pt-2 border-t border-slate-200">
-                <VendorReferralSyncCard localDetails={localDetails} />
-              </div>
+              {/* Agent Refer ID Sync moved to dedicated top section above */}
 
               {/* YouTube Video Ad Integration */}
               <div className="pt-4 border-t border-slate-200 space-y-3">
@@ -1378,26 +1614,26 @@ export default function SettingsPage() {
                   </div>
                   <div>
                     <h3 className="text-xs font-black uppercase text-slate-800">YouTube Video Advertisement</h3>
-                    <p className="text-[10px] text-slate-500">Showcase your promotional YouTube video on your My Live Shop / Catalogue</p>
+                    <p className="text-xs text-slate-500">Showcase your promotional YouTube video on your My Live Shop / Catalogue</p>
                   </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <Label className="text-[10px] font-black uppercase text-slate-700">YouTube Video Title</Label>
+                    <Label className="text-xs font-black uppercase text-slate-700">YouTube Video Title</Label>
                     <Input
                       value={localDetails.youtubeVideoTitle || ''}
                       onChange={(e) => updateField('youtubeVideoTitle', e.target.value)}
                       placeholder="e.g. Grand Festive Collection 2026"
-                      className="mt-1 h-9 border-2 border-slate-300 rounded-xl text-xs font-semibold bg-white"
+                      className="mt-1 h-9 border-2 border-slate-300 rounded-xl text-xs font-extrabold bg-white"
                     />
                   </div>
                   <div>
-                    <Label className="text-[10px] font-black uppercase text-slate-700">YouTube Video URL / Embed Link</Label>
+                    <Label className="text-xs font-black uppercase text-slate-700">YouTube Video URL / Embed Link</Label>
                     <Input
                       value={localDetails.youtubeVideoUrl || ''}
                       onChange={(e) => updateField('youtubeVideoUrl', e.target.value)}
                       placeholder="https://www.youtube.com/watch?v=..."
-                      className="mt-1 h-9 border-2 border-slate-300 rounded-xl text-xs font-semibold bg-white"
+                      className="mt-1 h-9 border-2 border-slate-300 rounded-xl text-xs font-extrabold bg-white"
                     />
                   </div>
                 </div>
@@ -1406,21 +1642,21 @@ export default function SettingsPage() {
           </section>
 
           {/* D. IDENTITY & KYC */}
-          <section className="lg:col-span-5 bg-white border-2 border-black rounded-2xl shadow-[4px_4px_0px_#0f172a] overflow-hidden flex flex-col">
+          <section className="lg:col-span-5 bg-gradient-to-b from-white via-[#FDFEFF] to-[#F3F7FC] border-[3px] border-[#94A3B8] border-b-[8px] border-b-[#64748B] rounded-[26px] shadow-[0_10px_24px_rgba(15,23,42,0.12)] overflow-hidden flex flex-col">
             <div className="bg-[#059669] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <ShieldCheck className="h-5 w-5" />
                 <div>
-                  <h2 className="text-sm sm:text-base font-black uppercase tracking-wide leading-tight">
+                  <h2 className="text-base sm:text-lg font-black uppercase tracking-wide leading-tight">
                     Identity & KYC
                   </h2>
-                  <p className="text-[11px] text-emerald-100 font-medium">
+                  <p className="text-xs sm:text-[13px] text-emerald-100 font-bold">
                     Merchant verification & compliance vault
                   </p>
                 </div>
               </div>
               <div className="flex items-center gap-2 bg-black/20 px-2.5 py-1 rounded-lg border border-white/25">
-                <span className="text-[10px] font-black uppercase">ENABLE FORM</span>
+                <span className="text-xs font-black uppercase">ENABLE FORM</span>
                 <Switch
                   checked={Boolean(localDetails.kyc?.enabled)}
                   onCheckedChange={(v) => updateField('kyc.enabled', v)}
@@ -1433,7 +1669,7 @@ export default function SettingsPage() {
                 {/* Verification Status Banner */}
                 <div className="flex items-center justify-between p-3 rounded-xl border-2 border-black bg-slate-50">
                   <div>
-                    <p className="text-[10px] font-black uppercase text-slate-500">Verification Status</p>
+                    <p className="text-xs font-black uppercase text-slate-500">Verification Status</p>
                     <p className="text-xs font-bold text-slate-800 mt-0.5">
                       {kycStatus === 'APPROVED'
                         ? 'Your business identity is verified.'
@@ -1444,7 +1680,7 @@ export default function SettingsPage() {
                         : 'Upload Aadhaar, PAN, or GST proof to verify.'}
                     </p>
                   </div>
-                  <span className={cn('px-2.5 py-1 rounded-lg border font-black text-[10px] uppercase shrink-0', kycBadgeClasses)}>
+                  <span className={cn('px-2.5 py-1 rounded-lg border font-black text-xs uppercase shrink-0', kycBadgeClasses)}>
                     {kycStatus}
                   </span>
                 </div>
@@ -1452,12 +1688,12 @@ export default function SettingsPage() {
                 {localDetails.kyc?.enabled ? (
                   <div className="space-y-3.5">
                     <div>
-                      <Label className="text-[11px] font-black uppercase text-slate-700">Document Type</Label>
+                      <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Document Type</Label>
                       <Select
                         value={localDetails.kyc?.documentType || 'Aadhaar Card'}
                         onValueChange={(v) => updateField('kyc.documentType', v)}
                       >
-                        <SelectTrigger className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-semibold bg-white">
+                        <SelectTrigger className="mt-1.5 h-11 border-2 border-[#CBD5E1] border-b-[4px] border-b-[#94A3B8] focus:border-blue-600 rounded-xl text-sm font-extrabold bg-white bg-white">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -1471,19 +1707,19 @@ export default function SettingsPage() {
                     </div>
 
                     <div>
-                      <Label className="text-[11px] font-black uppercase text-slate-700">
+                      <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">
                         {localDetails.kyc?.documentType || 'Document'} Number
                       </Label>
                       <Input
                         value={localDetails.kyc?.documentNumber || ''}
                         onChange={(e) => updateField('kyc.documentNumber', e.target.value.toUpperCase())}
                         placeholder="Enter ID / Registration Number"
-                        className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-bold tracking-wider"
+                        className="mt-1.5 h-11 border-2 border-[#CBD5E1] border-b-[4px] border-b-[#94A3B8] focus:border-blue-600 rounded-xl text-sm font-black bg-white tracking-wider"
                       />
                     </div>
 
                     <div>
-                      <Label className="text-[11px] font-black uppercase text-slate-700">Document Photo Upload</Label>
+                      <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Document Photo Upload</Label>
                       <input
                         ref={kycInputRef}
                         type="file"
@@ -1504,7 +1740,7 @@ export default function SettingsPage() {
                               type="button"
                               size="sm"
                               onClick={() => kycInputRef.current?.click()}
-                              className="h-7 px-2.5 rounded-lg border border-black bg-white text-black font-black text-[10px] uppercase"
+                              className="h-7 px-2.5 rounded-lg border border-black bg-white text-black font-black text-xs uppercase"
                             >
                               Replace
                             </Button>
@@ -1527,19 +1763,19 @@ export default function SettingsPage() {
                         >
                           <Upload className="h-5 w-5" />
                           <span className="text-xs font-black uppercase">Upload ID Proof Image</span>
-                          <span className="text-[10px] text-emerald-700 font-medium">PNG or JPG — securely encrypted in your account</span>
+                          <span className="text-xs text-emerald-700 font-bold">PNG or JPG — securely encrypted in your account</span>
                         </button>
                       )}
                     </div>
                   </div>
                 ) : (
-                  <div className="p-4 rounded-xl border border-dashed border-slate-300 text-center text-xs font-semibold text-slate-500">
+                  <div className="p-4 rounded-xl border border-dashed border-slate-300 text-center text-xs font-extrabold text-slate-500">
                     KYC form is disabled. Toggle &quot;ENABLE FORM&quot; above to submit merchant identity documents.
                   </div>
                 )}
               </div>
 
-              <p className="text-[11px] text-slate-500 font-medium pt-3 border-t border-slate-200 flex items-start gap-1.5">
+              <p className="text-xs sm:text-[13px] text-slate-500 font-bold pt-3 border-t border-slate-200 flex items-start gap-1.5">
                 <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
                 Stored privately in your verified merchant record for admin verification and payout compliance.
               </p>
@@ -1550,15 +1786,15 @@ export default function SettingsPage() {
         {/* ============================================================
             E. PAYOUT & FEE ENGINE (PURPLE HEADER)
         ============================================================ */}
-        <section className="bg-white border-2 border-black rounded-2xl shadow-[4px_4px_0px_#0f172a] overflow-hidden">
+        <section className="bg-gradient-to-b from-white via-[#FDFEFF] to-[#F3F7FC] border-[3px] border-[#94A3B8] border-b-[8px] border-b-[#64748B] rounded-[26px] shadow-[0_10px_24px_rgba(15,23,42,0.12)] overflow-hidden">
           <div className="bg-[#4f46e5] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <Landmark className="h-5 w-5" />
               <div>
-                <h2 className="text-sm sm:text-base font-black uppercase tracking-wide leading-tight">
+                <h2 className="text-base sm:text-lg font-black uppercase tracking-wide leading-tight">
                   Payout & Fee Engine
                 </h2>
-                <p className="text-[11px] text-indigo-100 font-medium">
+                <p className="text-xs sm:text-[13px] text-indigo-100 font-bold">
                   Bank settlement account, UPI ID, payment proof & connected wallet overview
                 </p>
               </div>
@@ -1567,7 +1803,7 @@ export default function SettingsPage() {
               type="button"
               size="sm"
               onClick={() => setHomeScreen('My Wallet')}
-              className="h-8 px-3 rounded-lg border-2 border-black bg-[#facc15] hover:bg-yellow-300 text-black font-black text-[11px] uppercase shadow-[2px_2px_0px_#000]"
+              className="h-8 px-3 rounded-lg border-2 border-black bg-[#facc15] hover:bg-yellow-300 text-black font-black text-xs sm:text-[13px] uppercase shadow-[2px_2px_0px_#000]"
             >
               <Wallet className="h-3.5 w-3.5 mr-1.5" /> Open My Wallet
             </Button>
@@ -1576,22 +1812,22 @@ export default function SettingsPage() {
           <div className="p-4 sm:p-5 space-y-5">
             {/* Connected Wallet & Settlement Summary Cards (NO duplicate wallet — wired to existing walletBalance & invoices) */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="p-3.5 rounded-xl border-2 border-black bg-indigo-50">
-                <p className="text-[10px] font-black uppercase text-indigo-700">Available Wallet Balance</p>
+              <div className="p-4 rounded-2xl border-[3px] border-[#A5B4FC] border-b-[6px] border-b-[#4F46E5] bg-gradient-to-b from-white to-[#EEF2FF] shadow-sm">
+                <p className="text-xs font-black uppercase text-indigo-700">Available Wallet Balance</p>
                 <p className="text-xl font-black text-black mt-0.5">{formatInr(walletBalance)}</p>
-                <p className="text-[11px] text-indigo-800/80 font-medium mt-0.5">Synced with My Wallet</p>
+                <p className="text-xs sm:text-[13px] text-indigo-800/80 font-bold mt-0.5">Synced with My Wallet</p>
               </div>
-              <div className="p-3.5 rounded-xl border-2 border-black bg-amber-50">
-                <p className="text-[10px] font-black uppercase text-amber-800">Pending Collections</p>
+              <div className="p-4 rounded-2xl border-[3px] border-[#FCD34D] border-b-[6px] border-b-[#D97706] bg-gradient-to-b from-white to-[#FFFBEB] shadow-sm">
+                <p className="text-xs font-black uppercase text-amber-800">Pending Collections</p>
                 <p className="text-xl font-black text-black mt-0.5">{formatInr(pendingPayouts)}</p>
-                <p className="text-[11px] text-amber-900/80 font-medium mt-0.5">From unpaid invoices</p>
+                <p className="text-xs sm:text-[13px] text-amber-900/80 font-bold mt-0.5">From unpaid invoices</p>
               </div>
-              <div className="p-3.5 rounded-xl border-2 border-black bg-emerald-50">
-                <p className="text-[10px] font-black uppercase text-emerald-800">Payout Account Status</p>
+              <div className="p-4 rounded-2xl border-[3px] border-[#6EE7B7] border-b-[6px] border-b-[#059669] bg-gradient-to-b from-white to-[#ECFDF5] shadow-sm">
+                <p className="text-xs font-black uppercase text-emerald-800">Payout Account Status</p>
                 <p className="text-xl font-black text-black mt-0.5">
                   {localDetails.payout?.payoutStatus || 'UNVERIFIED'}
                 </p>
-                <p className="text-[11px] text-emerald-900/80 font-medium mt-0.5">
+                <p className="text-xs sm:text-[13px] text-emerald-900/80 font-bold mt-0.5">
                   {localDetails.payout?.upiId ? `UPI: ${localDetails.payout.upiId}` : 'Add bank or UPI below'}
                 </p>
               </div>
@@ -1601,59 +1837,59 @@ export default function SettingsPage() {
               {/* Bank & UPI Fields */}
               <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <Label className="text-[11px] font-black uppercase text-slate-700">Bank Name</Label>
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Bank Name</Label>
                   <Input
                     value={localDetails.payout?.bankName || ''}
                     onChange={(e) => updateField('payout.bankName', e.target.value)}
                     placeholder="e.g. State Bank of India, HDFC"
-                    className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-semibold"
+                    className="mt-1.5 h-11 border-2 border-[#CBD5E1] border-b-[4px] border-b-[#94A3B8] focus:border-blue-600 rounded-xl text-sm font-extrabold bg-white"
                   />
                 </div>
                 <div>
-                  <Label className="text-[11px] font-black uppercase text-slate-700">Account Holder Name</Label>
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Account Holder Name</Label>
                   <Input
                     value={localDetails.payout?.accountHolderName || ''}
                     onChange={(e) => updateField('payout.accountHolderName', e.target.value)}
                     placeholder="Name as on Bank Passbook"
-                    className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-semibold"
+                    className="mt-1.5 h-11 border-2 border-[#CBD5E1] border-b-[4px] border-b-[#94A3B8] focus:border-blue-600 rounded-xl text-sm font-extrabold bg-white"
                   />
                 </div>
                 <div>
-                  <Label className="text-[11px] font-black uppercase text-slate-700">Account Number</Label>
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Account Number</Label>
                   <Input
                     value={localDetails.payout?.accountNumber || ''}
                     onChange={(e) => updateField('payout.accountNumber', e.target.value)}
                     placeholder="Enter Bank Account Number"
-                    className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-bold tracking-wide"
+                    className="mt-1.5 h-11 border-2 border-[#CBD5E1] border-b-[4px] border-b-[#94A3B8] focus:border-blue-600 rounded-xl text-sm font-black bg-white tracking-wide"
                   />
                 </div>
                 <div>
-                  <Label className="text-[11px] font-black uppercase text-slate-700">IFSC Code</Label>
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">IFSC Code</Label>
                   <Input
                     value={localDetails.payout?.ifscCode || ''}
                     onChange={(e) => updateField('payout.ifscCode', e.target.value.toUpperCase())}
                     placeholder="e.g. SBIN0001234"
-                    className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-bold uppercase tracking-wider"
+                    className="mt-1.5 h-11 border-2 border-[#CBD5E1] border-b-[4px] border-b-[#94A3B8] focus:border-blue-600 rounded-xl text-sm font-black bg-white uppercase tracking-wider"
                   />
                 </div>
                 <div>
-                  <Label className="text-[11px] font-black uppercase text-slate-700">UPI ID (Auto-syncs to Bills)</Label>
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">UPI ID (Auto-syncs to Bills)</Label>
                   <Input
                     value={localDetails.payout?.upiId || ''}
                     onChange={(e) => updateField('payout.upiId', e.target.value)}
                     placeholder="merchant@okicici"
-                    className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-bold"
+                    className="mt-1.5 h-11 border-2 border-[#CBD5E1] border-b-[4px] border-b-[#94A3B8] focus:border-blue-600 rounded-xl text-sm font-black bg-white"
                   />
                 </div>
                 <div>
-                  <Label className="text-[11px] font-black uppercase text-slate-700">Consultation / Booking Fee (₹)</Label>
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Consultation / Booking Fee (₹)</Label>
                   <Input
                     type="number"
                     min={0}
                     value={localDetails.payout?.consultationFee ?? 0}
                     onChange={(e) => updateField('payout.consultationFee', Number(e.target.value) || 0)}
                     placeholder="0"
-                    className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-bold"
+                    className="mt-1.5 h-11 border-2 border-[#CBD5E1] border-b-[4px] border-b-[#94A3B8] focus:border-blue-600 rounded-xl text-sm font-black bg-white"
                   />
                 </div>
               </div>
@@ -1664,7 +1900,7 @@ export default function SettingsPage() {
                   <p className="text-xs font-black uppercase text-black flex items-center gap-1.5">
                     <CreditCard className="h-4 w-4 text-indigo-600" /> Bank Proof / Payment QR
                   </p>
-                  <p className="text-[11px] text-slate-600 mt-0.5">
+                  <p className="text-xs sm:text-[13px] text-slate-600 mt-0.5">
                     Upload cancelled cheque, passbook photo, or merchant UPI QR code.
                   </p>
                 </div>
@@ -1693,7 +1929,7 @@ export default function SettingsPage() {
                     </button>
                   </div>
                 ) : (
-                  <div className="h-24 rounded-xl border-2 border-dashed border-slate-300 flex items-center justify-center text-[11px] font-bold text-slate-400">
+                  <div className="h-24 rounded-xl border-2 border-dashed border-slate-300 flex items-center justify-center text-xs sm:text-[13px] font-bold text-slate-400">
                     No bank proof uploaded yet
                   </div>
                 )}
@@ -1713,11 +1949,11 @@ export default function SettingsPage() {
             {recentTransactions.length > 0 && (
               <div className="border-t border-slate-200 pt-3">
                 <div className="flex items-center justify-between mb-2">
-                  <p className="text-[11px] font-black uppercase text-slate-600">Recent Billing Transactions</p>
+                  <p className="text-xs sm:text-[13px] font-black uppercase text-slate-600">Recent Billing Transactions</p>
                   <button
                     type="button"
                     onClick={() => setHomeScreen('Finance')}
-                    className="text-[11px] font-black text-indigo-700 hover:underline uppercase"
+                    className="text-xs sm:text-[13px] font-black text-indigo-700 hover:underline uppercase"
                   >
                     View Full Ledger →
                   </button>
@@ -1727,7 +1963,7 @@ export default function SettingsPage() {
                     <div key={tx.id} className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between">
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-black truncate">{tx.title}</p>
-                        <p className="text-[10px] font-semibold text-slate-500">{tx.status}</p>
+                        <p className="text-xs font-extrabold text-slate-500">{tx.status}</p>
                       </div>
                       <span className="text-xs font-black text-emerald-700 shrink-0 ml-2">{formatInr(tx.amount)}</span>
                     </div>
@@ -1745,15 +1981,15 @@ export default function SettingsPage() {
           {/* Left Column Stack: F + G */}
           <div className="lg:col-span-5 space-y-5">
             {/* F. TEAM WORK MODE (TEAL ACCENT) */}
-            <section className="bg-white border-2 border-black rounded-2xl shadow-[4px_4px_0px_#0f172a] overflow-hidden">
+            <section className="bg-gradient-to-b from-white via-[#FDFEFF] to-[#F3F7FC] border-[3px] border-[#94A3B8] border-b-[8px] border-b-[#64748B] rounded-[26px] shadow-[0_10px_24px_rgba(15,23,42,0.12)] overflow-hidden">
               <div className="bg-[#0d9488] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <Users className="h-5 w-5" />
                   <div>
-                    <h2 className="text-sm font-black uppercase tracking-wide leading-tight">
+                    <h2 className="text-base sm:text-lg font-black uppercase tracking-wide leading-tight">
                       Team Work Mode
                     </h2>
-                    <p className="text-[11px] text-teal-100 font-medium">
+                    <p className="text-xs sm:text-[13px] text-teal-100 font-bold">
                       Staff access & collaborative billing controls
                     </p>
                   </div>
@@ -1767,14 +2003,14 @@ export default function SettingsPage() {
               <div className="p-4 space-y-3">
                 <div className="flex items-center justify-between p-3 rounded-xl bg-teal-50 border border-teal-300">
                   <div>
-                    <p className="text-[10px] font-black uppercase text-teal-800">Active Team Roster</p>
+                    <p className="text-xs font-black uppercase text-teal-800">Active Team Roster</p>
                     <p className="text-sm font-black text-black">{staffCount} Staff Members Connected</p>
                   </div>
                   <Button
                     type="button"
                     size="sm"
                     onClick={() => setHomeScreen('Staff Management')}
-                    className="h-8 px-3 rounded-lg border-2 border-black bg-white hover:bg-teal-100 text-black font-black text-[11px] uppercase"
+                    className="h-8 px-3 rounded-lg border-2 border-black bg-white hover:bg-teal-100 text-black font-black text-xs sm:text-[13px] uppercase"
                   >
                     Manage Staff
                   </Button>
@@ -1800,15 +2036,15 @@ export default function SettingsPage() {
             </section>
 
             {/* G. DEFAULT BILL NOTES */}
-            <section className="bg-white border-2 border-black rounded-2xl shadow-[4px_4px_0px_#0f172a] overflow-hidden">
+            <section className="bg-gradient-to-b from-white via-[#FDFEFF] to-[#F3F7FC] border-[3px] border-[#94A3B8] border-b-[8px] border-b-[#64748B] rounded-[26px] shadow-[0_10px_24px_rgba(15,23,42,0.12)] overflow-hidden">
               <div className="bg-[#0d9488] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <FileText className="h-5 w-5" />
                   <div>
-                    <h2 className="text-sm font-black uppercase tracking-wide leading-tight">
+                    <h2 className="text-base sm:text-lg font-black uppercase tracking-wide leading-tight">
                       Default Bill Notes
                     </h2>
-                    <p className="text-[11px] text-teal-100 font-medium">
+                    <p className="text-xs sm:text-[13px] text-teal-100 font-bold">
                       Auto-applied to every new invoice in Bill Book
                     </p>
                   </div>
@@ -1817,32 +2053,32 @@ export default function SettingsPage() {
 
               <div className="p-4 space-y-3">
                 <div>
-                  <Label className="text-[11px] font-black uppercase text-slate-700">Default Invoice Notes</Label>
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Default Invoice Notes</Label>
                   <Textarea
                     rows={2}
                     value={localDetails.billSettings?.defaultNotes || ''}
                     onChange={(e) => updateField('billSettings.defaultNotes', e.target.value)}
                     placeholder="Thank you for your business!"
-                    className="mt-1 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-medium"
+                    className="mt-1 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-bold"
                   />
                 </div>
                 <div>
-                  <Label className="text-[11px] font-black uppercase text-slate-700">Default Terms & Conditions</Label>
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Default Terms & Conditions</Label>
                   <Textarea
                     rows={3}
                     value={localDetails.billSettings?.terms || ''}
                     onChange={(e) => updateField('billSettings.terms', e.target.value)}
                     placeholder="1. Goods once sold will not be exchanged..."
-                    className="mt-1 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-medium"
+                    className="mt-1 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-bold"
                   />
                 </div>
                 <div>
-                  <Label className="text-[11px] font-black uppercase text-slate-700">Custom Customer Message</Label>
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Custom Customer Message</Label>
                   <Input
                     value={localDetails.billSettings?.customerMessage || ''}
                     onChange={(e) => updateField('billSettings.customerMessage', e.target.value)}
                     placeholder="Visit again for loyalty discounts!"
-                    className="mt-1 h-9 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-semibold"
+                    className="mt-1.5 h-11 border-2 border-[#CBD5E1] border-b-[4px] border-b-[#94A3B8] focus:border-blue-600 rounded-xl text-sm font-extrabold bg-white"
                   />
                 </div>
 
@@ -1860,22 +2096,22 @@ export default function SettingsPage() {
           </div>
 
           {/* Right Column: H. ONLINE RADAR (DARK NAVY HEADER) */}
-          <section className="lg:col-span-7 bg-white border-2 border-black rounded-2xl shadow-[4px_4px_0px_#0f172a] overflow-hidden flex flex-col">
+          <section className="lg:col-span-7 bg-gradient-to-b from-white via-[#FDFEFF] to-[#F3F7FC] border-[3px] border-[#94A3B8] border-b-[8px] border-b-[#64748B] rounded-[26px] shadow-[0_10px_24px_rgba(15,23,42,0.12)] overflow-hidden flex flex-col">
             <div className="bg-[#0f172a] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <Radio className="h-5 w-5 text-emerald-400" />
                 <div>
-                  <h2 className="text-sm sm:text-base font-black uppercase tracking-wide leading-tight">
+                  <h2 className="text-base sm:text-lg font-black uppercase tracking-wide leading-tight">
                     Online Radar
                   </h2>
-                  <p className="text-[11px] text-slate-300 font-medium">
+                  <p className="text-xs sm:text-[13px] text-slate-300 font-bold">
                     Public storefront status, social presence & Instagram video showcase
                   </p>
                 </div>
               </div>
               <div className="flex items-center gap-2 bg-white/10 px-2.5 py-1 rounded-lg border border-white/20">
                 <span className={cn('h-2 w-2 rounded-full', localDetails.onlineRadar?.isLive ? 'bg-emerald-400' : 'bg-slate-400')} />
-                <span className="text-[10px] font-black uppercase">
+                <span className="text-xs font-black uppercase">
                   {localDetails.onlineRadar?.isLive ? 'LIVE' : 'OFFLINE'}
                 </span>
                 <Switch
@@ -1888,47 +2124,58 @@ export default function SettingsPage() {
             <div className="p-4 sm:p-5 space-y-4 flex-1">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <Label className="text-[11px] font-black uppercase text-slate-700 flex items-center gap-1">
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700 flex items-center gap-1">
                     <MessageCircle className="h-3.5 w-3.5 text-emerald-600" /> WhatsApp Business
                   </Label>
                   <Input
                     value={localDetails.onlineRadar?.whatsappNumber || ''}
                     onChange={(e) => updateField('onlineRadar.whatsappNumber', e.target.value)}
                     placeholder="+91 98765 43210"
-                    className="mt-1 h-9 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-semibold"
+                    className="mt-1.5 h-11 border-2 border-[#CBD5E1] border-b-[4px] border-b-[#94A3B8] focus:border-blue-600 rounded-xl text-sm font-extrabold bg-white"
                   />
                 </div>
                 <div>
-                  <Label className="text-[11px] font-black uppercase text-slate-700 flex items-center gap-1">
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700 flex items-center gap-1">
+                    <Globe className="h-3.5 w-3.5 text-amber-600" /> Custom Catalogue Domain
+                  </Label>
+                  <Input
+                    value={localDetails.customDomain || ''}
+                    onChange={(e) => updateField('customDomain', e.target.value)}
+                    placeholder="www.kingtattoo.com"
+                    className="mt-1.5 h-11 border-2 border-amber-400 border-b-[4px] border-b-amber-600 focus:border-amber-600 rounded-xl text-sm font-mono font-extrabold bg-amber-50/40"
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700 flex items-center gap-1">
                     <Globe className="h-3.5 w-3.5 text-blue-600" /> Website URL
                   </Label>
                   <Input
                     value={localDetails.onlineRadar?.websiteUrl || localDetails.website || ''}
                     onChange={(e) => updateField('onlineRadar.websiteUrl', e.target.value)}
                     placeholder="https://yourstore.com"
-                    className="mt-1 h-9 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-semibold"
+                    className="mt-1.5 h-11 border-2 border-[#CBD5E1] border-b-[4px] border-b-[#94A3B8] focus:border-blue-600 rounded-xl text-sm font-extrabold bg-white"
                   />
                 </div>
                 <div>
-                  <Label className="text-[11px] font-black uppercase text-slate-700 flex items-center gap-1">
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700 flex items-center gap-1">
                     <Facebook className="h-3.5 w-3.5 text-blue-700" /> Facebook Page
                   </Label>
                   <Input
                     value={localDetails.socialLinks?.facebook || ''}
                     onChange={(e) => updateField('socialLinks.facebook', e.target.value)}
                     placeholder="https://facebook.com/yourpage"
-                    className="mt-1 h-9 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-semibold"
+                    className="mt-1.5 h-11 border-2 border-[#CBD5E1] border-b-[4px] border-b-[#94A3B8] focus:border-blue-600 rounded-xl text-sm font-extrabold bg-white"
                   />
                 </div>
                 <div>
-                  <Label className="text-[11px] font-black uppercase text-slate-700 flex items-center gap-1">
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700 flex items-center gap-1">
                     <Youtube className="h-3.5 w-3.5 text-red-600" /> YouTube Channel
                   </Label>
                   <Input
                     value={localDetails.socialLinks?.youtube || ''}
                     onChange={(e) => updateField('socialLinks.youtube', e.target.value)}
                     placeholder="https://youtube.com/@yourchannel"
-                    className="mt-1 h-9 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-semibold"
+                    className="mt-1.5 h-11 border-2 border-[#CBD5E1] border-b-[4px] border-b-[#94A3B8] focus:border-blue-600 rounded-xl text-sm font-extrabold bg-white"
                   />
                 </div>
               </div>
@@ -1936,7 +2183,7 @@ export default function SettingsPage() {
               {/* Online Storefront Quick Bar */}
               <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border-2 border-black bg-slate-900 text-white">
                 <div className="min-w-0">
-                  <p className="text-[10px] font-black uppercase text-emerald-400">Online Storefront Connectivity</p>
+                  <p className="text-xs font-black uppercase text-emerald-400">Online Storefront Connectivity</p>
                   <p className="text-xs font-bold truncate">
                     {localDetails.name || 'Merchant Store'} • {localDetails.onlineRadar?.isLive ? 'Accepting Online Views & Orders' : 'Storefront Paused'}
                   </p>
@@ -1945,7 +2192,7 @@ export default function SettingsPage() {
                   type="button"
                   size="sm"
                   onClick={() => setHomeScreen('My Catalogue')}
-                  className="h-8 px-3 rounded-lg border border-white/30 bg-emerald-500 hover:bg-emerald-400 text-black font-black text-[11px] uppercase"
+                  className="h-8 px-3 rounded-lg border border-white/30 bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs sm:text-[13px] uppercase"
                 >
                   Open My Catalogue <ExternalLink className="h-3 w-3 ml-1" />
                 </Button>
@@ -1972,20 +2219,20 @@ export default function SettingsPage() {
         {/* ============================================================
             I. MULTI-STORE PROTOCOL (YELLOW HEADER)
         ============================================================ */}
-        <section className="bg-white border-2 border-black rounded-2xl shadow-[4px_4px_0px_#0f172a] overflow-hidden">
+        <section className="bg-gradient-to-b from-white via-[#FDFEFF] to-[#F3F7FC] border-[3px] border-[#94A3B8] border-b-[8px] border-b-[#64748B] rounded-[26px] shadow-[0_10px_24px_rgba(15,23,42,0.12)] overflow-hidden">
           <div className="bg-[#facc15] text-black px-4 sm:px-5 py-3 border-b-2 border-black flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <Store className="h-5 w-5" />
               <div>
-                <h2 className="text-sm sm:text-base font-black uppercase tracking-wide leading-tight">
+                <h2 className="text-base sm:text-lg font-black uppercase tracking-wide leading-tight">
                   Multi-Store Protocol
                 </h2>
-                <p className="text-[11px] text-slate-900/80 font-semibold">
+                <p className="text-xs sm:text-[13px] text-slate-900/80 font-extrabold">
                   Manage additional branches, regional outlets, and store addresses
                 </p>
               </div>
             </div>
-            <span className="px-2.5 py-1 rounded-lg bg-black text-yellow-300 text-[10px] font-black uppercase">
+            <span className="px-2.5 py-1 rounded-lg bg-black text-yellow-300 text-xs font-black uppercase">
               {branches.length} {branches.length === 1 ? 'BRANCH' : 'BRANCHES'}
             </span>
           </div>
@@ -2001,7 +2248,7 @@ export default function SettingsPage() {
                   <button
                     type="button"
                     onClick={() => setBranchForm({ name: '', phone: '', address: '', mapUrl: '' })}
-                    className="text-[11px] font-black text-red-600 uppercase hover:underline"
+                    className="text-xs sm:text-[13px] font-black text-red-600 uppercase hover:underline"
                   >
                     Cancel Edit
                   </button>
@@ -2009,7 +2256,7 @@ export default function SettingsPage() {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <div>
-                  <Label className="text-[11px] font-black uppercase text-slate-700">Branch Name *</Label>
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Branch Name *</Label>
                   <Input
                     value={branchForm.name}
                     onChange={(e) => setBranchForm((p) => ({ ...p, name: e.target.value }))}
@@ -2018,30 +2265,30 @@ export default function SettingsPage() {
                   />
                 </div>
                 <div>
-                  <Label className="text-[11px] font-black uppercase text-slate-700">Contact Number</Label>
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Contact Number</Label>
                   <Input
                     value={branchForm.phone}
                     onChange={(e) => setBranchForm((p) => ({ ...p, phone: e.target.value }))}
                     placeholder="+91 98765 00000"
-                    className="mt-1 h-9 bg-white border-2 border-slate-300 focus:border-black rounded-xl text-xs font-semibold"
+                    className="mt-1 h-9 bg-white border-2 border-slate-300 focus:border-black rounded-xl text-xs font-extrabold"
                   />
                 </div>
                 <div>
-                  <Label className="text-[11px] font-black uppercase text-slate-700">Complete Address *</Label>
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Complete Address *</Label>
                   <Input
                     value={branchForm.address}
                     onChange={(e) => setBranchForm((p) => ({ ...p, address: e.target.value }))}
                     placeholder="Shop No., Street, City, Pin"
-                    className="mt-1 h-9 bg-white border-2 border-slate-300 focus:border-black rounded-xl text-xs font-semibold"
+                    className="mt-1 h-9 bg-white border-2 border-slate-300 focus:border-black rounded-xl text-xs font-extrabold"
                   />
                 </div>
                 <div>
-                  <Label className="text-[11px] font-black uppercase text-slate-700">Google Maps Link</Label>
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Google Maps Link</Label>
                   <Input
                     value={branchForm.mapUrl}
                     onChange={(e) => setBranchForm((p) => ({ ...p, mapUrl: e.target.value }))}
                     placeholder="https://maps.google.com/..."
-                    className="mt-1 h-9 bg-white border-2 border-slate-300 focus:border-black rounded-xl text-xs font-semibold"
+                    className="mt-1 h-9 bg-white border-2 border-slate-300 focus:border-black rounded-xl text-xs font-extrabold"
                   />
                 </div>
               </div>
@@ -2073,7 +2320,7 @@ export default function SettingsPage() {
                     size="sm"
                     variant="outline"
                     onClick={() => setBranchToDelete(null)}
-                    className="h-8 px-3 rounded-lg border-2 border-black font-black text-[11px] uppercase bg-white"
+                    className="h-8 px-3 rounded-lg border-2 border-black font-black text-xs sm:text-[13px] uppercase bg-white"
                   >
                     Cancel
                   </Button>
@@ -2082,7 +2329,7 @@ export default function SettingsPage() {
                     size="sm"
                     variant="destructive"
                     onClick={handleConfirmDeleteBranch}
-                    className="h-8 px-3 rounded-lg border-2 border-black font-black text-[11px] uppercase"
+                    className="h-8 px-3 rounded-lg border-2 border-black font-black text-xs sm:text-[13px] uppercase"
                   >
                     Confirm Delete
                   </Button>
@@ -2095,7 +2342,7 @@ export default function SettingsPage() {
               <div className="p-6 rounded-xl border-2 border-dashed border-slate-300 text-center">
                 <Store className="h-7 w-7 text-slate-400 mx-auto mb-1.5" />
                 <p className="text-xs font-black uppercase text-slate-600">No Additional Branches Added Yet</p>
-                <p className="text-[11px] text-slate-500 mt-0.5">
+                <p className="text-xs sm:text-[13px] text-slate-500 mt-0.5">
                   Add multiple store locations above to sync with your Regional Hub Network.
                 </p>
               </div>
@@ -2109,11 +2356,11 @@ export default function SettingsPage() {
                     <div>
                       <div className="flex items-start justify-between gap-2">
                         <h4 className="text-sm font-black text-black leading-tight">{branch.name}</h4>
-                        <span className="px-2 py-0.5 rounded bg-emerald-100 border border-emerald-700 text-emerald-900 text-[9px] font-black uppercase shrink-0">
+                        <span className="px-2 py-0.5 rounded bg-emerald-100 border border-emerald-700 text-emerald-900 text-xs font-black uppercase shrink-0">
                           {branch.status || 'Active'}
                         </span>
                       </div>
-                      <p className="text-xs text-slate-600 font-medium mt-1.5 flex items-start gap-1.5">
+                      <p className="text-xs text-slate-600 font-bold mt-1.5 flex items-start gap-1.5">
                         <MapPin className="h-3.5 w-3.5 text-slate-500 shrink-0 mt-0.5" />
                         <span>{branch.address}</span>
                       </p>
@@ -2125,17 +2372,17 @@ export default function SettingsPage() {
                       )}
                     </div>
                     <div className="flex items-center justify-between pt-2 border-t border-slate-200">
-                      {branch.mapUrl ? (
+                      {branch.mapUrl && /^https?:\/\//i.test(branch.mapUrl.trim()) ? (
                         <a
-                          href={branch.mapUrl}
+                          href={branch.mapUrl.trim()}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="text-[11px] font-black text-blue-700 hover:underline inline-flex items-center gap-1"
+                          className="text-xs font-black text-blue-700 hover:underline inline-flex items-center gap-1"
                         >
-                          Map Pin <ExternalLink className="h-3 w-3" />
+                          Map Pin <ExternalLink className="h-3.5 w-3.5" />
                         </a>
                       ) : (
-                        <span className="text-[10px] font-bold text-slate-400">No Map Link</span>
+                        <span className="text-xs font-bold text-slate-500">No Map Link</span>
                       )}
                       <div className="flex items-center gap-1.5">
                         <button
@@ -2174,28 +2421,37 @@ export default function SettingsPage() {
         {/* ============================================================
             J. CINEMATIC PROMOS (RED HEADER)
         ============================================================ */}
-        <section className="bg-white border-2 border-black rounded-2xl shadow-[4px_4px_0px_#0f172a] overflow-hidden">
-          <div className="bg-[#ef4444] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex items-center justify-between gap-2">
+        <section className="bg-gradient-to-b from-white via-[#FDFEFF] to-[#F3F7FC] border-[3px] border-[#94A3B8] border-b-[8px] border-b-[#64748B] rounded-[26px] shadow-[0_10px_24px_rgba(15,23,42,0.12)] overflow-hidden">
+          <div className="bg-[#ef4444] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <Film className="h-5 w-5" />
               <div>
-                <h2 className="text-sm sm:text-base font-black uppercase tracking-wide leading-tight">
+                <h2 className="text-base sm:text-lg font-black uppercase tracking-wide leading-tight">
                   Cinematic Promos (YouTube)
                 </h2>
-                <p className="text-[11px] text-red-100 font-medium">
-                  Embed promotional YouTube videos & studio reels directly on your storefront
+                <p className="text-xs sm:text-[13px] text-red-100 font-bold">
+                  Auto-saved &amp; shown in the top video slider on your Live Shop
                 </p>
               </div>
             </div>
-            <span className="px-2.5 py-1 rounded-lg bg-white/15 border border-white/30 text-[10px] font-black uppercase">
-              {promosList.length} VIDEOS
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="px-2.5 py-1 rounded-lg bg-white/15 border border-white/30 text-xs font-black uppercase">
+                {isSavingPromo ? 'SAVING...' : `${promosList.length} SAVED`}
+              </span>
+              <button
+                type="button"
+                onClick={() => setHomeScreen('My Catalogue')}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-black/80 hover:bg-black text-white border border-white/25 text-xs font-black uppercase transition-colors"
+              >
+                <Store className="h-3.5 w-3.5 text-amber-400" /> View Live Shop
+              </button>
+            </div>
           </div>
 
           <div className="p-4 sm:p-5 space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
               <div className="sm:col-span-4">
-                <Label className="text-[11px] font-black uppercase text-slate-700">Video Title</Label>
+                <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Video Title</Label>
                 <Input
                   value={promoTitle}
                   onChange={(e) => setPromoTitle(e.target.value)}
@@ -2204,21 +2460,34 @@ export default function SettingsPage() {
                 />
               </div>
               <div className="sm:col-span-6">
-                <Label className="text-[11px] font-black uppercase text-slate-700">YouTube Video URL *</Label>
+                <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">YouTube Video URL *</Label>
                 <Input
                   value={promoUrl}
                   onChange={(e) => setPromoUrl(e.target.value)}
-                  placeholder="https://www.youtube.com/watch?v=..."
-                  className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-semibold"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void handleAddOrUpdatePromo();
+                    }
+                  }}
+                  placeholder="https://www.youtube.com/watch?v=... or Shorts / youtu.be link"
+                  className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-extrabold"
                 />
               </div>
               <div className="sm:col-span-2">
                 <Button
                   type="button"
-                  onClick={handleAddOrUpdatePromo}
+                  disabled={isSavingPromo}
+                  onClick={() => void handleAddOrUpdatePromo()}
                   className="w-full h-10 rounded-xl border-2 border-black bg-[#ef4444] hover:bg-red-600 text-white font-black text-xs uppercase shadow-[2px_2px_0px_#000]"
                 >
-                  <Plus className="h-4 w-4 mr-1" /> {editingPromoId ? 'Update' : 'Add Video'}
+                  {isSavingPromo ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <>
+                      <Plus className="h-4 w-4 mr-1" /> {editingPromoId ? 'Update' : 'Add & Save'}
+                    </>
+                  )}
                 </Button>
               </div>
             </div>
@@ -2227,8 +2496,8 @@ export default function SettingsPage() {
               <div className="p-6 rounded-xl border-2 border-dashed border-slate-300 text-center">
                 <Youtube className="h-8 w-8 text-red-500 mx-auto mb-1.5" />
                 <p className="text-xs font-black uppercase text-slate-600">No Promotional Videos Linked</p>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  Paste any YouTube video or Shorts URL above to preview and display on your public profile.
+                <p className="text-xs sm:text-[13px] text-slate-500 mt-0.5">
+                  Paste any YouTube video or Shorts URL above — it auto-saves and appears in the top slider on Live Shop.
                 </p>
               </div>
             ) : (
@@ -2254,12 +2523,18 @@ export default function SettingsPage() {
                       )}
                       <div className="bg-white px-3 py-2.5 flex items-center justify-between gap-2 border-t-2 border-black">
                         <div className="min-w-0">
-                          <p className="text-xs font-black text-black truncate">{video.title}</p>
-                          <p className="text-[10px] text-slate-500 truncate">{video.youtubeUrl}</p>
+                          <div className="flex items-center gap-1.5">
+                            <p className="text-xs font-black text-black truncate">{video.title}</p>
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-black uppercase shrink-0">
+                              <CheckCircle2 className="h-2.5 w-2.5" /> Saved Live
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-500 truncate">{video.youtubeUrl}</p>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             type="button"
+                            disabled={isSavingPromo}
                             onClick={() => {
                               setEditingPromoId(video.id);
                               setPromoTitle(video.title);
@@ -2272,7 +2547,8 @@ export default function SettingsPage() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleRemovePromo(video.id)}
+                            disabled={isSavingPromo}
+                            onClick={() => void handleRemovePromo(video.id)}
                             className="h-7 w-7 rounded-lg border border-black bg-red-50 hover:bg-red-500 hover:text-white text-red-700 flex items-center justify-center"
                             title="Remove Video"
                           >
@@ -2291,21 +2567,21 @@ export default function SettingsPage() {
         {/* ============================================================
             K. LOCATION PROTOCOL (GREEN BORDERED SECTION)
         ============================================================ */}
-        <section className="bg-white border-2 border-[#16a34a] rounded-2xl shadow-[4px_4px_0px_#15803d] overflow-hidden">
+        <section className="bg-gradient-to-b from-white via-[#FAFEFC] to-[#ECFDF5] border-[3px] border-[#34D399] border-b-[8px] border-b-[#059669] rounded-[26px] shadow-[0_10px_24px_rgba(5,150,105,0.14)] overflow-hidden">
           <div className="bg-[#22c55e] text-black px-4 sm:px-5 py-3 border-b-2 border-black flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <MapPin className="h-5 w-5" />
               <div>
-                <h2 className="text-sm sm:text-base font-black uppercase tracking-wide leading-tight">
+                <h2 className="text-base sm:text-lg font-black uppercase tracking-wide leading-tight">
                   Location Protocol
                 </h2>
-                <p className="text-[11px] text-green-950 font-semibold">
+                <p className="text-xs sm:text-[13px] text-green-950 font-extrabold">
                   Head office address, pincode & live Google Maps storefront pin
                 </p>
               </div>
             </div>
             <div className="flex items-center gap-2 bg-white/80 px-2.5 py-1 rounded-lg border border-black">
-              <span className="text-[10px] font-black uppercase text-black">Google Sync</span>
+              <span className="text-xs font-black uppercase text-black">Google Sync</span>
               <Switch
                 checked={Boolean(localDetails.googleBusinessSynced)}
                 onCheckedChange={(v) => updateField('googleBusinessSynced', v)}
@@ -2316,53 +2592,53 @@ export default function SettingsPage() {
           <div className="p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
             <div className="lg:col-span-6 space-y-3">
               <div>
-                <Label className="text-[11px] font-black uppercase text-slate-700">Complete Head Office Address *</Label>
+                <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Complete Head Office Address *</Label>
                 <Textarea
                   rows={2}
                   value={localDetails.address || ''}
                   onChange={(e) => updateField('address', e.target.value)}
                   placeholder="Shop/Building No., Road, Landmark..."
-                  className="mt-1 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-semibold"
+                  className="mt-1 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-extrabold"
                 />
               </div>
               <div className="grid grid-cols-3 gap-2.5">
                 <div>
-                  <Label className="text-[11px] font-black uppercase text-slate-700">City</Label>
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">City</Label>
                   <Input
                     value={localDetails.city || ''}
                     onChange={(e) => updateField('city', e.target.value)}
                     placeholder="Mumbai"
-                    className="mt-1 h-9 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-semibold"
+                    className="mt-1.5 h-11 border-2 border-[#CBD5E1] border-b-[4px] border-b-[#94A3B8] focus:border-blue-600 rounded-xl text-sm font-extrabold bg-white"
                   />
                 </div>
                 <div>
-                  <Label className="text-[11px] font-black uppercase text-slate-700">State</Label>
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">State</Label>
                   <Input
                     value={localDetails.state || ''}
                     onChange={(e) => updateField('state', e.target.value)}
                     placeholder="Maharashtra"
-                    className="mt-1 h-9 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-semibold"
+                    className="mt-1.5 h-11 border-2 border-[#CBD5E1] border-b-[4px] border-b-[#94A3B8] focus:border-blue-600 rounded-xl text-sm font-extrabold bg-white"
                   />
                 </div>
                 <div>
-                  <Label className="text-[11px] font-black uppercase text-slate-700">Pincode</Label>
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Pincode</Label>
                   <Input
                     value={localDetails.pincode || ''}
                     onChange={(e) => updateField('pincode', e.target.value)}
                     placeholder="400001"
-                    className="mt-1 h-9 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-bold"
+                    className="mt-1.5 h-11 border-2 border-[#CBD5E1] border-b-[4px] border-b-[#94A3B8] focus:border-blue-600 rounded-xl text-sm font-black bg-white"
                   />
                 </div>
               </div>
               <div>
-                <Label className="text-[11px] font-black uppercase text-slate-700">
+                <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">
                   Google Maps Share Link or Embed Code
                 </Label>
                 <Input
                   value={localDetails.googleMapsEmbed || localDetails.googleMapsUri || ''}
                   onChange={(e) => updateField('googleMapsEmbed', e.target.value)}
                   placeholder="Paste Google Maps share URL or <iframe src=...> link"
-                  className="mt-1 h-9 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-semibold"
+                  className="mt-1.5 h-11 border-2 border-[#CBD5E1] border-b-[4px] border-b-[#94A3B8] focus:border-blue-600 rounded-xl text-sm font-extrabold bg-white"
                 />
               </div>
             </div>
@@ -2381,7 +2657,7 @@ export default function SettingsPage() {
                   <div className="h-full min-h-[210px] flex flex-col items-center justify-center p-4 text-center text-slate-500">
                     <MapPin className="h-7 w-7 text-green-600 mb-1.5" />
                     <p className="text-xs font-black uppercase">Live Map Preview</p>
-                    <p className="text-[11px] mt-0.5">Enter your address or Google Maps link to preview the pin.</p>
+                    <p className="text-xs sm:text-[13px] mt-0.5">Enter your address or Google Maps link to preview the pin.</p>
                   </div>
                 )}
               </div>
@@ -2392,15 +2668,15 @@ export default function SettingsPage() {
         {/* ============================================================
             L. LEGAL TERMINAL (DARK NAVY HEADER)
         ============================================================ */}
-        <section className="bg-white border-2 border-black rounded-2xl shadow-[4px_4px_0px_#0f172a] overflow-hidden">
+        <section className="bg-gradient-to-b from-white via-[#FDFEFF] to-[#F3F7FC] border-[3px] border-[#94A3B8] border-b-[8px] border-b-[#64748B] rounded-[26px] shadow-[0_10px_24px_rgba(15,23,42,0.12)] overflow-hidden">
           <div className="bg-[#0f172a] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <Scale className="h-5 w-5 text-sky-400" />
               <div>
-                <h2 className="text-sm sm:text-base font-black uppercase tracking-wide leading-tight">
+                <h2 className="text-base sm:text-lg font-black uppercase tracking-wide leading-tight">
                   Legal Terminal
                 </h2>
-                <p className="text-[11px] text-slate-300 font-medium">
+                <p className="text-xs sm:text-[13px] text-slate-300 font-bold">
                   Storefront privacy policy, terms of service & return/refund rules
                 </p>
               </div>
@@ -2409,7 +2685,7 @@ export default function SettingsPage() {
 
           <div className="p-4 sm:p-5 grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
-              <Label className="text-[11px] font-black uppercase text-slate-700 flex items-center gap-1.5">
+              <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700 flex items-center gap-1.5">
                 <ScrollText className="h-3.5 w-3.5 text-slate-600" /> Privacy Policy
               </Label>
               <Textarea
@@ -2417,11 +2693,11 @@ export default function SettingsPage() {
                 value={localDetails.policies?.privacyPolicy || ''}
                 onChange={(e) => updateField('policies.privacyPolicy', e.target.value)}
                 placeholder="Explain how customer data and order records are safeguarded..."
-                className="mt-1 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-medium"
+                className="mt-1 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-bold"
               />
             </div>
             <div>
-              <Label className="text-[11px] font-black uppercase text-slate-700 flex items-center gap-1.5">
+              <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700 flex items-center gap-1.5">
                 <FileText className="h-3.5 w-3.5 text-slate-600" /> Terms & Conditions
               </Label>
               <Textarea
@@ -2429,11 +2705,11 @@ export default function SettingsPage() {
                 value={localDetails.policies?.termsAndConditions || ''}
                 onChange={(e) => updateField('policies.termsAndConditions', e.target.value)}
                 placeholder="Define payment terms, booking policies, and service conditions..."
-                className="mt-1 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-medium"
+                className="mt-1 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-bold"
               />
             </div>
             <div>
-              <Label className="text-[11px] font-black uppercase text-slate-700 flex items-center gap-1.5">
+              <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700 flex items-center gap-1.5">
                 <RefreshCw className="h-3.5 w-3.5 text-slate-600" /> Return & Refund Policy
               </Label>
               <Textarea
@@ -2441,7 +2717,7 @@ export default function SettingsPage() {
                 value={localDetails.policies?.returnPolicy || ''}
                 onChange={(e) => updateField('policies.returnPolicy', e.target.value)}
                 placeholder="Specify return window, cancellation rules, and refund timeline..."
-                className="mt-1 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-medium"
+                className="mt-1 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-bold"
               />
             </div>
           </div>
@@ -2450,15 +2726,15 @@ export default function SettingsPage() {
         {/* ============================================================
             M. INVOICING DESIGNER (GREEN BORDER + ORANGE HEADER)
         ============================================================ */}
-        <section className="bg-white border-2 border-[#16a34a] rounded-2xl shadow-[4px_4px_0px_#15803d] overflow-hidden">
+        <section className="bg-gradient-to-b from-white via-[#FAFEFC] to-[#ECFDF5] border-[3px] border-[#34D399] border-b-[8px] border-b-[#059669] rounded-[26px] shadow-[0_10px_24px_rgba(5,150,105,0.14)] overflow-hidden">
           <div className="bg-[#f97316] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <FileSignature className="h-5 w-5" />
               <div>
-                <h2 className="text-sm sm:text-base font-black uppercase tracking-wide leading-tight">
+                <h2 className="text-base sm:text-lg font-black uppercase tracking-wide leading-tight">
                   Invoicing Designer
                 </h2>
-                <p className="text-[11px] text-orange-100 font-medium">
+                <p className="text-xs sm:text-[13px] text-orange-100 font-bold">
                   Bill prefix, authorized signature, business stamp & live invoice footer preview
                 </p>
               </div>
@@ -2467,7 +2743,7 @@ export default function SettingsPage() {
               type="button"
               size="sm"
               onClick={() => setHomeScreen('Bill Book')}
-              className="h-8 px-3 rounded-lg border-2 border-black bg-white hover:bg-yellow-300 text-black font-black text-[11px] uppercase shadow-[2px_2px_0px_#000]"
+              className="h-8 px-3 rounded-lg border-2 border-black bg-white hover:bg-yellow-300 text-black font-black text-xs sm:text-[13px] uppercase shadow-[2px_2px_0px_#000]"
             >
               <Receipt className="h-3.5 w-3.5 mr-1.5" /> Open Bill Book
             </Button>
@@ -2494,7 +2770,7 @@ export default function SettingsPage() {
             <div className="lg:col-span-7 space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <Label className="text-[11px] font-black uppercase text-slate-700">Invoice Prefix</Label>
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Invoice Prefix</Label>
                   <Input
                     value={localDetails.billSettings?.prefix || 'INV-'}
                     onChange={(e) => updateField('billSettings.prefix', e.target.value.toUpperCase())}
@@ -2505,7 +2781,7 @@ export default function SettingsPage() {
                 <div className="flex items-end justify-between border-2 border-slate-200 rounded-xl px-3 py-2 bg-slate-50">
                   <div>
                     <p className="text-xs font-black text-black">Show Signature on Bills</p>
-                    <p className="text-[10px] text-slate-500">Print authorized stamp & sign</p>
+                    <p className="text-xs text-slate-500">Print authorized stamp & sign</p>
                   </div>
                   <Switch
                     checked={Boolean(localDetails.billSettings?.showSignature)}
@@ -2518,12 +2794,12 @@ export default function SettingsPage() {
                 {/* Signature Upload */}
                 <div className="p-3 rounded-xl border-2 border-black bg-slate-50 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-black uppercase text-black">Authorized Signature</span>
+                    <span className="text-xs sm:text-[13px] font-black uppercase text-black">Authorized Signature</span>
                     {localDetails.billSettings?.signatureImage && (
                       <button
                         type="button"
                         onClick={() => updateField('billSettings.signatureImage', '')}
-                        className="text-[10px] font-black text-red-600 uppercase"
+                        className="text-xs font-black text-red-600 uppercase"
                       >
                         Remove
                       </button>
@@ -2537,14 +2813,14 @@ export default function SettingsPage() {
                         className="max-h-full max-w-full object-contain"
                       />
                     ) : (
-                      <span className="text-[11px] text-slate-400 font-semibold">No signature uploaded</span>
+                      <span className="text-xs sm:text-[13px] text-slate-400 font-extrabold">No signature uploaded</span>
                     )}
                   </div>
                   <Button
                     type="button"
                     size="sm"
                     onClick={() => signatureInputRef.current?.click()}
-                    className="w-full h-8 rounded-lg border border-black bg-white hover:bg-orange-100 text-black font-black text-[11px] uppercase"
+                    className="w-full h-8 rounded-lg border border-black bg-white hover:bg-orange-100 text-black font-black text-xs sm:text-[13px] uppercase"
                   >
                     <Upload className="h-3.5 w-3.5 mr-1.5" /> Upload Signature
                   </Button>
@@ -2553,12 +2829,12 @@ export default function SettingsPage() {
                 {/* Official Stamp Upload */}
                 <div className="p-3 rounded-xl border-2 border-black bg-slate-50 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-black uppercase text-black">Official Business Stamp</span>
+                    <span className="text-xs sm:text-[13px] font-black uppercase text-black">Official Business Stamp</span>
                     {localDetails.billSettings?.stampImage && (
                       <button
                         type="button"
                         onClick={() => updateField('billSettings.stampImage', '')}
-                        className="text-[10px] font-black text-red-600 uppercase"
+                        className="text-xs font-black text-red-600 uppercase"
                       >
                         Remove
                       </button>
@@ -2572,14 +2848,14 @@ export default function SettingsPage() {
                         className="max-h-full max-w-full object-contain"
                       />
                     ) : (
-                      <span className="text-[11px] text-slate-400 font-semibold">No stamp uploaded</span>
+                      <span className="text-xs sm:text-[13px] text-slate-400 font-extrabold">No stamp uploaded</span>
                     )}
                   </div>
                   <Button
                     type="button"
                     size="sm"
                     onClick={() => stampInputRef.current?.click()}
-                    className="w-full h-8 rounded-lg border border-black bg-white hover:bg-orange-100 text-black font-black text-[11px] uppercase"
+                    className="w-full h-8 rounded-lg border border-black bg-white hover:bg-orange-100 text-black font-black text-xs sm:text-[13px] uppercase"
                   >
                     <Stamp className="h-3.5 w-3.5 mr-1.5" /> Upload Stamp
                   </Button>
@@ -2587,12 +2863,12 @@ export default function SettingsPage() {
               </div>
 
               <div>
-                <Label className="text-[11px] font-black uppercase text-slate-700">Official Bill Footer Text</Label>
+                <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Official Bill Footer Text</Label>
                 <Input
                   value={localDetails.billSettings?.footerNote || ''}
                   onChange={(e) => updateField('billSettings.footerNote', e.target.value)}
                   placeholder="Thank you for shopping with us!"
-                  className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-semibold"
+                  className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-extrabold"
                 />
               </div>
             </div>
@@ -2612,22 +2888,22 @@ export default function SettingsPage() {
                         <p className="text-xs font-black text-black uppercase truncate">
                           {localDetails.name || 'YOUR BUSINESS NAME'}
                         </p>
-                        <p className="text-[10px] text-slate-500 truncate">
+                        <p className="text-xs text-slate-500 truncate">
                           {localDetails.registrationNumber ? `GSTIN: ${localDetails.registrationNumber}` : localDetails.phone || '+91 00000 00000'}
                         </p>
                       </div>
                     </div>
                     <div className="text-right shrink-0">
-                      <span className="px-2 py-0.5 rounded bg-black text-white text-[9px] font-black uppercase">
+                      <span className="px-2 py-0.5 rounded bg-black text-white text-xs font-black uppercase">
                         TAX INVOICE
                       </span>
-                      <p className="text-[10px] font-black text-slate-700 mt-1">
+                      <p className="text-xs font-black text-slate-700 mt-1">
                         {localDetails.billSettings?.prefix || 'INV-'}1024
                       </p>
                     </div>
                   </div>
 
-                  <div className="py-3 space-y-1.5 text-[11px]">
+                  <div className="py-3 space-y-1.5 text-xs sm:text-[13px]">
                     <div className="flex justify-between text-slate-600">
                       <span>Sample Service / Item</span>
                       <span className="font-bold text-black">₹1,200.00</span>
@@ -2671,11 +2947,11 @@ export default function SettingsPage() {
                         ) : (
                           <div className="h-6 border-b border-slate-400 w-24 ml-auto" />
                         )}
-                        <p className="text-[9px] font-black uppercase text-slate-500 mt-0.5">Authorized Signatory</p>
+                        <p className="text-xs font-black uppercase text-slate-500 mt-0.5">Authorized Signatory</p>
                       </div>
                     </div>
                   )}
-                  <p className="text-[10px] text-center font-semibold text-slate-500 bg-slate-50 rounded-lg py-1.5 px-2">
+                  <p className="text-xs text-center font-extrabold text-slate-500 bg-slate-50 rounded-lg py-1.5 px-2">
                     {localDetails.billSettings?.footerNote || 'Thank you for your business!'}
                   </p>
                 </div>
@@ -2692,7 +2968,7 @@ export default function SettingsPage() {
             type="button"
             onClick={handlePublishChanges}
             disabled={isSaving}
-            className="w-full h-14 rounded-2xl border-2 border-black bg-[#6d28d9] hover:bg-[#5b21b6] text-white font-black text-sm sm:text-base uppercase tracking-wider shadow-[5px_5px_0px_#0f172a] active:translate-y-0.5 transition-all"
+            className="w-full h-16 rounded-[22px] border-[3px] border-[#C4B5FD] border-b-[7px] border-b-[#3B0764] bg-gradient-to-b from-[#7C3AED] to-[#6D28D9] hover:from-[#6D28D9] hover:to-[#5B21B6] text-white font-black text-base sm:text-lg uppercase tracking-wider shadow-[0_10px_24px_rgba(109,40,217,0.3)] active:translate-y-0.5 active:border-b-2 transition-all"
           >
             {isSaving ? (
               <>
@@ -2727,7 +3003,7 @@ export default function SettingsPage() {
               size="sm"
               variant="outline"
               onClick={() => setLocalDetails(JSON.parse(JSON.stringify(originalDetails)))}
-              className="h-8 px-3 rounded-lg border border-white/30 bg-transparent hover:bg-white/10 text-white font-bold text-[11px] uppercase"
+              className="h-8 px-3 rounded-lg border border-white/30 bg-transparent hover:bg-white/10 text-white font-bold text-xs sm:text-[13px] uppercase"
             >
               Discard
             </Button>
@@ -2736,7 +3012,7 @@ export default function SettingsPage() {
               size="sm"
               onClick={handlePublishChanges}
               disabled={isSaving}
-              className="h-8 px-4 rounded-lg border border-black bg-[#facc15] hover:bg-yellow-300 text-black font-black text-[11px] uppercase"
+              className="h-8 px-4 rounded-lg border border-black bg-[#facc15] hover:bg-yellow-300 text-black font-black text-xs sm:text-[13px] uppercase"
             >
               {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> : <Save className="h-3.5 w-3.5 mr-1" />}
               Publish Now

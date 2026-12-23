@@ -173,7 +173,7 @@ export default function ClientProfileView({ clientId, onBack }: ClientProfileVie
                         {/* PROFILE CARD */}
                         <div className="lg:col-span-4 space-y-8">
                             <Card className="bg-white dark:bg-[#161b22] border-[6px] border-black rounded-[3rem] shadow-2xl border-b-[20px] overflow-hidden relative group">
-                                <div className="absolute top-0 right-0 p-8 opacity-5 group-hover:rotate-12 transition-transform duration-[2s]"><Zap className="w-40 h-40 text-[#FF8C00]" /></div>
+                                <div className="absolute top-0 right-0 p-8 opacity-5 group-hover:rotate-12 transition-transform [transition-duration:2s]"><Zap className="w-40 h-40 text-[#FF8C00]" /></div>
                                 <CardContent className="p-8 sm:p-12 space-y-10 relative z-10">
                                     <div className="space-y-8 text-left">
                                         <ProfileNode icon={Smartphone} label="SIGNAL LINE" value={client.phone1} color="text-blue-500" subValue="Primary Mobile Node" />
@@ -204,7 +204,7 @@ export default function ClientProfileView({ clientId, onBack }: ClientProfileVie
                                         <div className="relative w-24 h-24 sm:w-32 sm:h-32 flex items-center justify-center shrink-0">
                                             <svg className="w-full h-full transform -rotate-90">
                                                 <circle cx="50%" cy="50%" r="45%" className="stroke-white/5 fill-none" strokeWidth="12" />
-                                                <circle cx="50%" cy="50%" r="45%" className="stroke-blue-600 fill-none transition-all duration-[2s]" strokeWidth="12" strokeLinecap="round" strokeDasharray="283" strokeDashoffset={283 - (283 * (client.healthScore || 100)) / 100} />
+                                                <circle cx="50%" cy="50%" r="45%" className="stroke-blue-600 fill-none transition-all [transition-duration:2s]" strokeWidth="12" strokeLinecap="round" strokeDasharray="283" strokeDashoffset={283 - (283 * (client.healthScore || 100)) / 100} />
                                             </svg>
                                             <span className="absolute text-3xl sm:text-4xl font-black italic">{client.healthScore || 100}%</span>
                                         </div>

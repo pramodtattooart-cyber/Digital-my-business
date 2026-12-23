@@ -81,25 +81,33 @@ export default function StoreMasterPage() {
         };
 
         try {
-            // Reward Affiliate Logic (Only on New Store Enrollment)
+            // Reward Affiliate Logic (Only on New Store Enrollment; gracefully skipped if restricted by rules)
             if (!editingStore && formData.affiliateId) {
-                const affiliateRef = doc(firestore, 'sena_members', formData.affiliateId);
-                const affDoc = await getDoc(affiliateRef);
-                if (affDoc.exists()) {
-                    await updateDoc(affiliateRef, {
-                        wallet: increment(500), // Commission for adding a vendor
-                        onboardedCount: increment(1)
-                    });
-                    toast({ title: "Affiliate Reward Synced ✓" });
+                try {
+                    const affiliateRef = doc(firestore, 'sena_members', formData.affiliateId);
+                    const affDoc = await getDoc(affiliateRef);
+                    if (affDoc.exists()) {
+                        await updateDoc(affiliateRef, {
+                            wallet: increment(500), // Commission for adding a vendor
+                            onboardedCount: increment(1)
+                        });
+                        toast({ title: "Affiliate Reward Synced ✓" });
+                    }
+                } catch (affErr: any) {
+                    console.warn("Affiliate reward update skipped:", affErr?.code || affErr?.message);
                 }
             }
 
-            // Reward Promo Code Logic
+            // Reward Promo Code Logic (gracefully skipped if restricted by rules)
             if (!editingStore && formData.promoCode) {
-                const promoRef = doc(firestore, 'promo_codes', formData.promoCode.toUpperCase());
-                const promoDoc = await getDoc(promoRef);
-                if (promoDoc.exists()) {
-                    await updateDoc(promoRef, { uses: increment(1) });
+                try {
+                    const promoRef = doc(firestore, 'promo_codes', formData.promoCode.toUpperCase());
+                    const promoDoc = await getDoc(promoRef);
+                    if (promoDoc.exists()) {
+                        await updateDoc(promoRef, { uses: increment(1) });
+                    }
+                } catch (promoErr: any) {
+                    console.warn("Promo code update skipped:", promoErr?.code || promoErr?.message);
                 }
             }
 

@@ -3,31 +3,27 @@
 import React, { useState, useEffect } from 'react';
 
 /**
- * 🔱 SUPREME ADMIN MASTER LAYOUT - TESTING BYPASS ACTIVE
- * Security checks are temporarily disabled for direct testing access.
+ * Dedicated Standalone Admin Console Layout
+ * Completely isolated from the public/vendor Home UI theme & shell.
  */
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
-    const [mounted, setMounted] = useState(false);
+  const [mounted, setMounted] = useState(false);
 
-    useEffect(() => {
-        setMounted(true);
-    }, []);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
-    // Show a minimal loading state only during hydration
-    if (!mounted) {
-        return (
-            <div className="h-screen w-full bg-[#050505] flex flex-col items-center justify-center">
-                <div className="text-center space-y-2">
-                    <h2 className="text-xl font-black italic uppercase tracking-tighter text-white animate-pulse">Booting Master Hub...</h2>
-                </div>
-            </div>
-        );
-    }
-
-    // DIRECT OPEN: No checks, no blocks.
+  if (!mounted) {
     return (
-        <div className="h-screen w-full bg-slate-50 overflow-hidden">
-            {children}
-        </div>
+      <div className="h-screen w-full bg-[#090E1A] text-slate-100 flex items-center justify-center">
+        <p className="text-sm font-medium text-slate-400">Loading Admin Console...</p>
+      </div>
     );
+  }
+
+  return (
+    <div className="dark h-screen w-full bg-[#090E1A] text-slate-100 overflow-hidden selection:bg-blue-600/40 selection:text-white">
+      {children}
+    </div>
+  );
 }

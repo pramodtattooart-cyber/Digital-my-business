@@ -242,7 +242,7 @@ export default function CampaignHub({ selectedClients, onBack }: CampaignHubProp
                     ) : (
                         /* --- LIVE PROGRESS VIEW --- */
                         <Card className="bg-[#161b22] border-4 border-black rounded-[4rem] p-10 sm:p-20 shadow-[0_60px_120px_-20px_rgba(0,0,0,0.8)] border-b-[40px] border-black text-center space-y-16 animate-in zoom-in-95 duration-1000 relative overflow-hidden">
-                             <div className="absolute top-0 right-0 p-10 opacity-5 group-hover:rotate-12 transition-transform duration-[4s]"><RefreshCw className="w-96 h-96 animate-spin-slow" /></div>
+                             <div className="absolute top-0 right-0 p-10 opacity-5 group-hover:rotate-12 transition-transform [transition-duration:4s]"><RefreshCw className="w-96 h-96 animate-spin-slow" /></div>
                              
                              <div className="space-y-4 relative z-10">
                                  <Badge className="bg-blue-600 text-white border-none px-8 py-2 rounded-full font-black uppercase tracking-[0.4em] text-[10px] animate-pulse">TRANSMISSION SIGNAL ACTIVE</Badge>

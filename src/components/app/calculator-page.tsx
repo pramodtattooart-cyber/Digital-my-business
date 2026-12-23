@@ -161,7 +161,7 @@ export default function CalculatorPage() {
 
         </div>
         <div className="bg-black/5 dark:bg-white/5 py-3 text-center">
-            <p className="text-[7px] font-black uppercase tracking-[1em] text-gray-500">Supreme Hub Processing Node</p>
+            <p className="text-[7px] font-black uppercase tracking-[1em] text-gray-500">Powered by Digital My Business</p>
         </div>
       </Card>
     </div>

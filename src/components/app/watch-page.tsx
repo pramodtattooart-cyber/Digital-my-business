@@ -42,11 +42,12 @@ const calculateTimeDifference = (localTimeZone: string, targetTimeZone: string):
 };
 
 const WorldClockTab = () => {
-    const [time, setTime] = useState(new Date());
+    const [time, setTime] = useState<Date | null>(null);
     const [timeZones, setTimeZones] = useState<TimeZone[]>(initialTimeZones);
     const [localTimeZone, setLocalTimeZone] = useState('');
 
     useEffect(() => {
+        setTime(new Date());
         const timerId = setInterval(() => setTime(new Date()), 1000);
 
         const detectedTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -62,11 +63,17 @@ const WorldClockTab = () => {
         return () => clearInterval(timerId);
     }, []);
 
-    const formattedTime = time.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
-    const formattedDate = time.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+    const formattedTime = time
+        ? time.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true })
+        : '--:--:--';
+    const formattedDate = time
+        ? time.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
+        : 'Loading date...';
 
     const WorldClockCard = ({ city, timeZone, offset }: TimeZone) => {
-        const cityTime = new Date().toLocaleTimeString('en-US', { timeZone, hour: 'numeric', minute: '2-digit', hour12: true });
+        const cityTime = time
+            ? time.toLocaleTimeString('en-US', { timeZone, hour: 'numeric', minute: '2-digit', hour12: true })
+            : '--:-- --';
         return (
             <Card>
                 <CardContent className="p-4 flex justify-between items-center">

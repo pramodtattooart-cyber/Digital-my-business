@@ -12,65 +12,222 @@
     --popover-foreground: 222 47% 11%;
     --primary: 221 83% 53%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 214 100% 97%;
+    --secondary: 204 100% 96%;
     --secondary-foreground: 222 47% 11%;
     --muted: 210 40% 96.1%;
     --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 214 100% 97%;
+    --accent: 214 100% 95%;
     --accent-foreground: 222 47% 11%;
     --destructive: 347 77% 50%;
     --destructive-foreground: 0 0% 100%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
+    --border: 206 80% 87%;
+    --input: 206 80% 87%;
     --ring: 221 83% 53%;
-    --radius: 1.5rem;
+    --radius: 1.25rem;
+
+    /* Centralized Global 3D Website Theme Tokens */
+    --brand-primary: #2563EB;
+    --brand-primary-dark: #1E3A8A;
+    --brand-secondary: #0284C7;
+    --brand-accent: #7C3AED;
+    --brand-shadow-rgb: 37, 99, 235;
+    --brand-gradient: linear-gradient(135deg, #2563EB 0%, #0284C7 52%, #7C3AED 100%);
+    --brand-gradient-soft: linear-gradient(135deg, #FFFFFF 0%, #EFF6FF 100%);
+    --brand-bg-from: #E0F2FE;
+    --brand-bg-via: #F4F9FF;
+    --brand-bg-to: #FCE7F3;
+    --brand-surface-tint: #EFF6FF;
+    --brand-border: #BFDBFE;
+    --brand-sidebar-from: #E2EBF5;
+    --brand-sidebar-to: #CFDEF0;
   }
 
   .dark {
-    --background: 240 10% 3.9%;
-    --foreground: 0 0% 98%;
-    --card: 240 10% 5.9%;
-    --card-foreground: 0 0% 98%;
-    --popover: 240 10% 3.9%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 217.2 91.2% 59.8%;
-    --primary-foreground: 222.2 47.4% 11.2%;
-    --secondary: 240 3.7% 15.9%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 240 3.7% 15.9%;
-    --muted-foreground: 240 5% 64.9%;
-    --accent: 240 3.7% 15.9%;
-    --accent-foreground: 0 0% 98%;
-    --destructive: 0 62.8% 30.6%;
+    --background: 222 47% 7%;
+    --foreground: 210 40% 98%;
+    --card: 222 40% 10%;
+    --card-foreground: 210 40% 98%;
+    --popover: 222 45% 9%;
+    --popover-foreground: 210 40% 98%;
+    --primary: 217 91% 60%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 220 30% 16%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 220 26% 16%;
+    --muted-foreground: 215 20% 68%;
+    --accent: 220 30% 18%;
+    --accent-foreground: 210 40% 98%;
+    --destructive: 0 72% 48%;
     --destructive-foreground: 0 0% 98%;
-    --border: 240 3.7% 15.9%;
-    --input: 240 3.7% 15.9%;
-    --ring: 240 4.9% 83.9%;
+    --border: 218 32% 20%;
+    --input: 218 32% 20%;
+    --ring: 217 91% 60%;
+
+    --brand-bg-from: #090E1A;
+    --brand-bg-via: #0D1426;
+    --brand-bg-to: #12182B;
+    --brand-surface-tint: #131D33;
+    --brand-border: #233554;
+    --brand-sidebar-from: #111A2E;
+    --brand-sidebar-to: #0B1220;
   }
 }
 
 @layer components {
+  /* Centralized Global Page Canvas */
+  .theme-page-bg {
+    background: linear-gradient(
+      180deg,
+      var(--brand-bg-from) 0%,
+      var(--brand-bg-via) 52%,
+      var(--brand-bg-to) 100%
+    );
+    color: hsl(var(--foreground));
+  }
+
+  /* Centralized Global Header Surface */
+  .theme-header {
+    background-color: hsl(var(--card) / 0.92);
+    border-bottom: 2px solid var(--brand-border);
+    box-shadow: 0 6px 24px rgba(var(--brand-shadow-rgb), 0.1);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+
+  /* Primary Raised 3D Action Button */
+  .theme-btn-3d {
+    background: var(--brand-gradient);
+    color: #ffffff;
+    border: 2px solid var(--brand-primary-dark);
+    box-shadow:
+      0 4px 0 var(--brand-primary-dark),
+      0 10px 22px rgba(var(--brand-shadow-rgb), 0.28),
+      inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
+      box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1),
+      filter 150ms ease;
+  }
+  .theme-btn-3d:hover {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+    box-shadow:
+      0 5px 0 var(--brand-primary-dark),
+      0 14px 28px rgba(var(--brand-shadow-rgb), 0.34),
+      inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  }
+  .theme-btn-3d:active {
+    transform: translateY(3px);
+    box-shadow:
+      0 1px 0 var(--brand-primary-dark),
+      0 4px 10px rgba(var(--brand-shadow-rgb), 0.22);
+  }
+
+  /* Secondary Raised 3D Soft Surface Button */
+  .theme-btn-3d-soft {
+    background: var(--brand-gradient-soft);
+    color: hsl(var(--foreground));
+    border: 2px solid var(--brand-border);
+    box-shadow:
+      0 3px 0 rgba(var(--brand-shadow-rgb), 0.26),
+      0 6px 14px rgba(var(--brand-shadow-rgb), 0.12),
+      inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
+      box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1),
+      border-color 150ms ease;
+  }
+  .theme-btn-3d-soft:hover {
+    border-color: var(--brand-primary);
+    transform: translateY(-1px);
+    box-shadow:
+      0 4px 0 rgba(var(--brand-shadow-rgb), 0.34),
+      0 10px 20px rgba(var(--brand-shadow-rgb), 0.16);
+  }
+  .theme-btn-3d-soft:active {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 rgba(var(--brand-shadow-rgb), 0.22);
+  }
+
+  /* Unified 3D Card Container */
+  .theme-card-3d {
+    background-color: hsl(var(--card) / 0.96);
+    color: hsl(var(--card-foreground));
+    border: 2px solid var(--brand-border);
+    box-shadow:
+      0 6px 0 rgba(var(--brand-shadow-rgb), 0.12),
+      0 18px 42px rgba(var(--brand-shadow-rgb), 0.13);
+    transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+      box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
+      border-color 180ms ease;
+  }
+
+  /* Unified Sidebar Surface */
+  .theme-sidebar-surface {
+    background: linear-gradient(
+      180deg,
+      var(--brand-sidebar-from) 0%,
+      var(--brand-sidebar-to) 100%
+    );
+  }
+
+  /* Unified Active Sidebar / Tab 3D Highlight */
+  .theme-active-patti {
+    background: var(--brand-gradient);
+    color: #ffffff;
+    border-color: var(--brand-primary-dark);
+    box-shadow:
+      0 5px 0 var(--brand-primary-dark),
+      0 10px 18px rgba(var(--brand-shadow-rgb), 0.32),
+      inset 0 2px 0 rgba(255, 255, 255, 0.4);
+  }
+
+  /* Unified Brand Gradient Text */
+  .theme-gradient-text {
+    background: var(--brand-gradient);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* Unified Announcement / Banner Strip */
+  .theme-banner-bar {
+    background: var(--brand-gradient);
+    color: #ffffff;
+    border-bottom: 2px solid var(--brand-primary-dark);
+  }
+
   .supreme-card {
-    @apply rounded-[1.5rem] border-[3px] border-black/5 dark:border-white/5 shadow-xl transition-all duration-300 bg-card;
+    @apply rounded-[1.5rem] border-[2px] shadow-xl transition-all duration-200 bg-card;
+    border-color: var(--brand-border);
   }
 
   .three-d-button {
-    @apply border-b-[6px] border-black/10 active:border-b-0 active:translate-y-1 transition-all;
+    @apply border-b-[5px] border-black/15 active:border-b-0 active:translate-y-1 transition-all;
   }
 }
 
 @layer base {
   * {
-    @apply border-border transition-colors duration-300;
+    @apply border-border;
   }
   body {
-    @apply text-[#0F172A] antialiased selection:bg-[#DBEAFE] overflow-x-hidden;
-    background: linear-gradient(180deg, #F8FAFC 0%, #FFFFFF 55%, #EFF6FF 100%);
+    @apply text-foreground antialiased overflow-x-hidden;
+    background: linear-gradient(
+      180deg,
+      var(--brand-bg-from) 0%,
+      var(--brand-bg-via) 55%,
+      var(--brand-bg-to) 100%
+    );
     background-attachment: fixed;
-    font-family: 'Inter', 'Poppins', sans-serif;
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
   }
-  .dark body {
-    background: #090c10;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-btn-3d,
+  .theme-btn-3d-soft,
+  .theme-card-3d {
+    transition: none !important;
+    transform: none !important;
   }
 }
 
@@ -90,5 +247,5 @@
   background-size: 24px 24px;
 }
 .dark .pattern-grid {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px);
 }

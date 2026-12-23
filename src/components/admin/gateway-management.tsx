@@ -3,271 +3,535 @@
 import React, { useState, useEffect } from 'react';
 import { useFirebase } from '@/firebase';
 import { doc, onSnapshot, setDoc, serverTimestamp } from 'firebase/firestore';
-import { 
-    CreditCard, 
-    Save, 
-    Loader2, 
-    ShieldCheck, 
-    Zap, 
-    Key, 
-    Lock, 
-    RefreshCw,
-    Wallet,
-    IndianRupee,
-    CheckCircle2,
-    X,
-    QrCode,
-    Smartphone,
-    Globe,
-    ExternalLink,
-    Banknote,
-    Building2,
-    ShieldAlert
+import {
+  CreditCard,
+  Save,
+  Loader2,
+  CheckCircle2,
+  XCircle,
+  QrCode,
+  Banknote,
+  Zap,
+  Eye,
+  EyeOff,
+  AlertTriangle,
 } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
-import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
-import { ScrollArea } from '@/components/ui/scroll-area';
+import { summarizePaymentGateways } from '@/lib/admin-live-utils';
+
+const DEFAULT_GATEWAY_CONFIG = {
+  razorpay: {
+    enabled: false,
+    keyId: '',
+    keySecret: '',
+    mode: 'test',
+    merchantId: '',
+  },
+  cashfree: {
+    enabled: false,
+    appId: '',
+    secretKey: '',
+    mode: 'sandbox',
+  },
+  paytm: {
+    enabled: false,
+    merchantId: '',
+    merchantKey: '',
+    website: 'WEBSTAGING',
+    industryType: 'Retail',
+  },
+  upi: {
+    enabled: false,
+    upiId: '',
+    merchantName: '',
+    note: 'Subscription & Store Payment',
+  },
+};
 
 /**
- * 🔱 SUPREME PAYMENT GATEWAY MANAGER - V1.0 🔱
- * Supports Razorpay, Cashfree, and Paytm Integration Nodes.
+ * Payment Gateways Configuration Hub
+ * Persists Razorpay, Cashfree, Paytm, and Direct UPI / QR settings to Firestore `system_config/gateways`.
  */
 export function GatewayManagement() {
-    const { firestore } = useFirebase();
-    const { toast } = useToast();
-    const [isSaving, setIsSaving] = useState(false);
-    
-    const [config, setConfig] = useState<any>({
-        razorpay: {
-            enabled: true,
-            keyId: '',
-            keySecret: '',
-            mode: 'test',
-            merchantId: ''
-        },
-        cashfree: {
-            enabled: false,
-            appId: '',
-            secretKey: '',
-            mode: 'sandbox'
-        },
-        paytm: {
-            enabled: false,
-            merchantId: '',
-            merchantKey: '',
-            website: 'WEBSTAGING',
-            industryType: 'Retail'
+  const { firestore } = useFirebase();
+  const { toast } = useToast();
+  const [isSaving, setIsSaving] = useState(false);
+  const [showSecrets, setShowSecrets] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [config, setConfig] = useState<any>(DEFAULT_GATEWAY_CONFIG);
+
+  useEffect(() => {
+    if (!firestore) return;
+    const unsub = onSnapshot(
+      doc(firestore, 'system_config', 'gateways'),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          setConfig({
+            razorpay: { ...DEFAULT_GATEWAY_CONFIG.razorpay, ...(data.razorpay || {}) },
+            cashfree: { ...DEFAULT_GATEWAY_CONFIG.cashfree, ...(data.cashfree || {}) },
+            paytm: { ...DEFAULT_GATEWAY_CONFIG.paytm, ...(data.paytm || {}) },
+            upi: { ...DEFAULT_GATEWAY_CONFIG.upi, ...(data.upi || {}) },
+          });
+          if (data.updatedAt?.toDate) {
+            setLastSyncedAt(data.updatedAt.toDate().toLocaleTimeString('en-IN'));
+          }
         }
-    });
-
-    useEffect(() => {
-        if (!firestore) return;
-        const unsub = onSnapshot(doc(firestore, 'system_config', 'gateways'), (snap) => {
-            if (snap.exists()) setConfig(prev => ({ ...prev, ...snap.data() }));
-        }, (error) => {
-            console.error("Gateways config snapshot error:", error);
-        });
-        return () => unsub();
-    }, [firestore]);
-
-    const handleSave = async () => {
-        if (!firestore) return;
-        setIsSaving(true);
-        try {
-            await setDoc(doc(firestore, 'system_config', 'gateways'), {
-                ...config,
-                updatedAt: serverTimestamp()
-            }, { merge: true });
-            toast({ title: "GATEWAY PROTOCOL SYNCHRONIZED ✓" });
-        } catch (e) {
-            console.error("Save gateways config error:", e);
-            toast({ variant: 'destructive', title: "Sync Failed" });
-        } finally {
-            setIsSaving(false);
-        }
-    };
-
-    return (
-        <div className="space-y-10 animate-in fade-in duration-700 pb-40 text-left">
-            
-            {/* HUB HEADER */}
-            <div className="flex flex-col md:flex-row items-center justify-between gap-6 border-b-2 border-white/5 pb-8">
-                <div className="flex items-center gap-6">
-                    <div className="p-4 bg-emerald-600 rounded-3xl shadow-xl transform rotate-3 border-2 border-black/10"><CreditCard className="w-10 h-10 text-white" /></div>
-                    <div>
-                        <h2 className="text-3xl sm:text-5xl font-black italic uppercase tracking-tighter text-white leading-none">Gateway Control Hub</h2>
-                        <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mt-2">Global Payment Infrastructure Management</p>
-                    </div>
-                </div>
-                <div className="flex gap-4">
-                    <Button onClick={handleSave} disabled={isSaving} className="h-16 px-10 bg-[#00c853] hover:bg-green-600 text-white font-black uppercase rounded-2xl shadow-xl border-b-8 border-green-950 active:border-b-0 transition-all">
-                        {isSaving ? <Loader2 className="animate-spin mr-3 w-6 h-6" /> : <Save className="mr-3 w-6 h-6" />} PUBLISH GATEWAY SYNC
-                    </Button>
-                </div>
-            </div>
-
-            <Tabs defaultValue="razorpay" className="w-full">
-                <TabsList className="bg-[#161b22] border-4 border-black p-1 rounded-2xl h-16 mb-10 w-full lg:w-fit shadow-2xl flex-wrap">
-                    <TabsTrigger value="razorpay" className="data-[state=active]:bg-blue-600 font-black uppercase text-[10px] h-full px-10 rounded-xl tracking-widest">RAZORPAY</TabsTrigger>
-                    <TabsTrigger value="cashfree" className="data-[state=active]:bg-cyan-600 font-black uppercase text-[10px] h-full px-10 rounded-xl tracking-widest">CASHFREE</TabsTrigger>
-                    <TabsTrigger value="paytm" className="data-[state=active]:bg-blue-800 font-black uppercase text-[10px] h-full px-10 rounded-xl tracking-widest">PAYTM</TabsTrigger>
-                </TabsList>
-
-                {/* 🔱 RAZORPAY CONFIG 🔱 */}
-                <TabsContent value="razorpay" className="animate-in slide-in-from-bottom-4 duration-500">
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
-                        <div className="lg:col-span-8 space-y-10">
-                            <Card className="bg-[#161b22] border-4 border-black rounded-[3rem] p-8 sm:p-12 border-b-[20px] shadow-2xl">
-                                <div className="flex items-center justify-between mb-10 pb-6 border-b border-white/5">
-                                    <div className="flex items-center gap-4">
-                                        <div className="p-3 bg-blue-600/10 rounded-2xl"><Zap className="w-6 h-6 text-blue-500" /></div>
-                                        <h3 className="text-2xl font-black italic uppercase text-white">Razorpay Node Sync</h3>
-                                    </div>
-                                    <Switch checked={config.razorpay.enabled} onCheckedChange={v => setConfig({...config, razorpay: {...config.razorpay, enabled: v}})} className="data-[state=checked]:bg-blue-600" />
-                                </div>
-
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
-                                    <div className="space-y-3">
-                                        <Label className="text-[11px] font-black uppercase text-gray-500 tracking-widest ml-1">Key ID Identity*</Label>
-                                        <Input value={config.razorpay.keyId} onChange={e => setConfig({...config, razorpay: {...config.razorpay, keyId: e.target.value}})} className="h-14 bg-black/40 border-2 border-white/5 rounded-xl font-mono text-xs text-blue-400" placeholder="rzp_live_..." />
-                                    </div>
-                                    <div className="space-y-3">
-                                        <Label className="text-[11px] font-black uppercase text-gray-500 tracking-widest ml-1">Key Secret Hash*</Label>
-                                        <Input type="password" value={config.razorpay.keySecret} onChange={e => setConfig({...config, razorpay: {...config.razorpay, keySecret: e.target.value}})} className="h-14 bg-black/40 border-2 border-white/5 rounded-xl font-mono text-xs" placeholder="••••••••••••••••" />
-                                    </div>
-                                    <div className="space-y-3">
-                                        <Label className="text-[11px] font-black uppercase text-gray-500 tracking-widest ml-1">Merchant ID</Label>
-                                        <Input value={config.razorpay.merchantId} onChange={e => setConfig({...config, razorpay: {...config.razorpay, merchantId: e.target.value}})} className="h-14 bg-black/40 border-2 border-white/5 rounded-xl font-mono text-xs" placeholder="M-12345" />
-                                    </div>
-                                    <div className="space-y-3">
-                                        <Label className="text-[11px] font-black uppercase text-gray-500 tracking-widest ml-1">Temporal Mode</Label>
-                                        <Select value={config.razorpay.mode} onValueChange={v => setConfig({...config, razorpay: {...config.razorpay, mode: v}})}>
-                                            <SelectTrigger className="h-14 bg-black/40 border-2 border-white/5 rounded-xl font-black uppercase text-xs italic"><SelectValue /></SelectTrigger>
-                                            <SelectContent className="bg-[#161b22] border-4 border-black text-white">
-                                                <SelectItem value="test" className="font-black uppercase text-[10px]">TEST (SANDBOX)</SelectItem>
-                                                <SelectItem value="live" className="font-black uppercase text-[10px]">LIVE (PRODUCTION)</SelectItem>
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-                                </div>
-                            </Card>
-                        </div>
-                        <div className="lg:col-span-4">
-                            <GatewayOverview icon={CreditCard} label="RAZORPAY" color="text-blue-500" desc="Standard gateway for cards, UPI, and wallets." status={config.razorpay.enabled} />
-                        </div>
-                    </div>
-                </TabsContent>
-
-                {/* 🔱 CASHFREE CONFIG 🔱 */}
-                <TabsContent value="cashfree" className="animate-in slide-in-from-bottom-4 duration-500">
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
-                        <div className="lg:col-span-8 space-y-10">
-                            <Card className="bg-[#161b22] border-4 border-black rounded-[3rem] p-8 sm:p-12 border-b-[20px] shadow-2xl">
-                                <div className="flex items-center justify-between mb-10 pb-6 border-b border-white/5">
-                                    <div className="flex items-center gap-4">
-                                        <div className="p-3 bg-cyan-600/10 rounded-2xl"><Banknote className="w-6 h-6 text-cyan-500" /></div>
-                                        <h3 className="text-2xl font-black italic uppercase text-white">Cashfree Protocol Hub</h3>
-                                    </div>
-                                    <Switch checked={config.cashfree.enabled} onCheckedChange={v => setConfig({...config, cashfree: {...config.cashfree, enabled: v}})} className="data-[state=checked]:bg-cyan-600" />
-                                </div>
-
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
-                                    <div className="space-y-3">
-                                        <Label className="text-[11px] font-black uppercase text-gray-500 tracking-widest ml-1">Application ID*</Label>
-                                        <Input value={config.cashfree.appId} onChange={e => setConfig({...config, cashfree: {...config.cashfree, appId: e.target.value}})} className="h-14 bg-black/40 border-2 border-white/5 rounded-xl font-mono text-xs text-cyan-400" placeholder="CF_APP_..." />
-                                    </div>
-                                    <div className="space-y-3">
-                                        <Label className="text-[11px] font-black uppercase text-gray-500 tracking-widest ml-1">Secret Identity*</Label>
-                                        <Input type="password" value={config.cashfree.secretKey} onChange={e => setConfig({...config, cashfree: {...config.cashfree, secretKey: e.target.value}})} className="h-14 bg-black/40 border-2 border-white/5 rounded-xl font-mono text-xs" placeholder="••••••••••••••••" />
-                                    </div>
-                                    <div className="space-y-3">
-                                        <Label className="text-[11px] font-black uppercase text-gray-500 tracking-widest ml-1">Neural Mode</Label>
-                                        <Select value={config.cashfree.mode} onValueChange={v => setConfig({...config, cashfree: {...config.cashfree, mode: v}})}>
-                                            <SelectTrigger className="h-14 bg-black/40 border-2 border-white/5 rounded-xl font-black uppercase text-xs italic"><SelectValue /></SelectTrigger>
-                                            <SelectContent className="bg-[#161b22] border-4 border-black text-white">
-                                                <SelectItem value="sandbox" className="font-black uppercase text-[10px]">SANDBOX HUB</SelectItem>
-                                                <SelectItem value="production" className="font-black uppercase text-[10px]">PRODUCTION NODE</SelectItem>
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-                                </div>
-                            </Card>
-                        </div>
-                        <div className="lg:col-span-4">
-                            <GatewayOverview icon={Banknote} label="CASHFREE" color="text-cyan-500" desc="Native support for settlements and bulk payouts." status={config.cashfree.enabled} />
-                        </div>
-                    </div>
-                </TabsContent>
-
-                {/* 🔱 PAYTM CONFIG 🔱 */}
-                <TabsContent value="paytm" className="animate-in slide-in-from-bottom-4 duration-500">
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
-                        <div className="lg:col-span-8 space-y-10">
-                            <Card className="bg-[#161b22] border-4 border-black rounded-[3rem] p-8 sm:p-12 border-b-[20px] shadow-2xl">
-                                <div className="flex items-center justify-between mb-10 pb-6 border-b border-white/5">
-                                    <div className="flex items-center gap-4">
-                                        <div className="p-3 bg-blue-800/10 rounded-2xl"><QrCode className="w-6 h-6 text-blue-800" /></div>
-                                        <h3 className="text-2xl font-black italic uppercase text-white">Paytm Payment Node</h3>
-                                    </div>
-                                    <Switch checked={config.paytm.enabled} onCheckedChange={v => setConfig({...config, paytm: {...config.paytm, enabled: v}})} className="data-[state=checked]:bg-blue-800" />
-                                </div>
-
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
-                                    <div className="space-y-3">
-                                        <Label className="text-[11px] font-black uppercase text-gray-500 tracking-widest ml-1">Merchant Identity (MID)*</Label>
-                                        <Input value={config.paytm.merchantId} onChange={e => setConfig({...config, paytm: {...config.paytm, merchantId: e.target.value}})} className="h-14 bg-black/40 border-2 border-white/5 rounded-xl font-mono text-xs text-blue-600" />
-                                    </div>
-                                    <div className="space-y-3">
-                                        <Label className="text-[11px] font-black uppercase text-gray-500 tracking-widest ml-1">Merchant Key Node*</Label>
-                                        <Input type="password" value={config.paytm.merchantKey} onChange={e => setConfig({...config, paytm: {...config.paytm, merchantKey: e.target.value}})} className="h-14 bg-black/40 border-2 border-white/5 rounded-xl font-mono text-xs" />
-                                    </div>
-                                    <div className="space-y-3">
-                                        <Label className="text-[11px] font-black uppercase text-gray-500 tracking-widest ml-1">Website Protocol</Label>
-                                        <Input value={config.paytm.website} onChange={e => setConfig({...config, paytm: {...config.paytm, website: e.target.value}})} className="h-14 bg-black/40 border-2 border-white/5 rounded-xl font-black text-xs italic" />
-                                    </div>
-                                    <div className="space-y-3">
-                                        <Label className="text-[11px] font-black uppercase text-gray-500 tracking-widest ml-1">Industry Logic</Label>
-                                        <Input value={config.paytm.industryType} onChange={e => setConfig({...config, paytm: {...config.paytm, industryType: e.target.value}})} className="h-14 bg-black/40 border-2 border-white/5 rounded-xl font-black text-xs italic" />
-                                    </div>
-                                </div>
-                            </Card>
-                        </div>
-                        <div className="lg:col-span-4">
-                            <GatewayOverview icon={QrCode} label="PAYTM" color="text-blue-800" desc="Massive Indian user base with QR and wallet sync." status={config.paytm.enabled} />
-                        </div>
-                    </div>
-                </TabsContent>
-            </Tabs>
-
-            <div className="text-center opacity-30 pt-10">
-                <p className="text-[8px] font-black uppercase tracking-[1em] italic text-gray-500">SUPREME UNIVERSAL GATEWAY HUB • V17.0 PRO • AES-256 ENCRYPTED</p>
-            </div>
-        </div>
+      },
+      (error) => {
+        console.error('Gateways config snapshot error:', error);
+      }
     );
+    return () => unsub();
+  }, [firestore]);
+
+  const summary = summarizePaymentGateways(config);
+
+  const handleSave = async () => {
+    if (!firestore) return;
+    setIsSaving(true);
+    try {
+      await setDoc(
+        doc(firestore, 'system_config', 'gateways'),
+        {
+          razorpay: config.razorpay,
+          cashfree: config.cashfree,
+          paytm: config.paytm,
+          upi: config.upi,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      setLastSyncedAt(new Date().toLocaleTimeString('en-IN'));
+      toast({
+        title: 'Payment Gateways Saved Live',
+        description: `${summary.enabledCount} gateway${summary.enabledCount === 1 ? '' : 's'} enabled in Firestore.`,
+      });
+    } catch (e) {
+      console.error('Save gateways config error:', e);
+      toast({
+        variant: 'destructive',
+        title: 'Save Failed',
+        description: 'Verified Google Admin authentication is required to update payment gateways.',
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6 pb-20 text-left">
+      {/* Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800 pb-5">
+        <div>
+          <h2 className="text-2xl font-semibold tracking-tight text-slate-50">
+            Payment Gateways
+          </h2>
+          <p className="text-sm text-slate-400 mt-1">
+            Configure Razorpay, Cashfree, Paytm, and Direct UPI / QR. Live status updates immediately across Sidebar, Command Center, and Master Reports.
+            {lastSyncedAt && (
+              <span className="text-blue-400 ml-2 font-mono tabular-nums">
+                Saved {lastSyncedAt}
+              </span>
+            )}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2.5 shrink-0">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setShowSecrets((v) => !v)}
+            className="h-9 px-3 rounded-lg border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800 text-xs"
+          >
+            {showSecrets ? <EyeOff className="w-3.5 h-3.5 mr-1.5" /> : <Eye className="w-3.5 h-3.5 mr-1.5" />}
+            {showSecrets ? 'Hide Secrets' : 'Show Secrets'}
+          </Button>
+          <Button
+            type="button"
+            onClick={handleSave}
+            disabled={isSaving}
+            className="h-9 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium whitespace-nowrap"
+          >
+            {isSaving ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
+            ) : (
+              <Save className="w-3.5 h-3.5 mr-1.5" />
+            )}
+            Save Gateway Config
+          </Button>
+        </div>
+      </div>
+
+      {/* Live Gateway Status Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {summary.items.map((gw) => (
+          <div
+            key={gw.id}
+            className="rounded-xl bg-[#111827] border border-slate-800 p-4 flex flex-col justify-between gap-2"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-semibold text-slate-100">{gw.label}</span>
+              {gw.enabled ? (
+                gw.configured ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                )
+              ) : (
+                <XCircle className="w-4 h-4 text-slate-600 shrink-0" />
+              )}
+            </div>
+            <div className="flex items-center justify-between text-xs">
+              <span
+                className={cn(
+                  'font-medium',
+                  gw.enabled
+                    ? gw.configured
+                      ? 'text-emerald-400'
+                      : 'text-amber-400'
+                    : 'text-slate-500'
+                )}
+              >
+                {gw.enabled ? (gw.configured ? 'Live & Ready' : 'Enabled · Add Keys') : 'Disabled'}
+              </span>
+              <span className="text-slate-500 font-mono text-[11px]">{gw.mode}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Provider Configuration Tabs */}
+      <Tabs defaultValue="razorpay" className="w-full">
+        <TabsList className="bg-[#111827] border border-slate-800 p-1 rounded-xl h-auto flex flex-wrap gap-1 w-full sm:w-fit">
+          <TabsTrigger
+            value="razorpay"
+            className="data-[state=active]:bg-blue-600 data-[state=active]:text-white text-slate-300 text-xs font-medium px-4 py-2 rounded-lg"
+          >
+            Razorpay
+          </TabsTrigger>
+          <TabsTrigger
+            value="upi"
+            className="data-[state=active]:bg-emerald-600 data-[state=active]:text-white text-slate-300 text-xs font-medium px-4 py-2 rounded-lg"
+          >
+            Direct UPI / QR
+          </TabsTrigger>
+          <TabsTrigger
+            value="cashfree"
+            className="data-[state=active]:bg-sky-600 data-[state=active]:text-white text-slate-300 text-xs font-medium px-4 py-2 rounded-lg"
+          >
+            Cashfree
+          </TabsTrigger>
+          <TabsTrigger
+            value="paytm"
+            className="data-[state=active]:bg-indigo-600 data-[state=active]:text-white text-slate-300 text-xs font-medium px-4 py-2 rounded-lg"
+          >
+            Paytm
+          </TabsTrigger>
+        </TabsList>
+
+        {/* Razorpay */}
+        <TabsContent value="razorpay" className="mt-5">
+          <GatewayFormCard
+            icon={Zap}
+            title="Razorpay Checkout"
+            description="Accept UPI, Cards, Netbanking, and Wallets for subscriptions and store orders."
+            enabled={config.razorpay.enabled}
+            onToggle={(v) => setConfig({ ...config, razorpay: { ...config.razorpay, enabled: v } })}
+          >
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div className="space-y-1.5">
+                <Label className="text-xs text-slate-300">Key ID</Label>
+                <Input
+                  value={config.razorpay.keyId}
+                  onChange={(e) =>
+                    setConfig({ ...config, razorpay: { ...config.razorpay, keyId: e.target.value } })
+                  }
+                  placeholder="rzp_live_..."
+                  className="h-10 bg-[#0B1120] border-slate-800 font-mono text-xs text-slate-100"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs text-slate-300">Key Secret</Label>
+                <Input
+                  type={showSecrets ? 'text' : 'password'}
+                  value={config.razorpay.keySecret}
+                  onChange={(e) =>
+                    setConfig({
+                      ...config,
+                      razorpay: { ...config.razorpay, keySecret: e.target.value },
+                    })
+                  }
+                  placeholder="••••••••••••••••"
+                  className="h-10 bg-[#0B1120] border-slate-800 font-mono text-xs text-slate-100"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs text-slate-300">Merchant ID (Optional)</Label>
+                <Input
+                  value={config.razorpay.merchantId}
+                  onChange={(e) =>
+                    setConfig({
+                      ...config,
+                      razorpay: { ...config.razorpay, merchantId: e.target.value },
+                    })
+                  }
+                  placeholder="M-123456"
+                  className="h-10 bg-[#0B1120] border-slate-800 font-mono text-xs text-slate-100"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs text-slate-300">Environment Mode</Label>
+                <Select
+                  value={config.razorpay.mode}
+                  onValueChange={(v) =>
+                    setConfig({ ...config, razorpay: { ...config.razorpay, mode: v } })
+                  }
+                >
+                  <SelectTrigger className="h-10 bg-[#0B1120] border-slate-800 text-xs text-slate-100">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="bg-[#0F172A] border-slate-800 text-slate-100">
+                    <SelectItem value="test">Test (Sandbox)</SelectItem>
+                    <SelectItem value="live">Live (Production)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </GatewayFormCard>
+        </TabsContent>
+
+        {/* Direct UPI / QR */}
+        <TabsContent value="upi" className="mt-5">
+          <GatewayFormCard
+            icon={QrCode}
+            title="Direct UPI / QR Collection"
+            description="Zero-fee direct UPI ID for instant vendor subscription and wallet payments."
+            enabled={config.upi.enabled}
+            onToggle={(v) => setConfig({ ...config, upi: { ...config.upi, enabled: v } })}
+          >
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div className="space-y-1.5">
+                <Label className="text-xs text-slate-300">Official Merchant UPI ID (VPA)</Label>
+                <Input
+                  value={config.upi.upiId}
+                  onChange={(e) =>
+                    setConfig({ ...config, upi: { ...config.upi, upiId: e.target.value } })
+                  }
+                  placeholder="business@okaxis"
+                  className="h-10 bg-[#0B1120] border-slate-800 font-mono text-xs text-emerald-400"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs text-slate-300">Merchant Display Name</Label>
+                <Input
+                  value={config.upi.merchantName}
+                  onChange={(e) =>
+                    setConfig({ ...config, upi: { ...config.upi, merchantName: e.target.value } })
+                  }
+                  placeholder="Digital My Business"
+                  className="h-10 bg-[#0B1120] border-slate-800 text-xs text-slate-100"
+                />
+              </div>
+              <div className="space-y-1.5 md:col-span-2">
+                <Label className="text-xs text-slate-300">Default Payment Note</Label>
+                <Input
+                  value={config.upi.note}
+                  onChange={(e) =>
+                    setConfig({ ...config, upi: { ...config.upi, note: e.target.value } })
+                  }
+                  placeholder="Subscription & Store Payment"
+                  className="h-10 bg-[#0B1120] border-slate-800 text-xs text-slate-100"
+                />
+              </div>
+            </div>
+          </GatewayFormCard>
+        </TabsContent>
+
+        {/* Cashfree */}
+        <TabsContent value="cashfree" className="mt-5">
+          <GatewayFormCard
+            icon={Banknote}
+            title="Cashfree Payments"
+            description="Automated settlements, subscriptions, and vendor payouts via Cashfree."
+            enabled={config.cashfree.enabled}
+            onToggle={(v) => setConfig({ ...config, cashfree: { ...config.cashfree, enabled: v } })}
+          >
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div className="space-y-1.5">
+                <Label className="text-xs text-slate-300">App ID</Label>
+                <Input
+                  value={config.cashfree.appId}
+                  onChange={(e) =>
+                    setConfig({ ...config, cashfree: { ...config.cashfree, appId: e.target.value } })
+                  }
+                  placeholder="CF_APP_..."
+                  className="h-10 bg-[#0B1120] border-slate-800 font-mono text-xs text-slate-100"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs text-slate-300">Secret Key</Label>
+                <Input
+                  type={showSecrets ? 'text' : 'password'}
+                  value={config.cashfree.secretKey}
+                  onChange={(e) =>
+                    setConfig({
+                      ...config,
+                      cashfree: { ...config.cashfree, secretKey: e.target.value },
+                    })
+                  }
+                  placeholder="••••••••••••••••"
+                  className="h-10 bg-[#0B1120] border-slate-800 font-mono text-xs text-slate-100"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs text-slate-300">Environment Mode</Label>
+                <Select
+                  value={config.cashfree.mode}
+                  onValueChange={(v) =>
+                    setConfig({ ...config, cashfree: { ...config.cashfree, mode: v } })
+                  }
+                >
+                  <SelectTrigger className="h-10 bg-[#0B1120] border-slate-800 text-xs text-slate-100">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="bg-[#0F172A] border-slate-800 text-slate-100">
+                    <SelectItem value="sandbox">Sandbox</SelectItem>
+                    <SelectItem value="production">Production</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </GatewayFormCard>
+        </TabsContent>
+
+        {/* Paytm */}
+        <TabsContent value="paytm" className="mt-5">
+          <GatewayFormCard
+            icon={CreditCard}
+            title="Paytm Business Gateway"
+            description="Accept Paytm Wallet, UPI, and card payments across India."
+            enabled={config.paytm.enabled}
+            onToggle={(v) => setConfig({ ...config, paytm: { ...config.paytm, enabled: v } })}
+          >
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div className="space-y-1.5">
+                <Label className="text-xs text-slate-300">Merchant ID (MID)</Label>
+                <Input
+                  value={config.paytm.merchantId}
+                  onChange={(e) =>
+                    setConfig({
+                      ...config,
+                      paytm: { ...config.paytm, merchantId: e.target.value },
+                    })
+                  }
+                  className="h-10 bg-[#0B1120] border-slate-800 font-mono text-xs text-slate-100"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs text-slate-300">Merchant Key</Label>
+                <Input
+                  type={showSecrets ? 'text' : 'password'}
+                  value={config.paytm.merchantKey}
+                  onChange={(e) =>
+                    setConfig({
+                      ...config,
+                      paytm: { ...config.paytm, merchantKey: e.target.value },
+                    })
+                  }
+                  className="h-10 bg-[#0B1120] border-slate-800 font-mono text-xs text-slate-100"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs text-slate-300">Website Name</Label>
+                <Input
+                  value={config.paytm.website}
+                  onChange={(e) =>
+                    setConfig({ ...config, paytm: { ...config.paytm, website: e.target.value } })
+                  }
+                  placeholder="DEFAULT or WEBSTAGING"
+                  className="h-10 bg-[#0B1120] border-slate-800 text-xs text-slate-100"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs text-slate-300">Industry Type</Label>
+                <Input
+                  value={config.paytm.industryType}
+                  onChange={(e) =>
+                    setConfig({
+                      ...config,
+                      paytm: { ...config.paytm, industryType: e.target.value },
+                    })
+                  }
+                  placeholder="Retail"
+                  className="h-10 bg-[#0B1120] border-slate-800 text-xs text-slate-100"
+                />
+              </div>
+            </div>
+          </GatewayFormCard>
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
 }
 
-function GatewayOverview({ icon: Icon, label, color, desc, status }: any) {
-    return (
-        <Card className="bg-[#0b0e14] border-4 border-black rounded-[2.5rem] p-10 text-white relative overflow-hidden group border-b-[15px] shadow-2xl h-full flex flex-col justify-center text-center space-y-8">
-            <div className="absolute top-0 right-0 p-8 opacity-5 group-hover:rotate-12 transition-transform duration-1000"><Icon className="w-48 h-48" /></div>
-            <div className={cn("p-6 rounded-3xl mx-auto shadow-2xl border-4 border-white/10 group-hover:scale-110 transition-transform", color.replace('text-', 'bg-').concat('/10'))}>
-                <Icon className={cn("w-12 h-12", color)} />
-            </div>
-            <div className="space-y-3 relative z-10">
-                <h4 className="text-3xl font-black italic uppercase tracking-tighter leading-none">{label}</h4>
-                <p className="text-[9px] font-bold text-gray-500 uppercase tracking-widest leading-relaxed max-w-[200px] mx-auto">{desc}</p>
-            </div>
-            <Badge className={cn("mx-auto h-8 px-8 font-black uppercase text-[10px] tracking-widest border-none shadow-xl", status ? 'bg-emerald-600' : 'bg-red-600')}>
-                {status ? 'NODE ACTIVE ✓' : 'NODE LOCKED'}
-            </Badge>
-        </Card>
-    );
+function GatewayFormCard({
+  icon: Icon,
+  title,
+  description,
+  enabled,
+  onToggle,
+  children,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  description: string;
+  enabled: boolean;
+  onToggle: (v: boolean) => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-xl bg-[#111827] border border-slate-800 overflow-hidden">
+      <div className="p-5 border-b border-slate-800 bg-[#0B1120]/60 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center shrink-0">
+            <Icon className={cn('w-4 h-4', enabled ? 'text-emerald-400' : 'text-slate-500')} />
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-base font-semibold text-slate-100 truncate">{title}</h3>
+            <p className="text-xs text-slate-400 mt-0.5">{description}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2.5 shrink-0">
+          <span
+            className={cn(
+              'text-xs font-medium',
+              enabled ? 'text-emerald-400' : 'text-slate-500'
+            )}
+          >
+            {enabled ? 'Enabled' : 'Disabled'}
+          </span>
+          <Switch
+            checked={enabled}
+            onCheckedChange={onToggle}
+            className="data-[state=checked]:bg-emerald-600 data-[state=unchecked]:bg-slate-700"
+          />
+        </div>
+      </div>
+      <div className="p-5">{children}</div>
+    </div>
+  );
 }

@@ -9,7 +9,8 @@ import type {
 } from "@/components/ui/toast"
 
 const TOAST_LIMIT = 1
-const TOAST_REMOVE_DELAY = 1000000
+const TOAST_REMOVE_DELAY = 350
+const DEFAULT_TOAST_DURATION = 3000
 
 type ToasterToast = ToastProps & {
   id: string
@@ -57,8 +58,18 @@ interface State {
 }
 
 const toastTimeouts = new Map<string, ReturnType<typeof setTimeout>>()
+const toastAutoDismissTimers = new Map<string, ReturnType<typeof setTimeout>>()
+
+const clearAutoDismissTimer = (toastId: string) => {
+  const existing = toastAutoDismissTimers.get(toastId)
+  if (existing) {
+    clearTimeout(existing)
+    toastAutoDismissTimers.delete(toastId)
+  }
+}
 
 const addToRemoveQueue = (toastId: string) => {
+  clearAutoDismissTimer(toastId)
   if (toastTimeouts.has(toastId)) {
     return
   }
@@ -93,8 +104,6 @@ export const reducer = (state: State, action: Action): State => {
     case "DISMISS_TOAST": {
       const { toastId } = action
 
-      // ! Side effects ! - This could be extracted into a dismissToast() action,
-      // but I'll keep it here for simplicity
       if (toastId) {
         addToRemoveQueue(toastId)
       } else {
@@ -142,7 +151,7 @@ function dispatch(action: Action) {
 
 type Toast = Omit<ToasterToast, "id">
 
-function toast({ ...props }: Toast) {
+function toast({ duration = DEFAULT_TOAST_DURATION, ...props }: Toast) {
   const id = genId()
 
   const update = (props: ToasterToast) =>
@@ -150,12 +159,16 @@ function toast({ ...props }: Toast) {
       type: "UPDATE_TOAST",
       toast: { ...props, id },
     })
-  const dismiss = () => dispatch({ type: "DISMISS_TOAST", toastId: id })
+  const dismiss = () => {
+    clearAutoDismissTimer(id)
+    dispatch({ type: "DISMISS_TOAST", toastId: id })
+  }
 
   dispatch({
     type: "ADD_TOAST",
     toast: {
       ...props,
+      duration,
       id,
       open: true,
       onOpenChange: (open) => {
@@ -163,6 +176,14 @@ function toast({ ...props }: Toast) {
       },
     },
   })
+
+  if (typeof duration === "number" && duration > 0 && Number.isFinite(duration)) {
+    clearAutoDismissTimer(id)
+    const timer = setTimeout(() => {
+      dismiss()
+    }, duration)
+    toastAutoDismissTimers.set(id, timer)
+  }
 
   return {
     id: id,

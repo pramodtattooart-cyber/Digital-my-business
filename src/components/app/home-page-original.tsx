@@ -47,7 +47,7 @@ export default function HomePageOriginal() {
                 src={businessDetails.banner || "https://images.unsplash.com/photo-1542273917363-3b1817f69a2d?auto=format&fit=crop&q=80&w=1500"} 
                 alt="Business Banner" 
                 fill 
-                className="object-cover opacity-30 dark:opacity-20 group-hover:scale-105 transition-transform duration-[2s]"
+                className="object-cover opacity-30 dark:opacity-20 group-hover:scale-105 transition-transform [transition-duration:2s]"
                 unoptimized
              />
              <div className="absolute inset-0 bg-gradient-to-t from-background via-background/60 to-transparent"></div>

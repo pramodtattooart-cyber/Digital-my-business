@@ -37,7 +37,7 @@ export function SystemSettings() {
     const [isSaving, setIsSaving] = useState(false);
     
     const [settings, setSettings] = useState({
-        appName: 'SUPREME HUB',
+        appName: 'DIGITAL MY BUSINESS',
         supportEmail: 'support@supreme.app',
         maintenanceMode: false,
         newRegistrations: true,

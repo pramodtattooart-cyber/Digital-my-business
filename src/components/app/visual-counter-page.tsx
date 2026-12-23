@@ -291,7 +291,7 @@ export default function VisualCounterPage() {
                     </div>
 
                     <div className="text-center opacity-30 pt-10 border-t border-[#30363d]">
-                        <p className="text-[8px] font-bold text-gray-700 uppercase tracking-[0.6em]">Powered by Supreme Hub • V3.0 PRO</p>
+                        <p className="text-[8px] font-bold text-gray-700 uppercase tracking-[0.6em]">Powered by Digital My Business</p>
                     </div>
 
                 </div>

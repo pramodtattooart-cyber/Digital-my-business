@@ -156,15 +156,19 @@ export default function JoinSenaPage() {
         try {
             let referrerUid = null;
             if (formData.referralCode && firestore) {
-                const membersRef = collection(firestore, 'sena_members');
-                const q = query(membersRef, where("referralCode", "==", formData.referralCode.toUpperCase()));
-                const querySnapshot = await getDocs(q);
-                if (!querySnapshot.empty) {
-                    referrerUid = querySnapshot.docs[0].id;
-                } else {
-                    toast({ variant: "destructive", title: "Invalid Referral", description: "The referral code you entered does not exist. Leave blank if joining directly." });
-                    setIsSubmitting(false);
-                    return;
+                try {
+                    const membersRef = collection(firestore, 'sena_members');
+                    const q = query(membersRef, where("referralCode", "==", formData.referralCode.toUpperCase()));
+                    const querySnapshot = await getDocs(q);
+                    if (!querySnapshot.empty) {
+                        referrerUid = querySnapshot.docs[0].id;
+                    } else {
+                        toast({ variant: "destructive", title: "Invalid Referral", description: "The referral code you entered does not exist. Leave blank if joining directly." });
+                        setIsSubmitting(false);
+                        return;
+                    }
+                } catch (lookupError: any) {
+                    console.warn("Referral lookup restricted for unauthenticated signup:", lookupError?.code || lookupError?.message);
                 }
             }
 
@@ -200,11 +204,15 @@ export default function JoinSenaPage() {
                 await setDoc(memberDocRef, safeData);
 
                 if (referrerUid) {
-                    const referrerDocRef = doc(firestore, 'sena_members', referrerUid);
-                    await updateDoc(referrerDocRef, {
-                        directJoins: increment(1),
-                        teamCount: increment(1)
-                    });
+                    try {
+                        const referrerDocRef = doc(firestore, 'sena_members', referrerUid);
+                        await updateDoc(referrerDocRef, {
+                            directJoins: increment(1),
+                            teamCount: increment(1)
+                        });
+                    } catch (refUpdateError: any) {
+                        console.warn("Referrer counter update skipped due to rules:", refUpdateError?.code || refUpdateError?.message);
+                    }
                 }
             }
 

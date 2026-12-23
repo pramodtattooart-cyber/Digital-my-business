@@ -15,23 +15,14 @@ export function FirebaseErrorListener() {
 
   useEffect(() => {
     const handleError = (error: FirestorePermissionError) => {
-      // Log for diagnostic purposes in developer console
-      console.error("Supreme Sync Signal Denied:", error);
-      
-      // In development mode, we throw the error to trigger the Next.js error overlay
-      // with rich contextual information about the failed request.
-      if (process.env.NODE_ENV === 'development') {
-        throw error;
-      }
-      
-      // In production, we might show a user-friendly toast instead
-      /* 
+      // Log rich diagnostic context for debugging without crashing the React tree
+      console.error("Firestore Permission Denied:", error.message);
+
       toast({
         variant: 'destructive',
-        title: 'Security Handshake Sync...',
-        description: 'Identity verification or internal connection handshake in progress. Retrying...',
+        title: 'Access Restricted',
+        description: 'This action requires a signed-in or verified admin account.',
       });
-      */
     };
 
     errorEmitter.on('permission-error', handleError);

@@ -35,7 +35,7 @@ export default function PlaceholderPage() {
                     </div>
 
                     <p className="text-gray-500 text-xs font-bold leading-relaxed px-4">
-                        This advanced business component is currently being synchronized with the Supreme Hub.
+                        This advanced business component is currently being synchronized with Digital My Business.
                     </p>
 
                     <Button className="w-full bg-[#FF8C00] hover:bg-[#FFCC33] text-black font-black uppercase tracking-widest h-14 rounded-xl shadow-xl">

@@ -256,9 +256,15 @@ export interface VerifiedFirebaseUser {
   uid: string;
   email: string;
   displayName: string;
+  emailVerified?: boolean;
+  photoURL?: string;
+  googleUserId?: string;
+  providerIds?: string[];
 }
 
-export async function verifyFirebaseIdToken(idToken: string): Promise<VerifiedFirebaseUser | null> {
+export async function verifyFirebaseIdTokenDetailed(
+  idToken: string
+): Promise<VerifiedFirebaseUser | null> {
   if (!idToken || typeof idToken !== 'string' || idToken.length < 20) {
     return null;
   }
@@ -273,15 +279,34 @@ export async function verifyFirebaseIdToken(idToken: string): Promise<VerifiedFi
     const data = await res.json();
     const user = Array.isArray(data.users) ? data.users[0] : null;
     if (!user || !user.localId) return null;
+
+    const providerInfo: Array<Record<string, any>> = Array.isArray(user.providerUserInfo)
+      ? user.providerUserInfo
+      : [];
+    const googleProvider = providerInfo.find(
+      (p) => String(p?.providerId || '') === 'google.com'
+    );
+    const providerIds = providerInfo
+      .map((p) => String(p?.providerId || '').trim())
+      .filter(Boolean);
+
     return {
       uid: String(user.localId),
-      email: String(user.email || ''),
-      displayName: String(user.displayName || ''),
+      email: String(user.email || googleProvider?.email || '').trim().toLowerCase(),
+      displayName: String(user.displayName || googleProvider?.displayName || '').trim(),
+      emailVerified: Boolean(user.emailVerified || googleProvider),
+      photoURL: String(user.photoUrl || googleProvider?.photoUrl || '').trim(),
+      googleUserId: String(googleProvider?.rawId || googleProvider?.federatedId || '').trim(),
+      providerIds,
     };
   } catch (err) {
-    console.error('verifyFirebaseIdToken error:', err);
+    console.error('verifyFirebaseIdTokenDetailed error:', err);
     return null;
   }
+}
+
+export async function verifyFirebaseIdToken(idToken: string): Promise<VerifiedFirebaseUser | null> {
+  return verifyFirebaseIdTokenDetailed(idToken);
 }
 
 export function extractBearerToken(req: Request): string | null {

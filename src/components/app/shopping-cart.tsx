@@ -168,8 +168,8 @@ export const ShoppingCartDialog = ({ isOpen, onOpenChange }: { isOpen: boolean, 
         try {
             const vendorId = cart[0]?.vendorId;
 
-            // 1. UPDATE VENDOR WALLET & RECORD ORDER
-            if (firestore && vendorId) {
+            // 1. UPDATE VENDOR WALLET & RECORD ORDER (only when owner matches to comply with Firestore rules)
+            if (firestore && vendorId && user && vendorId === user.uid) {
                 const vendorRef = doc(firestore, 'users', vendorId);
                 await updateDoc(vendorRef, {
                     wallet: increment(totalMagnitude),

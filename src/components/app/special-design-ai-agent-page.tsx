@@ -898,7 +898,7 @@ export default function SpecialDesignAiAgentPage() {
             <span className="text-xl">🔒</span>
             <div className="text-sm font-medium">
               <span className="font-extrabold text-rose-700">AI Agent System Paused by Admin: </span>
-              The Admin Control Panel has disabled the global AI Agent switch. All DukaanGo vendor data, bookings, and billing remain completely untouched.
+              The Admin Control Panel has disabled the global AI Agent switch. All Digital My Business vendor data, bookings, and billing remain completely untouched.
             </div>
           </div>
         )}
@@ -931,7 +931,7 @@ export default function SpecialDesignAiAgentPage() {
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <p className="text-xs font-extrabold uppercase tracking-widest text-sky-600">
-                  DukaanGo Vendor Portal
+                  Digital My Business Vendor Portal
                 </p>
                 <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
                   Vendor Profile Settings
@@ -1005,7 +1005,7 @@ export default function SpecialDesignAiAgentPage() {
                       <span className="font-bold text-slate-900 truncate max-w-[180px]">{agent.profileCity}</span>
                     </div>
                     <div className="flex justify-between py-2 border-b border-sky-100">
-                      <span className="text-slate-500 font-medium">DukaanGo Wallet</span>
+                      <span className="text-slate-500 font-medium">Digital My Business Wallet</span>
                       <span className="font-bold text-sky-700">₹14,250.00</span>
                     </div>
                     <div className="flex justify-between py-2">
@@ -1107,7 +1107,7 @@ export default function SpecialDesignAiAgentPage() {
                 <div className="flex justify-end pt-2">
                   <button
                     type="button"
-                    onClick={() => showToast('DukaanGo AI profile settings saved.', 'info')}
+                    onClick={() => showToast('Digital My Business AI profile settings saved.', 'info')}
                     className={cn(BTN_LIGHT_3D, 'px-5 py-2.5 rounded-xl text-sm')}
                   >
                     Save Profile Changes
@@ -1187,7 +1187,7 @@ export default function SpecialDesignAiAgentPage() {
                 </div>
                 <div className="max-w-xl space-y-2.5">
                   <span className="inline-flex px-3 py-1 rounded-full text-xs font-extrabold bg-[#E4F4FF] text-sky-700 border border-[#78C8F5]">
-                    ✨ DukaanGo Unified AI Employee
+                    ✨ Digital My Business AI Employee
                   </span>
                   <h2 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
                     Welcome to Your <span className={TEXT_GRADIENT}>AI Employee</span>
@@ -2455,7 +2455,7 @@ export default function SpecialDesignAiAgentPage() {
               <div>
                 <h3 className={cn('text-lg font-black', TEXT_GRADIENT)}>Buy Extra AI Credits</h3>
                 <p className="text-xs font-medium text-slate-600">
-                  Instant top-up for your DukaanGo AI Employee wallet
+                  Instant top-up for your Digital My Business AI Employee wallet
                 </p>
               </div>
               <button

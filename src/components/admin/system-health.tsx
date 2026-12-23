@@ -103,7 +103,7 @@ export function SystemHealth() {
                 </Card>
 
                 <Card className="lg:col-span-4 bg-black border-4 border-black rounded-[3rem] p-10 border-b-[20px] border-emerald-600 shadow-2xl flex flex-col items-center justify-center text-center space-y-8 relative overflow-hidden group">
-                     <div className="absolute top-0 right-0 p-8 opacity-5 group-hover:rotate-12 transition-transform duration-[2s]"><Signal className="w-48 h-48 text-emerald-500" /></div>
+                     <div className="absolute top-0 right-0 p-8 opacity-5 group-hover:rotate-12 transition-transform [transition-duration:2s]"><Signal className="w-48 h-48 text-emerald-500" /></div>
                      <div className="p-8 bg-emerald-600/10 rounded-[2.5rem] border-4 border-dashed border-emerald-500/30 animate-pulse">
                          <ShieldCheck className="w-16 h-16 text-emerald-500" />
                      </div>

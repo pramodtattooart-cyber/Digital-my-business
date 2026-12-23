@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useContext } from 'react';
 import {
   Query,
   onSnapshot,
@@ -12,6 +12,7 @@ import {
 } from 'firebase/firestore';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
+import { FirebaseContext } from '@/firebase/provider';
 
 /** Utility type to add an 'id' field to a given type T. */
 export type WithId<T> = T & { id: string };
@@ -47,6 +48,10 @@ export function useCollection<T = any>(
   type ResultItemType = WithId<T>;
   type StateDataType = ResultItemType[] | null;
 
+  const firebaseCtx = useContext(FirebaseContext);
+  const authUser = firebaseCtx?.user ?? null;
+  const isAuthLoading = firebaseCtx?.isUserLoading ?? false;
+
   const [data, setData] = useState<StateDataType>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<FirestoreError | Error | null>(null);
@@ -57,8 +62,8 @@ export function useCollection<T = any>(
   useEffect(() => {
     isMounted.current = true;
     
-    // V1000.9 STABILITY GUARD: Rigid instance verification
-    if (!memoizedTargetRefOrQuery) {
+    // Guard: wait for Firebase Auth readiness and never fire list queries with auth: null
+    if (!memoizedTargetRefOrQuery || isAuthLoading || !authUser) {
       setData(null);
       setIsLoading(false);
       setError(null);
@@ -122,7 +127,7 @@ export function useCollection<T = any>(
         setIsLoading(false);
         return () => { isMounted.current = false; };
     }
-  }, [memoizedTargetRefOrQuery]);
+  }, [memoizedTargetRefOrQuery, authUser?.uid, isAuthLoading]);
 
   return { data, isLoading, error };
 }

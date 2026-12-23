@@ -23,7 +23,6 @@ const TRANSLATIONS: Record<string, any> = {
     'daily report': "Daily Report",
     finance: "Finance",
     'job house': "Job House",
-    'ambassador dashboard': "Ambassador Hub",
     'ai design studio': "Design Studio",
     'digital album': "Digital Album",
     'multi social media post': "Social Hub",
@@ -56,7 +55,6 @@ const TRANSLATIONS: Record<string, any> = {
     'daily report': "दैनिक रिपोर्ट",
     finance: "वित्त",
     'job house': "रोजगार केंद्र",
-    'ambassador dashboard': "राजदूत डैशबोर्ड",
     'ai design studio': "डिजाइन स्टूडियो",
     'digital album': "डिजिटल एल्बम",
     'multi social media post': "सोशल मीडिया",
@@ -90,6 +88,7 @@ export type BusinessDetails = {
     website?: string;
     logo?: string;
     banner?: string;
+    banners?: string[];
     tagline?: string;
     themeColor?: string;
     upiId?: string;
@@ -219,6 +218,35 @@ export type BusinessDetails = {
     seoTitle?: string;
     seoDescription?: string;
     seoKeywords?: string[];
+    seoNearbyAreas?: string[];
+    seoGoogleTags?: string[];
+    seoSlug?: string;
+    seoLastSyncedAt?: string;
+    seoPublished?: boolean;
+    customDomain?: string;
+    verifiedSubdomain?: string;
+    domainStatus?: 'VERIFIED' | 'PENDING_DNS' | 'SUBDOMAIN_ACTIVE' | 'SUSPENDED';
+    thumbnailPoster?: string;
+    catalogueShareAnalytics?: {
+        totalShares?: number;
+        whatsapp?: number;
+        facebook?: number;
+        instagram?: number;
+        telegram?: number;
+        twitter?: number;
+        copy?: number;
+        native?: number;
+        qrDownloads?: number;
+        qrScans?: number;
+        lastSharedAt?: string;
+    };
+    catalogueTheme?: {
+        template?: 'royal-gold' | 'editorial-luxury' | 'modern-bazaar' | 'noir-studio' | 'minimal-gallery' | 'catalog-list';
+        colorTone?: 'amber-gold' | 'royal-blue' | 'emerald-jade' | 'crimson-rose' | 'plum-indigo' | 'terracotta-spice' | 'teal-ocean' | 'obsidian-slate';
+        surfaceMode?: 'auto' | 'light' | 'warm' | 'dark';
+        cardStyle?: 'bold' | 'soft' | 'sharp';
+        customAccentHex?: string;
+    };
     kyc?: {
         enabled: boolean;
         documentType: string;
@@ -308,8 +336,171 @@ export type CartItem = Product & {
 export type GuestProfile = {
   name: string;
   businessName?: string;
+  businessType?: string;
   phone?: string;
+  email?: string;
+  referralId?: string;
+  referralLocked?: boolean;
 };
+
+export type SubscriptionPlanColor = 'blue' | 'purple' | 'gold';
+
+export type SubscriptionPlan = {
+  id: string;
+  name: string;
+  title: string;
+  price: number;
+  offerPrice?: number;
+  priceLabel: string;
+  durationDays: number;
+  durationLabel: string;
+  color: SubscriptionPlanColor;
+  badge: string;
+  badgeColor?: string;
+  accessLabel: string;
+  ctaLabel: string;
+  summary: string;
+  isTrial?: boolean;
+  isRecurring?: boolean;
+  features: string[];
+  quotas: {
+    aiChatMessages: number;
+    socialPosts: number;
+    aiContentGen: number;
+    aiImageGen: number;
+  };
+};
+
+export type VendorSubscription = {
+  planId: string;
+  planName: string;
+  planTitle?: string;
+  status: 'ACTIVE' | 'TRIAL' | 'EXPIRED' | 'CANCELLED' | 'NONE';
+  startDate: string;
+  expiryDate: string;
+  nextBillingDate?: string;
+  autoRenew?: boolean;
+  amount: number;
+  durationDays?: number;
+  paymentMethod?: string;
+  invoiceNumber?: string;
+  updatedAt?: any;
+};
+
+export const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
+  {
+    id: 'testing-plan-99',
+    name: 'ALL ACCESS TESTING',
+    title: 'Testing Plan',
+    price: 99,
+    offerPrice: 99,
+    priceLabel: '₹99',
+    durationDays: 7,
+    durationLabel: '7 Days',
+    color: 'blue',
+    badge: 'FULL ACCESS TRIAL',
+    badgeColor: '#3b82f6',
+    accessLabel: 'A TO Z UNLOCKED',
+    ctaLabel: 'START FULL ACCESS',
+    summary: 'All modules including AI and Social features with usage limits.',
+    isTrial: true,
+    isRecurring: false,
+    features: [
+      'All 24+ Dashboard Modules',
+      'AI Chat Model – Limited',
+      'Social Media Auto Post – Limited',
+      'AI Design & AI Agent',
+      'All Booking Features',
+      'Catalog & Live Shop',
+      'Bill Book & Finance',
+      'Reports & Analytics',
+      'Staff & Client Management',
+      'All Premium Modules',
+    ],
+    quotas: {
+      aiChatMessages: 40,
+      socialPosts: 10,
+      aiContentGen: 20,
+      aiImageGen: 10,
+    },
+  },
+  {
+    id: 'business-premium-2999',
+    name: 'BUSINESS PREMIUM',
+    title: 'Premium Annual',
+    price: 2999,
+    offerPrice: 2999,
+    priceLabel: '₹2,999',
+    durationDays: 365,
+    durationLabel: '365 Days',
+    color: 'purple',
+    badge: 'MOST POPULAR',
+    badgeColor: '#8b5cf6',
+    accessLabel: 'ALL STANDARD FEATURES',
+    ctaLabel: 'CHOOSE PREMIUM',
+    summary: 'All standard modules. AI and Social features are separate add-ons.',
+    isTrial: false,
+    isRecurring: true,
+    features: [
+      'All Standard Modules',
+      'Complete Business Dashboard',
+      'Booking Management',
+      'Catalog & Live Shop',
+      'Bill Book & Finance',
+      'Reports & Analytics',
+      'Staff & Client Management',
+      'AI Design & AI Agent',
+      'Client Chat',
+      'Ads & Promotions',
+      'AI Chat – Separate Add-on',
+      'Social Posting – Separate Add-on',
+    ],
+    quotas: {
+      aiChatMessages: 0,
+      socialPosts: 0,
+      aiContentGen: 25,
+      aiImageGen: 15,
+    },
+  },
+  {
+    id: 'ultimate-ai-9999',
+    name: 'ULTIMATE AI MEMBERSHIP',
+    title: 'Ultimate AI Annual',
+    price: 9999,
+    offerPrice: 9999,
+    priceLabel: '₹9,999',
+    durationDays: 365,
+    durationLabel: '365 Days',
+    color: 'gold',
+    badge: 'ULTIMATE BUSINESS',
+    badgeColor: '#f59e0b',
+    accessLabel: 'ALL FEATURES + AI POWER',
+    ctaLabel: 'GET ULTIMATE',
+    summary: 'All modules with included AI and Social quotas.',
+    isTrial: false,
+    isRecurring: true,
+    features: [
+      'All Standard Modules',
+      'AI Chat Model – Limited',
+      'Social Auto Posting – Limited',
+      'AI Design & AI Agent',
+      'All Booking Features',
+      'Catalog & Live Shop',
+      'Bill Book & Finance',
+      'Advanced Reports',
+      'Staff & Client Management',
+      'AI Usage Dashboard',
+      'Social Usage Dashboard',
+      'Priority Support',
+    ],
+    quotas: {
+      aiChatMessages: 100,
+      socialPosts: 30,
+      aiContentGen: 50,
+      aiImageGen: 30,
+    },
+  },
+];
 
 type AppState = {
   homeScreen: string;
@@ -350,6 +541,9 @@ type AppState = {
   deleteVoiceMemo: (id: string) => void;
   pinnedTools: string[];
   setPinnedTools: (pins: string[]) => void;
+  subscriptionPlans: SubscriptionPlan[];
+  vendorSubscription: VendorSubscription | null;
+  setVendorSubscription: (sub: VendorSubscription | null) => void;
 };
 
 const AppStateContext = createContext<AppState | undefined>(undefined);
@@ -383,16 +577,19 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           const parsed = JSON.parse(rawProfile);
           if (parsed && typeof parsed.name === 'string') {
             setGuestProfileState(parsed);
-            if (parsed.businessName) {
-              setBusinessDetails((prev) => ({
-                ...prev,
-                name: parsed.businessName,
-                phone: parsed.phone || prev.phone,
-              }));
-            }
+            setBusinessDetails((prev) => ({
+              ...prev,
+              name: parsed.businessName || prev.name,
+              ownerName: parsed.name || prev.ownerName,
+              category: parsed.businessType || prev.category,
+              phone: parsed.phone || prev.phone,
+              email: parsed.email || prev.email,
+            }));
           }
         }
-        const rawGuestBiz = window.sessionStorage.getItem('dmb_guest_business_details');
+        const rawGuestBiz =
+          window.localStorage.getItem('dmb_guest_business_details') ||
+          window.sessionStorage.getItem('dmb_guest_business_details');
         if (rawGuestBiz) {
           const parsedBiz = JSON.parse(rawGuestBiz);
           if (parsedBiz && typeof parsedBiz === 'object') {
@@ -419,13 +616,14 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           const encoded = JSON.stringify(profile);
           window.sessionStorage.setItem('dmb_guest_profile', encoded);
           window.localStorage.setItem('dmb_guest_profile', encoded);
-          if (profile.businessName) {
-            setBusinessDetails((prev) => ({
-              ...prev,
-              name: profile.businessName || prev.name,
-              phone: profile.phone || prev.phone,
-            }));
-          }
+          setBusinessDetails((prev) => ({
+            ...prev,
+            name: profile.businessName || prev.name,
+            ownerName: profile.name || prev.ownerName,
+            category: profile.businessType || prev.category,
+            phone: profile.phone || prev.phone,
+            email: profile.email || prev.email,
+          }));
         } else {
           window.sessionStorage.removeItem('dmb_guest_profile');
           window.localStorage.removeItem('dmb_guest_profile');
@@ -449,6 +647,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           window.sessionStorage.removeItem('dmb_guest_profile');
           window.localStorage.removeItem('dmb_guest_profile');
           window.sessionStorage.removeItem('dmb_guest_business_details');
+          window.localStorage.removeItem('dmb_guest_business_details');
           setGuestProfileState(null);
         }
       }
@@ -475,9 +674,43 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   });
 
   const [cart, setOrderCart] = useState<CartItem[]>([]);
-  const [softwareLocks, setSoftwareLocks] = useState<Record<string, boolean>>({});
+  const [vendorSoftwareLocks, setVendorSoftwareLocks] = useState<Record<string, boolean>>({});
+  const [globalFeatureLocks, setGlobalFeatureLocks] = useState<Record<string, boolean>>({});
   const [pinnedTools, setPinnedTools] = useState<string[]>([]);
   const [walletBalance, setWalletBalance] = useState(0);
+  const [vendorSubscriptionState, setVendorSubscriptionState] = useState<VendorSubscription | null>(null);
+  const [subscriptionPlans] = useState<SubscriptionPlan[]>(DEFAULT_SUBSCRIPTION_PLANS);
+
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        const rawSub = window.localStorage.getItem('dmb_local_subscription_v1');
+        if (rawSub) {
+          const parsedSub = JSON.parse(rawSub);
+          if (parsedSub && typeof parsedSub.planId === 'string') {
+            setVendorSubscriptionState(parsedSub);
+          }
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const setVendorSubscription = (sub: VendorSubscription | null) => {
+    setVendorSubscriptionState(sub);
+    try {
+      if (typeof window !== 'undefined') {
+        if (sub) {
+          window.localStorage.setItem('dmb_local_subscription_v1', JSON.stringify(sub));
+        } else {
+          window.localStorage.removeItem('dmb_local_subscription_v1');
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  };
   
   const [appointments, setAppointments] = useState<any[]>([]);
   const [contacts, setContacts] = useState<any[]>([]);
@@ -496,18 +729,39 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   };
 
   const currentUser = useMemo(() => {
-      if (firebaseUser) return { uid: firebaseUser.uid, displayName: firebaseUser.displayName || 'Vendor Node', isGuest: false };
+      if (firebaseUser) return { uid: firebaseUser.uid, displayName: firebaseUser.displayName || 'Vendor Node', email: firebaseUser.email || '', isGuest: false };
       if (isGuestMode) {
         return {
           uid: 'GUEST_NODE',
           displayName: guestProfileState?.name || 'Guest Explorer',
           businessName: guestProfileState?.businessName || 'Demo Business Hub',
+          businessType: guestProfileState?.businessType || 'Retail / Product Store',
+          email: guestProfileState?.email || '',
           phoneNumber: guestProfileState?.phone || '',
+          referralId: guestProfileState?.referralId || '',
+          referralLocked: Boolean(guestProfileState?.referralLocked),
           isGuest: true,
         };
       }
       return null;
   }, [firebaseUser, isGuestMode, guestProfileState]);
+
+  // Live subscription to Admin global feature kill-switches (system_config/global)
+  useEffect(() => {
+    if (!firestore) return;
+    const unsub = onSnapshot(
+      doc(firestore, 'system_config', 'global'),
+      (snap) => {
+        if (snap.exists()) {
+          setGlobalFeatureLocks(snap.data().globalLocks || {});
+        }
+      },
+      (error) => {
+        console.warn('Global feature locks listener warning:', error?.code || error?.message);
+      }
+    );
+    return () => unsub();
+  }, [firestore]);
 
   useEffect(() => {
     if (!isGuestChecked) return;
@@ -524,9 +778,12 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
                 logo: resolveBrandLogo(data.businessDetails.logo),
               });
             }
-            if (data.softwareLocks) setSoftwareLocks(data.softwareLocks);
+            if (data.softwareLocks) setVendorSoftwareLocks(data.softwareLocks);
             if (data.pinnedTools) setPinnedTools(data.pinnedTools);
             if (data.wallet !== undefined) setWalletBalance(data.wallet);
+            if (data.subscription && typeof data.subscription === 'object') {
+              setVendorSubscriptionState(data.subscription as VendorSubscription);
+            }
         }
         setIsDataLoaded(true);
     }, (error) => {
@@ -536,9 +793,22 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     return () => unsub();
   }, [firestore, currentUser, isUserLoading, isGuestChecked]);
 
+  // Global Admin locks override vendor-level settings in real time
+  const softwareLocks = useMemo(() => {
+    const merged: Record<string, boolean> = { ...vendorSoftwareLocks };
+    Object.entries(globalFeatureLocks).forEach(([key, val]) => {
+      if (val === false) {
+        merged[key] = false;
+      } else if (!(key in merged)) {
+        merged[key] = true;
+      }
+    });
+    return merged;
+  }, [vendorSoftwareLocks, globalFeatureLocks]);
+
   const checkFeatureAccess = (label: string) => {
+    if (globalFeatureLocks[label] === false) return false;
     if (isGuestMode) return true;
-    if (currentUser && !currentUser.isGuest) return true;
     return softwareLocks[label] !== false;
   };
 
@@ -568,7 +838,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     contacts, notes, tasks, passwords, reminders, drawings, voiceMemos, walletBalance,
     expenses, setExpenses,
     activeOperator, setActiveOperator, language, setLanguage, t, checkFeatureAccess,
-    addVoiceMemo, deleteVoiceMemo, pinnedTools, setPinnedTools
+    addVoiceMemo, deleteVoiceMemo, pinnedTools, setPinnedTools,
+    subscriptionPlans, vendorSubscription: vendorSubscriptionState, setVendorSubscription
   };
 
   return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;

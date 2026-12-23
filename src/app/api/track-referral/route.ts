@@ -14,10 +14,25 @@ import {
 export const dynamic = 'force-dynamic';
 
 const trackReferralSchema = z.object({
+  // camelCase fields
   referralId: z.string().min(3).max(40).optional(),
   referralCode: z.string().min(3).max(40).optional(),
   code: z.string().min(3).max(40).optional(),
-  externalVendorId: z.string().min(1).max(120),
+  externalVendorId: z.string().min(1).max(120).optional(),
+  vendorName: z.string().max(150).optional(),
+  shopName: z.string().max(200).optional(),
+  mobile: z.string().max(30).optional(),
+  email: z.string().max(160).optional(),
+  sourceWebsite: z.string().max(200).optional(),
+  website: z.string().max(200).optional(),
+  // snake_case aliases (JobConnect Pro compatibility)
+  referral_id: z.string().min(3).max(40).optional(),
+  vendor_id: z.string().min(1).max(120).optional(),
+  vendor_name: z.string().max(150).optional(),
+  business_name: z.string().max(200).optional(),
+  phone: z.string().max(30).optional(),
+  source_website: z.string().max(200).optional(),
+  timestamp: z.string().max(60).optional(),
   event: z
     .enum([
       'joined',
@@ -31,12 +46,6 @@ const trackReferralSchema = z.object({
     .optional(),
   status: z.string().max(40).optional(),
   verificationStatus: z.string().max(40).optional(),
-  vendorName: z.string().max(150).optional(),
-  shopName: z.string().max(200).optional(),
-  mobile: z.string().max(30).optional(),
-  email: z.string().max(160).optional(),
-  sourceWebsite: z.string().max(200).optional(),
-  website: z.string().max(200).optional(),
 });
 
 /**
@@ -44,7 +53,7 @@ const trackReferralSchema = z.object({
  * POST /api/track-referral
  * Header: x-api-key: SERVER_SIDE_SECRET
  *
- * Updates agent referral counters idempotently when a vendor joins or changes verification status.
+ * Accepts both camelCase and snake_case payloads for full JobConnect Pro interoperability.
  */
 export async function POST(req: NextRequest) {
   const authCheck = verifyInboundApiKey(req);
@@ -72,14 +81,23 @@ export async function POST(req: NextRequest) {
   }
 
   const data = parsed.data;
-  const rawCode = data.referralId || data.referralCode || data.code || '';
+  const rawCode = data.referralId || data.referral_id || data.referralCode || data.code || '';
   const referralCode = normalizeReferralCode(rawCode);
+  const externalVendorId = sanitizeString(data.externalVendorId || data.vendor_id, 120);
   const sourceWebsite =
-    sanitizeString(data.sourceWebsite || data.website, 200) || DEFAULT_EXTERNAL_WEBSITE_URL;
+    sanitizeString(data.sourceWebsite || data.source_website || data.website, 200) ||
+    DEFAULT_EXTERNAL_WEBSITE_URL;
 
   if (!referralCode) {
     return NextResponse.json(
-      { success: false, error: 'A valid referralId (or referralCode) is required.' },
+      { success: false, error: 'A valid referralId (or referral_id) is required.' },
+      { status: 400 }
+    );
+  }
+
+  if (!externalVendorId) {
+    return NextResponse.json(
+      { success: false, error: 'A valid externalVendorId (or vendor_id) is required.' },
       { status: 400 }
     );
   }
@@ -93,7 +111,7 @@ export async function POST(req: NextRequest) {
         eventType: data.event || 'track',
         sourceWebsite,
         referralId: referralCode,
-        externalVendorId: data.externalVendorId,
+        externalVendorId,
         status: 'failed',
         httpStatus: 403,
         attempts: 1,
@@ -114,7 +132,7 @@ export async function POST(req: NextRequest) {
         eventType: data.event || 'track',
         sourceWebsite,
         referralId: referralCode,
-        externalVendorId: data.externalVendorId,
+        externalVendorId,
         status: 'failed',
         httpStatus: 404,
         attempts: 1,
@@ -127,7 +145,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Derive verification status cleanly from event/status
     let verificationStatus = data.verificationStatus || data.status;
     if (!verificationStatus) {
       if (data.event === 'verified' || data.event === 'vendor_verified') {
@@ -141,16 +158,17 @@ export async function POST(req: NextRequest) {
 
     const result = await upsertReferredVendor(
       {
-        externalVendorId: data.externalVendorId,
+        externalVendorId,
         referralId: agent.referralId,
-        vendorName: data.vendorName,
-        shopName: data.shopName,
-        mobile: data.mobile,
+        vendorName: data.vendorName || data.vendor_name,
+        shopName: data.shopName || data.business_name,
+        mobile: data.mobile || data.phone,
         email: data.email,
         sourceWebsite,
         website: data.website || sourceWebsite,
         vendorJoinedStatus: 'Joined',
         verificationStatus,
+        registrationDate: data.timestamp,
       },
       agent
     );
@@ -162,7 +180,7 @@ export async function POST(req: NextRequest) {
       sourceWebsite,
       referralId: agent.referralId,
       agentId: agent.agentId,
-      externalVendorId: data.externalVendorId,
+      externalVendorId,
       status: 'success',
       httpStatus: 200,
       attempts: 1,
@@ -193,7 +211,7 @@ export async function POST(req: NextRequest) {
       eventType: data.event || 'track',
       sourceWebsite,
       referralId: referralCode,
-      externalVendorId: data.externalVendorId,
+      externalVendorId,
       status: 'failed',
       httpStatus: isConflict ? 409 : 500,
       attempts: 1,

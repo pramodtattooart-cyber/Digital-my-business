@@ -31,8 +31,19 @@ import {
   LayoutGrid,
   Phone,
   MessageSquare,
+  KeyRound,
+  Lock,
+  Eye,
+  EyeOff,
+  Copy,
 } from 'lucide-react';
-import { useFirebase, useUser } from '@/firebase';
+import { useAuth, useFirebase, useUser } from '@/firebase';
+import {
+  EmailAuthProvider,
+  createUserWithEmailAndPassword,
+  linkWithCredential,
+  updateProfile,
+} from 'firebase/auth';
 import {
   doc,
   onSnapshot,
@@ -60,6 +71,13 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import NextImage from 'next/image';
 import { useAppState } from '@/context/app-state-provider';
 import { GoogleBusinessMap } from '@/components/app/google-business-map';
+import { VendorLoginCredentialsCard } from '@/components/app/vendor-login-credentials-card';
+import {
+  extractDisplayUserId,
+  isSyntheticMobileEmail,
+  mapVendorAuthError,
+  resolveVendorLoginIdentifier,
+} from '@/lib/vendor-auth-helpers';
 import type { GoogleBusinessProfileData } from '@/lib/google-places-server';
 
 interface GoogleIntegrationRecord {
@@ -107,10 +125,11 @@ const DEFAULT_IMPORT_PREFS: ImportPrefs = {
 };
 
 export function GoogleBusinessSettings() {
+  const auth = useAuth();
   const { firestore } = useFirebase();
   const { user } = useUser();
   const { toast } = useToast();
-  const { businessDetails, setBusinessDetails, setHomeScreen, isGuestMode } = useAppState();
+  const { businessDetails, setBusinessDetails, setHomeScreen, isGuestMode, setIsGuestMode } = useAppState();
 
   // UI & Flow States
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
@@ -144,6 +163,23 @@ export function GoogleBusinessSettings() {
 
   // Import Preferences
   const [importPrefs, setImportPrefs] = useState<ImportPrefs>(DEFAULT_IMPORT_PREFS);
+
+  // Auto Vendor Account Setup State (Email OR Google Business Phone -> User ID + Password)
+  const [autoCreateAccount, setAutoCreateAccount] = useState(true);
+  const [accountIdType, setAccountIdType] = useState<'email' | 'mobile'>('email');
+  const [accountUserId, setAccountUserId] = useState('');
+  const [accountPassword, setAccountPassword] = useState('');
+  const [accountConfirmPassword, setAccountConfirmPassword] = useState('');
+  const [showAccountPass, setShowAccountPass] = useState(false);
+  const [createdAccountInfo, setCreatedAccountInfo] = useState<{
+    displayId: string;
+    uid: string;
+    kind: 'email' | 'mobile';
+  } | null>(null);
+  const [copiedCreatedId, setCopiedCreatedId] = useState(false);
+  const hasPasswordProvider = Boolean(
+    user?.providerData?.some((p) => p.providerId === 'password')
+  );
 
   // Sync Firestore integration record when signed in
   useEffect(() => {
@@ -252,13 +288,30 @@ export function GoogleBusinessSettings() {
         { cache: 'no-store' }
       );
       const data = await res.json().catch(() => ({}));
+      let activeBiz = candidate;
       if (res.ok && data?.business) {
         const fullBiz: GoogleBusinessProfileData = data.business;
+        activeBiz = fullBiz;
         setSelectedBusiness(fullBiz);
         setChosenLogoUrl(fullBiz.logo || fullBiz.photos[0]?.uri || '');
         setChosenBannerUrl(fullBiz.banner || fullBiz.photos[0]?.uri || '');
         setSelectedCataloguePhotoUris(fullBiz.photos.map((p) => p.uri));
       }
+      // Smartly pre-fill Auto Account User ID from vendor email or imported Google Business mobile number
+      const userEmail =
+        user?.email && !isSyntheticMobileEmail(user.email)
+          ? user.email
+          : businessDetails.email && !isSyntheticMobileEmail(businessDetails.email)
+            ? businessDetails.email
+            : '';
+      if (userEmail) {
+        setAccountIdType('email');
+        setAccountUserId(userEmail);
+      } else if (activeBiz.phone) {
+        setAccountIdType('mobile');
+        setAccountUserId(activeBiz.phone);
+      }
+      setAutoCreateAccount(!hasPasswordProvider);
       setImportStep('preview');
     } catch (err) {
       console.error('Place details fetch fallback:', err);
@@ -289,6 +342,43 @@ export function GoogleBusinessSettings() {
     setIsProcessing(true);
 
     try {
+      // Optional validation before running import when auto-creating/linking login credentials
+      const shouldProvisionAccount = showWizardLogs && autoCreateAccount && !hasPasswordProvider;
+      let resolvedCred: ReturnType<typeof resolveVendorLoginIdentifier> | null = null;
+      if (shouldProvisionAccount) {
+        resolvedCred = resolveVendorLoginIdentifier(accountUserId);
+        if (!resolvedCred.ok) {
+          toast({
+            variant: 'destructive',
+            title: 'Valid Login ID Required',
+            description: resolvedCred.error,
+          });
+          setIsProcessing(false);
+          if (showWizardLogs) setImportStep('preview');
+          return;
+        }
+        if (accountPassword.length < 6) {
+          toast({
+            variant: 'destructive',
+            title: 'Password Required',
+            description: 'Please create a password of at least 6 characters (or turn off Account Setup).',
+          });
+          setIsProcessing(false);
+          if (showWizardLogs) setImportStep('preview');
+          return;
+        }
+        if (accountPassword !== accountConfirmPassword) {
+          toast({
+            variant: 'destructive',
+            title: 'Password Mismatch',
+            description: 'Password and Confirm Password do not match.',
+          });
+          setIsProcessing(false);
+          if (showWizardLogs) setImportStep('preview');
+          return;
+        }
+      }
+
       addLog(`Connecting verified Google Business Profile: ${biz.name}...`);
 
       const selectedPhotosForCatalogue = prefs.catalogueImages
@@ -364,6 +454,74 @@ export function GoogleBusinessSettings() {
               })),
             }
           : {}),
+        // Auto-import Google SEO tags & Near-Me keywords from the connected Google Business Profile
+        ...(() => {
+          const genericTypes = new Set([
+            'point_of_interest',
+            'establishment',
+            'premise',
+            'street_address',
+            'political',
+            'locality',
+            'sublocality',
+            'store',
+          ]);
+          const googleTypeTags = (Array.isArray(biz.types) ? biz.types : [])
+            .filter((t) => !genericTypes.has(String(t).toLowerCase()))
+            .map((t) => String(t).replace(/_/g, ' ').trim())
+            .filter((t) => t.length >= 3);
+
+          const autoGoogleTags = [
+            biz.name,
+            biz.category,
+            ...googleTypeTags,
+            biz.city ? `${biz.name} ${biz.city}` : '',
+            biz.category && biz.city ? `${biz.category} in ${biz.city}` : '',
+            biz.category ? `${biz.category} near me` : '',
+            biz.name ? `${biz.name} near me` : '',
+            biz.category ? `best ${biz.category} near me` : '',
+            biz.pincode && biz.category ? `${biz.category} ${biz.pincode}` : '',
+          ].filter(Boolean);
+
+          const existingKw = Array.isArray(businessDetails.seoKeywords) ? businessDetails.seoKeywords : [];
+          const existingGoogle = Array.isArray(businessDetails.seoGoogleTags) ? businessDetails.seoGoogleTags : [];
+          const existingAreas = Array.isArray(businessDetails.seoNearbyAreas) ? businessDetails.seoNearbyAreas : [];
+
+          const dedupe = (arr: string[], max = 30) => {
+            const seen = new Set<string>();
+            const res: string[] = [];
+            for (const raw of arr) {
+              const c = String(raw || '').trim();
+              if (c.length < 2) continue;
+              const k = c.toLowerCase();
+              if (seen.has(k)) continue;
+              seen.add(k);
+              res.push(c);
+              if (res.length >= max) break;
+            }
+            return res;
+          };
+
+          const mergedKw = dedupe([...existingKw, ...autoGoogleTags], 30);
+          const mergedGoogle = dedupe([...existingGoogle, ...autoGoogleTags], 20);
+          const mergedAreas = dedupe(
+            [...existingAreas, biz.city, biz.pincode ? `${biz.city || ''} ${biz.pincode}`.trim() : '', biz.state].filter(Boolean) as string[],
+            12
+          );
+
+          return {
+            seoTitle:
+              businessDetails.seoTitle ||
+              `${biz.name}${biz.category ? ` — Best ${biz.category}` : ''}${biz.city ? ` in ${biz.city}` : ' Near Me'}`.slice(0, 68),
+            seoDescription:
+              businessDetails.seoDescription ||
+              (biz.description || `${biz.name} — ${biz.category || 'Verified Business'}${biz.city ? ` in ${biz.city}` : ' near you'}.`).slice(0, 160),
+            seoKeywords: mergedKw,
+            seoGoogleTags: mergedGoogle,
+            seoNearbyAreas: mergedAreas,
+            seoLastSyncedAt: new Date().toISOString(),
+          };
+        })(),
       };
 
       if (showWizardLogs) setImportProgress(35);
@@ -420,12 +578,78 @@ export function GoogleBusinessSettings() {
         syncSettings: prefs,
       };
 
-      // Persist to Firestore if authenticated
-      if (firestore && user) {
+      // Auto-create Firebase Auth account OR link Email/Mobile + Password to existing vendor account
+      let targetUid: string | null = user?.uid || null;
+      let provisionedAuthMeta: Record<string, any> = {};
+      if (showWizardLogs && autoCreateAccount && !hasPasswordProvider && resolvedCred?.ok && auth) {
+        if (!user) {
+          addLog(`Creating automatic vendor account for ${resolvedCred.displayId}...`);
+          const newCred = await createUserWithEmailAndPassword(auth, resolvedCred.authEmail, accountPassword);
+          await updateProfile(newCred.user, { displayName: biz.name });
+          targetUid = newCred.user.uid;
+          setIsGuestMode(false);
+          provisionedAuthMeta = {
+            uid: newCred.user.uid,
+            email: resolvedCred.publicEmail,
+            authEmail: resolvedCred.authEmail,
+            displayName: biz.name,
+            phoneNumber: resolvedCred.phoneNumber || biz.phone || '',
+            role: 'user',
+            wallet: 0,
+            loginMethod: resolvedCred.kind === 'mobile' ? 'mobile_password' : 'password',
+            provider: 'password',
+            createdAt: serverTimestamp(),
+          };
+          setCreatedAccountInfo({
+            displayId: resolvedCred.displayId,
+            uid: newCred.user.uid,
+            kind: resolvedCred.kind,
+          });
+          addLog(`✓ Vendor account created — Login ID: ${resolvedCred.displayId}`);
+        } else {
+          addLog(`Linking User ID & Password (${resolvedCred.displayId}) to your account...`);
+          try {
+            const cred = EmailAuthProvider.credential(resolvedCred.authEmail, accountPassword);
+            await linkWithCredential(user, cred);
+            provisionedAuthMeta = {
+              authEmail: resolvedCred.authEmail,
+              ...(resolvedCred.publicEmail ? { email: resolvedCred.publicEmail } : {}),
+              ...(resolvedCred.phoneNumber ? { phoneNumber: resolvedCred.phoneNumber } : {}),
+              loginMethod: resolvedCred.kind === 'mobile' ? 'mobile_password' : 'password',
+            };
+            setCreatedAccountInfo({
+              displayId: resolvedCred.displayId,
+              uid: user.uid,
+              kind: resolvedCred.kind,
+            });
+            addLog(`✓ Login ID (${resolvedCred.displayId}) & Password linked!`);
+          } catch (linkErr: any) {
+            const friendlyLinkErr = mapVendorAuthError(linkErr);
+            addLog(`! Note: ${friendlyLinkErr}`);
+            toast({
+              variant: 'destructive',
+              title: 'Password Link Note',
+              description: friendlyLinkErr,
+            });
+          }
+        }
+        setAccountPassword('');
+        setAccountConfirmPassword('');
+      } else if (user) {
+        setCreatedAccountInfo({
+          displayId: extractDisplayUserId(user.email, biz.phone || user.phoneNumber),
+          uid: user.uid,
+          kind: user.email && !isSyntheticMobileEmail(user.email) ? 'email' : 'mobile',
+        });
+      }
+
+      // Persist to Firestore if authenticated (existing or newly created vendor account)
+      if (firestore && targetUid) {
         addLog('Saving complete Google Business data & My Catalogue photos to Firestore...');
         await setDoc(
-          doc(firestore, 'users', user.uid),
+          doc(firestore, 'users', targetUid),
           {
+            ...provisionedAuthMeta,
             businessDetails: nextBusinessDetails,
             updatedAt: serverTimestamp(),
           },
@@ -433,7 +657,7 @@ export function GoogleBusinessSettings() {
         );
 
         await setDoc(
-          doc(firestore, 'users', user.uid, 'integrations', 'googleBusiness'),
+          doc(firestore, 'users', targetUid, 'integrations', 'googleBusiness'),
           {
             ...integrationRecord,
             lastSyncAt: serverTimestamp(),
@@ -442,7 +666,7 @@ export function GoogleBusinessSettings() {
           { merge: true }
         );
 
-        await addDoc(collection(firestore, 'users', user.uid, 'google_sync_history'), {
+        await addDoc(collection(firestore, 'users', targetUid, 'google_sync_history'), {
           businessName: biz.name,
           placeId: biz.placeId,
           photosImported: selectedPhotosForCatalogue.length,
@@ -771,6 +995,20 @@ export function GoogleBusinessSettings() {
           </Card>
         </div>
       )}
+
+      {/* ALWAYS-AVAILABLE VENDOR USER ID, PASSWORD, FORGOT PASSWORD & LOGOUT PANEL */}
+      <VendorLoginCredentialsCard
+        suggestedEmail={
+          businessDetails.email && !isSyntheticMobileEmail(businessDetails.email)
+            ? businessDetails.email
+            : user?.email && !isSyntheticMobileEmail(user.email)
+              ? user.email
+              : ''
+        }
+        suggestedPhone={integration?.phone || businessDetails.phone || user?.phoneNumber || ''}
+        suggestedBusinessName={integration?.businessName || businessDetails.name}
+        businessDetailsSnapshot={businessDetails}
+      />
 
       {/* FULL GOOGLE BUSINESS SEARCH & IMPORT WIZARD */}
       <Dialog open={isImportDialogOpen} onOpenChange={setIsImportDialogOpen}>
@@ -1349,6 +1587,119 @@ export function GoogleBusinessSettings() {
                         </div>
                       </Card>
 
+                      {/* AUTO VENDOR LOGIN ID & PASSWORD SETUP CARD */}
+                      {!hasPasswordProvider && (
+                        <Card className="bg-gradient-to-br from-white via-[#F0F9FF] to-[#E0F2FE] border-[3px] border-sky-400 border-b-[6px] border-b-sky-600 rounded-[2rem] p-5 space-y-3.5 shadow-lg text-slate-900">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="space-y-0.5">
+                              <h4 className="text-xs font-black uppercase text-sky-900 flex items-center gap-1.5">
+                                <KeyRound className="w-4 h-4 text-sky-600" />
+                                Auto Vendor Account &amp; Password
+                              </h4>
+                              <p className="text-[11px] font-semibold text-slate-600 leading-snug">
+                                Google import ke sath Email ya Mobile se User ID aur Password banayein.
+                              </p>
+                            </div>
+                            <Switch
+                              checked={autoCreateAccount}
+                              onCheckedChange={setAutoCreateAccount}
+                              className="data-[state=checked]:bg-sky-600 shrink-0"
+                            />
+                          </div>
+
+                          {autoCreateAccount && (
+                            <div className="space-y-3 pt-1">
+                              <div className="grid grid-cols-2 gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setAccountIdType('email');
+                                    const fallbackEmail =
+                                      user?.email && !isSyntheticMobileEmail(user.email)
+                                        ? user.email
+                                        : businessDetails.email && !isSyntheticMobileEmail(businessDetails.email)
+                                          ? businessDetails.email
+                                          : '';
+                                    setAccountUserId(fallbackEmail);
+                                  }}
+                                  className={cn(
+                                    'py-1.5 rounded-xl text-[10px] font-black uppercase border-2 transition-all',
+                                    accountIdType === 'email'
+                                      ? 'bg-sky-600 text-white border-sky-700'
+                                      : 'bg-white text-slate-700 border-sky-200'
+                                  )}
+                                >
+                                  Email as ID
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setAccountIdType('mobile');
+                                    setAccountUserId(selectedBusiness.phone || businessDetails.phone || '');
+                                  }}
+                                  className={cn(
+                                    'py-1.5 rounded-xl text-[10px] font-black uppercase border-2 transition-all',
+                                    accountIdType === 'mobile'
+                                      ? 'bg-sky-600 text-white border-sky-700'
+                                      : 'bg-white text-slate-700 border-sky-200'
+                                  )}
+                                >
+                                  Mobile as ID
+                                </button>
+                              </div>
+
+                              <div className="space-y-1">
+                                <Label className="text-[10px] font-black uppercase text-slate-700">
+                                  {accountIdType === 'email' ? 'Vendor Email User ID' : 'Vendor Mobile User ID'}
+                                </Label>
+                                <Input
+                                  value={accountUserId}
+                                  onChange={(e) => setAccountUserId(e.target.value)}
+                                  placeholder={accountIdType === 'email' ? 'vendor@gmail.com' : '9876543210'}
+                                  className="h-10 bg-white border-2 border-sky-200 rounded-xl font-bold text-xs text-slate-900"
+                                />
+                              </div>
+
+                              <div className="space-y-1">
+                                <Label className="text-[10px] font-black uppercase text-slate-700">
+                                  Create Password (min 6 chars)
+                                </Label>
+                                <div className="relative">
+                                  <Lock className="w-3.5 h-3.5 text-sky-600 absolute left-3 top-1/2 -translate-y-1/2" />
+                                  <Input
+                                    type={showAccountPass ? 'text' : 'password'}
+                                    value={accountPassword}
+                                    onChange={(e) => setAccountPassword(e.target.value)}
+                                    placeholder="••••••"
+                                    className="h-10 pl-8 pr-8 bg-white border-2 border-sky-200 rounded-xl font-bold text-xs text-slate-900"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => setShowAccountPass((v) => !v)}
+                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500"
+                                  >
+                                    {showAccountPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                                  </button>
+                                </div>
+                              </div>
+
+                              <div className="space-y-1">
+                                <Label className="text-[10px] font-black uppercase text-slate-700">
+                                  Confirm Password
+                                </Label>
+                                <Input
+                                  type={showAccountPass ? 'text' : 'password'}
+                                  value={accountConfirmPassword}
+                                  onChange={(e) => setAccountConfirmPassword(e.target.value)}
+                                  placeholder="••••••"
+                                  className="h-10 bg-white border-2 border-sky-200 rounded-xl font-bold text-xs text-slate-900"
+                                />
+                              </div>
+                            </div>
+                          )}
+                        </Card>
+                      )}
+
                       <Button
                         type="button"
                         disabled={isProcessing}
@@ -1360,7 +1711,9 @@ export function GoogleBusinessSettings() {
                         ) : (
                           <Zap className="w-5 h-5" />
                         )}
-                        IMPORT FULL PROFILE
+                        {autoCreateAccount && !hasPasswordProvider
+                          ? 'IMPORT & CREATE LOGIN'
+                          : 'IMPORT FULL PROFILE'}
                       </Button>
                     </div>
                   </div>
@@ -1408,6 +1761,44 @@ export function GoogleBusinessSettings() {
                     <ResultNode label="MAP PIN" done icon={MapPin} />
                     <ResultNode label="WEBSITE" done icon={Globe} />
                   </div>
+                  {createdAccountInfo?.displayId && (
+                    <div className="p-4 rounded-2xl bg-sky-50 border-2 border-sky-300 text-left flex flex-wrap items-center justify-between gap-3">
+                      <div className="space-y-0.5 min-w-0">
+                        <p className="text-[10px] font-black uppercase tracking-wider text-sky-700">
+                          Vendor Login User ID Ready ✓
+                        </p>
+                        <p className="text-sm font-black text-slate-900 truncate">
+                          {createdAccountInfo.displayId}
+                        </p>
+                        <p className="text-[11px] font-semibold text-slate-600">
+                          Isi Login ID aur apne banaye password se login, logout aur forgot password kar sakte hain.
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(createdAccountInfo.displayId);
+                            setCopiedCreatedId(true);
+                            toast({ title: 'Login ID Copied ✓', description: createdAccountInfo.displayId });
+                            setTimeout(() => setCopiedCreatedId(false), 2000);
+                          } catch {
+                            toast({ variant: 'destructive', title: 'Copy Failed' });
+                          }
+                        }}
+                        className="h-9 px-3 rounded-xl border-2 border-sky-300 text-sky-800 font-black uppercase text-[10px] shrink-0"
+                      >
+                        {copiedCreatedId ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 mr-1 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5 mr-1" />
+                        )}
+                        {copiedCreatedId ? 'Copied' : 'Copy ID'}
+                      </Button>
+                    </div>
+                  )}
                   <div className="flex flex-col sm:flex-row gap-3 pt-4">
                     <Button
                       type="button"

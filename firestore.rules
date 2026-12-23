@@ -116,6 +116,38 @@ service cloud.firestore {
         isValidOptionalString(data, 'businessName', 200);
     }
 
+    function isValidReferredVendor(data) {
+      return data is map &&
+        ('externalVendorId' in data) && data.externalVendorId is string && data.externalVendorId.size() >= 1 && data.externalVendorId.size() <= 128 &&
+        ('referralId' in data) && data.referralId is string && data.referralId.size() >= 3 && data.referralId.size() <= 40 &&
+        isValidOptionalString(data, 'agentId', 128) &&
+        isValidOptionalString(data, 'agentName', 150) &&
+        isValidOptionalString(data, 'vendorName', 150) &&
+        isValidOptionalString(data, 'shopName', 200) &&
+        isValidOptionalString(data, 'mobile', 32) &&
+        isValidOptionalString(data, 'email', 254) &&
+        isValidOptionalString(data, 'verificationStatus', 40) &&
+        (!('commission' in data) || data.commission == null || (data.commission is number && data.commission >= 0));
+    }
+
+    function isValidPublicVendorSeo(data, vendorId) {
+      return data is map &&
+        ('vendorId' in data) && data.vendorId is string && data.vendorId == vendorId &&
+        ('businessName' in data) && data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 180 &&
+        isValidOptionalString(data, 'seoTitle', 120) &&
+        isValidOptionalString(data, 'seoDescription', 300) &&
+        isValidOptionalString(data, 'category', 120) &&
+        isValidOptionalString(data, 'city', 100) &&
+        isValidOptionalString(data, 'state', 100) &&
+        isValidOptionalString(data, 'pincode', 20) &&
+        isValidOptionalString(data, 'address', 350) &&
+        isValidOptionalString(data, 'publicPhone', 32) &&
+        (!('seoKeywords' in data) || data.seoKeywords == null || (data.seoKeywords is list && data.seoKeywords.size() <= 30)) &&
+        (!('seoGoogleTags' in data) || data.seoGoogleTags == null || (data.seoGoogleTags is list && data.seoGoogleTags.size() <= 20)) &&
+        (!('nearbyAreas' in data) || data.nearbyAreas == null || (data.nearbyAreas is list && data.nearbyAreas.size() <= 15)) &&
+        (!('isPublished' in data) || data.isPublished is bool);
+    }
+
     function isChatParticipant(chatData) {
       return isSignedIn() && (
         (('participants' in chatData) && chatData.participants is list && request.auth.uid in chatData.participants) ||
@@ -171,6 +203,19 @@ service cloud.firestore {
     match /referral_sync_logs/{docId} {
       allow get, create, update, delete: if isValidId(docId) && isAdmin();
       allow list: if isAdmin();
+    }
+
+    match /referral_bridge_config/{docId} {
+      allow get, create, update, delete: if isValidId(docId) && isAdmin();
+      allow list: if isAdmin();
+    }
+
+    // --- PUBLIC VENDOR SEO STOREFRONT (PII-ISOLATED FOR GOOGLE INDEXING) ---
+    match /public_vendor_seo/{vendorId} {
+      allow get: if isValidId(vendorId);
+      allow list: if isAdmin();
+      allow create, update: if isValidId(vendorId) && isValidPublicVendorSeo(incoming(), vendorId) && (isOwner(vendorId) || isAdmin());
+      allow delete: if isValidId(vendorId) && (isOwner(vendorId) || isAdmin());
     }
 
     // --- USER & VENDOR PROFILES (STRICT PII ISOLATION & ANTI-ESCALATION) ---
@@ -303,9 +348,32 @@ service cloud.firestore {
     }
 
     match /referred_vendors/{refId} {
-      allow get: if isValidId(refId) && (isAdmin() || (isSignedIn() && (existing().referrerUid == request.auth.uid || existing().agentId == request.auth.uid)));
-      allow list: if isAdmin() || (isSignedIn() && (existing().referrerUid == request.auth.uid || existing().agentId == request.auth.uid));
-      allow create, update, delete: if isValidId(refId) && isAdmin();
+      allow get: if isValidId(refId) && (
+        isAdmin() ||
+        (isSignedIn() && (existing().referrerUid == request.auth.uid || existing().agentId == request.auth.uid || existing().externalVendorId == request.auth.uid))
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() && (existing().referrerUid == request.auth.uid || existing().agentId == request.auth.uid || existing().externalVendorId == request.auth.uid)
+      );
+      allow create: if isValidId(refId) && isValidReferredVendor(incoming()) && (
+        isAdmin() ||
+        (
+          isSignedIn() &&
+          incoming().externalVendorId == request.auth.uid &&
+          incoming().verificationStatus == 'Pending' &&
+          (!('commission' in incoming()) || incoming().commission == 0)
+        )
+      );
+      allow update: if isValidId(refId) && isValidReferredVendor(incoming()) && (
+        isAdmin() ||
+        (
+          isSignedIn() &&
+          existing().externalVendorId == request.auth.uid &&
+          incoming().externalVendorId == existing().externalVendorId &&
+          !incoming().diff(existing()).affectedKeys().hasAny(['externalVendorId', 'verificationStatus', 'commission', 'hasSubscription', 'subscriptionStatus', 'subscriptionPlan', 'subscriptionAmount', 'paymentStatus', 'verifiedCounted', 'createdAt'])
+        )
+      );
+      allow delete: if isValidId(refId) && isAdmin();
     }
 
     // --- RECRUITMENT HUB ---

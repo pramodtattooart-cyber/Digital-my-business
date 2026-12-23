@@ -100,6 +100,36 @@ export async function verifyReferralCodeClient(code: string): Promise<ReferralVe
   }
 }
 
+export interface VendorApiPublicSettings {
+  enabled: boolean;
+  referralIdRequired: boolean;
+}
+
+export async function fetchVendorApiPublicSettings(): Promise<VendorApiPublicSettings> {
+  try {
+    const res = await fetch('/api/external-referral/public-settings', {
+      method: 'GET',
+      cache: 'no-store',
+    });
+    if (!res.ok) return { enabled: true, referralIdRequired: false };
+    const data = await res.json().catch(() => ({}));
+    return {
+      enabled: data.enabled !== false,
+      referralIdRequired: Boolean(data.referralIdRequired),
+    };
+  } catch {
+    return { enabled: true, referralIdRequired: false };
+  }
+}
+
+export function generateClientEventId(prefix = 'evt'): string {
+  const rand =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/-/g, '').slice(0, 14)
+      : Math.random().toString(36).slice(2, 12);
+  return `${prefix}_${Date.now().toString(36)}_${rand}`;
+}
+
 export interface VendorSyncClientPayload {
   externalVendorId: string;
   referralId: string;
@@ -119,6 +149,7 @@ export interface VendorSyncClientPayload {
   category?: string;
   tagline?: string;
   description?: string;
+  photoUrl?: string;
   logo?: string;
   banner?: string;
   address?: string;
@@ -139,6 +170,14 @@ export interface VendorSyncClientPayload {
     privacyPolicy?: string;
     returnPolicy?: string;
   };
+  socialLinks?: {
+    whatsapp?: string;
+    instagram?: string;
+    facebook?: string;
+    youtube?: string;
+  };
+  kycStatus?: string;
+  ownerName?: string;
   hasSubscription?: boolean;
   subscriptionStatus?: string;
   subscriptionPlan?: string;
@@ -149,6 +188,8 @@ export interface VendorSyncClientPayload {
   verificationStatus?: string;
   status?: string;
   registrationDate?: string;
+  lastUpdatedDate?: string;
+  eventId?: string;
 }
 
 export interface VendorSyncClientResult {
@@ -172,13 +213,19 @@ export async function syncVendorProfileClient(
   }
   try {
     const idToken = await firebaseUser.getIdToken();
+    const enrichedPayload: VendorSyncClientPayload = {
+      ...payload,
+      photoUrl: payload.photoUrl || payload.logo || '',
+      lastUpdatedDate: payload.lastUpdatedDate || new Date().toISOString(),
+      eventId: payload.eventId || generateClientEventId('evt'),
+    };
     const res = await fetch('/api/external-referral/sync-vendor', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${idToken}`,
       },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(enrichedPayload),
     });
     const data = await res.json().catch(() => ({ success: false }));
     return {
@@ -197,3 +244,84 @@ export async function syncVendorProfileClient(
     return { success: false, error: err?.message || 'Sync request failed.' };
   }
 }
+
+export interface HomepageReferralConnectPayload {
+  referralId: string;
+  vendorName: string;
+  shopName?: string;
+  mobile: string;
+  email?: string;
+  category?: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
+  photoUrl?: string;
+  gst?: string;
+  pan?: string;
+  externalVendorId?: string;
+}
+
+export interface HomepageReferralConnectResult {
+  success: boolean;
+  referralId?: string;
+  agentId?: string;
+  agentName?: string;
+  externalVendorId?: string;
+  jobPortalSynced?: boolean;
+  externalSynced?: boolean;
+  localSynced?: boolean;
+  syncMethod?: string;
+  message?: string;
+  error?: string;
+  missingWebhookSecret?: boolean;
+}
+
+export async function connectHomepageReferralClient(
+  payload: HomepageReferralConnectPayload,
+  firebaseUser?: User | null
+): Promise<HomepageReferralConnectResult> {
+  const cleanCode = sanitizeClientReferralCode(payload.referralId);
+  if (!cleanCode) {
+    return { success: false, error: 'Please enter a valid Agent Referral ID.' };
+  }
+
+  try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (firebaseUser) {
+      const idToken = await firebaseUser.getIdToken().catch(() => '');
+      if (idToken) headers.Authorization = `Bearer ${idToken}`;
+    }
+
+    const res = await fetch('/api/external-referral/homepage-connect', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        ...payload,
+        referralId: cleanCode,
+      }),
+    });
+    const data = await res.json().catch(() => ({ success: false, error: 'Connection failed.' }));
+    const syncedRemote = Boolean(data.jobPortalSynced ?? data.externalSynced);
+    return {
+      success: Boolean(res.ok && data.success),
+      referralId: data.referralId || cleanCode,
+      agentId: data.agentId,
+      agentName: data.agentName,
+      externalVendorId: data.externalVendorId,
+      jobPortalSynced: syncedRemote,
+      externalSynced: syncedRemote,
+      localSynced: Boolean(data.localSynced),
+      syncMethod: data.syncMethod,
+      message: data.message,
+      error: data.error,
+      missingWebhookSecret: Boolean(data.missingWebhookSecret),
+    };
+  } catch (err: any) {
+    console.error('connectHomepageReferralClient error:', err);
+    return { success: false, error: err?.message || 'Network error while connecting referral ID.' };
+  }
+}
+

@@ -3,7 +3,7 @@
 import React, { DependencyList, createContext, useContext, ReactNode, useMemo, useState, useEffect } from 'react';
 import { FirebaseApp } from 'firebase/app';
 import { Firestore } from 'firebase/firestore';
-import { Auth, User, onAuthStateChanged, setPersistence, browserLocalPersistence, browserSessionPersistence, inMemoryPersistence } from 'firebase/auth';
+import { Auth, User, onIdTokenChanged } from 'firebase/auth';
 import { FirebaseStorage } from 'firebase/storage';
 import { FirebaseErrorListener } from '@/components/FirebaseErrorListener'
 
@@ -64,14 +64,11 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
       return;
     }
 
-    // Set persistence with graceful fallback for iframe/restricted storage contexts
-    setPersistence(auth, browserLocalPersistence).catch(() =>
-      setPersistence(auth, browserSessionPersistence).catch(() =>
-        setPersistence(auth, inMemoryPersistence).catch(console.error)
-      )
-    );
-
-    const unsubscribe = onAuthStateChanged(
+    // Use Firebase Auth's default persistent session (IndexedDB -> localStorage fallback)
+    // without calling setPersistence() on every mount (which races with session restoration
+    // and can force unnecessary re-authentication in iframes).
+    // onIdTokenChanged also picks up emailVerified / token refreshes immediately.
+    const unsubscribe = onIdTokenChanged(
       auth,
       (firebaseUser) => {
         setUserAuthState({ user: firebaseUser, isUserLoading: false, userError: null });

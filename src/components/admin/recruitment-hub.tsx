@@ -172,15 +172,15 @@ export function RecruitmentHub({ onOnboard }: { onOnboard: () => void }) {
         } catch (e) { console.error("Delete job error:", e); toast({ variant: 'destructive', title: "Action Failed" }); }
     };
 
-    const handleCopyLink = (jobId: string) => {
-        const link = `${window.location.origin}/jobs?jobId=${jobId}`;
+    const handleCopyLink = (_jobId: string) => {
+        const link = 'https://jobconnect-pro.ai.studio';
         navigator.clipboard.writeText(link);
-        toast({ title: "Neural Link Copied ✓", description: "Share this on Facebook/Instagram." });
+        toast({ title: "Job Portal Link Copied ✓", description: "Share this link on Facebook/Instagram." });
     };
 
     const handleShare = (job: any) => {
-        const link = `${window.location.origin}/jobs?jobId=${job.id}`;
-        const text = `🚩 *JOB OPPORTUNITY: ${job.title}* 🚩\n\n📍 Location: ${job.location}\n💰 Salary: ₹${job.salary}\n💼 Type: ${job.type}\n\nApply now via Supreme Hub:\n${link}`;
+        const link = 'https://jobconnect-pro.ai.studio';
+        const text = `🚩 *JOB OPPORTUNITY: ${job.title}* 🚩\n\n📍 Location: ${job.location}\n💰 Salary: ₹${job.salary}\n💼 Type: ${job.type}\n\nApply now via Digital My Business:\n${link}`;
         
         if (navigator.share) {
             navigator.share({ title: job.title, text: text, url: link });
@@ -322,7 +322,7 @@ export function RecruitmentHub({ onOnboard }: { onOnboard: () => void }) {
                                     className="relative aspect-[21/9] w-full rounded-[2.5rem] border-4 border-dashed border-white/10 bg-white/5 flex flex-col items-center justify-center cursor-pointer group overflow-hidden hover:border-orange-500 transition-all shadow-inner"
                                 >
                                     {newJob.posterUrl ? (
-                                        <Image src={newJob.posterUrl} alt="Poster" fill className="object-cover group-hover:scale-105 transition-transform duration-[2s]" unoptimized />
+                                        <Image src={newJob.posterUrl} alt="Poster" fill className="object-cover group-hover:scale-105 transition-transform [transition-duration:2s]" unoptimized />
                                     ) : (
                                         <div className="flex flex-col items-center gap-6 text-gray-600 group-hover:text-orange-500 transition-colors">
                                             <div className="p-6 bg-white/5 rounded-3xl border-2 border-white/10"><ImageIcon className="w-16 h-16" /></div>

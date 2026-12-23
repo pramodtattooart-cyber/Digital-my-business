@@ -233,7 +233,7 @@ export function JobApplicationDetail({ applicationId, onBack }: JobApplicationDe
 
             {/* 🔱 PROFILE HEADER CARD 🔱 */}
             <Card className="bg-white dark:bg-[#161b22] border-4 border-black rounded-[3rem] overflow-hidden shadow-2xl border-b-[20px] border-black relative group">
-                <div className="absolute top-0 right-0 p-10 opacity-5 group-hover:rotate-12 transition-transform duration-[2s]"><Zap className="w-64 h-64 text-blue-600" /></div>
+                <div className="absolute top-0 right-0 p-10 opacity-5 group-hover:rotate-12 transition-transform [transition-duration:2s]"><Zap className="w-64 h-64 text-blue-600" /></div>
                 <CardContent className="p-8 sm:p-14 flex flex-col lg:flex-row items-center justify-between gap-10 relative z-10">
                     <div className="flex flex-col sm:flex-row items-center gap-8 text-center sm:text-left">
                         <div className="relative shrink-0">

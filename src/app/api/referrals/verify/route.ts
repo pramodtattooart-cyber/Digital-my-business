@@ -1,17 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { extractBearerToken } from '@/lib/server/firestore-rest';
 import {
   findAgentByReferralCode,
   normalizeReferralCode,
+  registerKnownAgentIdentity,
 } from '@/lib/server/referral-bridge';
+import { lookupJobPortalReferralCode } from '@/lib/server/job-portal-bridge';
 
 export const dynamic = 'force-dynamic';
 
 /**
- * API 3 – Referral ID Verification
+ * Referral ID Verification API
  * GET /api/referrals/verify?code=REF-XXXXXX
  *
- * Publicly verifies whether an agent referral ID exists and returns only
- * non-sensitive agent identity fields (valid, agentName, agentId, referralId).
+ * Publicly verifies whether an Agent Referral ID exists across local Firestore
+ * and the JobConnect Pro directory, returning only non-sensitive agent identity fields.
  */
 export async function GET(req: NextRequest) {
   try {
@@ -32,7 +35,24 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const agent = await findAgentByReferralCode(code);
+    const token = extractBearerToken(req) || undefined;
+    let agent = await findAgentByReferralCode(code, token);
+
+    if (!agent) {
+      const jpAgent = await lookupJobPortalReferralCode(code).catch(() => null);
+      if (jpAgent?.found) {
+        agent = {
+          agentId: jpAgent.candidateUid || jpAgent.workerDocId || `JP_${jpAgent.referralId}`,
+          agentName: jpAgent.agentName,
+          referralId: jpAgent.referralId,
+          role: jpAgent.role || 'Agent',
+          status: 'Active',
+          sourceCollection: 'external',
+        };
+        registerKnownAgentIdentity(agent);
+      }
+    }
+
     if (!agent) {
       return NextResponse.json(
         {

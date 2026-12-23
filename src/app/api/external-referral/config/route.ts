@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { verifyAdminRequest } from '@/lib/server/firestore-rest';
+import { extractBearerToken, verifyAdminRequest } from '@/lib/server/firestore-rest';
 import {
+  generateVendorApiKey,
   getExternalConnectionConfig,
+  getRuntimeAllInboundVendors,
+  getRuntimeSyncLogs,
   updateExternalConnectionConfig,
   validateExternalHttpsUrl,
 } from '@/lib/server/referral-bridge';
@@ -14,12 +17,16 @@ const updateConfigSchema = z.object({
   websiteUrl: z.string().trim().min(1).max(300).optional(),
   apiBaseUrl: z.string().trim().min(1).max(300).optional(),
   enabled: z.boolean().optional(),
+  referralIdRequired: z.boolean().optional(),
   defaultCommission: z.number().min(0).max(1000000).optional(),
+  action: z.enum(['generate_api_key', 'revoke_api_key']).optional(),
 });
 
-function getSecretConfigurationFlags() {
+function getSecretConfigurationFlags(hasGeneratedApiKey?: boolean) {
   return {
-    hasInboundApiKey: Boolean(process.env.REFERRAL_API_KEY?.trim()),
+    hasInboundApiKey: Boolean(process.env.REFERRAL_API_KEY?.trim() || hasGeneratedApiKey),
+    hasGeneratedApiKey: Boolean(hasGeneratedApiKey),
+    hasEnvInboundApiKey: Boolean(process.env.REFERRAL_API_KEY?.trim()),
     hasInboundWebhookSecret: Boolean(process.env.REFERRAL_WEBHOOK_SECRET?.trim()),
     hasOutboundApiKey: Boolean(process.env.EXTERNAL_AGENT_API_KEY?.trim()),
     hasOutboundWebhookSecret: Boolean(process.env.EXTERNAL_AGENT_WEBHOOK_SECRET?.trim()),
@@ -32,12 +39,16 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Admin authentication required.' }, { status: 403 });
   }
 
+  const token = extractBearerToken(req) || undefined;
+
   try {
-    const config = await getExternalConnectionConfig();
+    const config = await getExternalConnectionConfig(token);
     return NextResponse.json(
       {
         config,
-        secrets: getSecretConfigurationFlags(),
+        secrets: getSecretConfigurationFlags(config.hasGeneratedApiKey),
+        runtimeVendors: getRuntimeAllInboundVendors(),
+        runtimeLogs: getRuntimeSyncLogs(),
       },
       { status: 200 }
     );
@@ -53,7 +64,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Admin authentication required.' }, { status: 403 });
   }
 
-  let body: any;
+  const token = extractBearerToken(req) || undefined;
+
+  let body: unknown;
   try {
     body = await req.json();
   } catch {
@@ -85,18 +98,69 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const updated = await updateExternalConnectionConfig({
-      websiteName: data.websiteName,
-      websiteUrl: data.websiteUrl,
-      apiBaseUrl: data.apiBaseUrl,
-      enabled: data.enabled,
-      defaultCommission: data.defaultCommission,
-    });
+    if (data.action === 'generate_api_key') {
+      const generated = generateVendorApiKey();
+      const updated = await updateExternalConnectionConfig(
+        {
+          apiKeyHash: generated.hash,
+          apiKeyPrefix: generated.prefix,
+          apiKeyUpdatedAt: new Date().toISOString(),
+          webhookAuthStatus: 'verified',
+        },
+        token
+      );
+      return NextResponse.json(
+        {
+          success: true,
+          generatedApiKey: generated.rawKey,
+          config: updated,
+          secrets: getSecretConfigurationFlags(updated.hasGeneratedApiKey),
+        },
+        { status: 200 }
+      );
+    }
+
+    if (data.action === 'revoke_api_key') {
+      const updated = await updateExternalConnectionConfig(
+        {
+          apiKeyHash: null,
+          apiKeyPrefix: null,
+          apiKeyUpdatedAt: null,
+          webhookAuthStatus:
+            process.env.REFERRAL_API_KEY?.trim() || process.env.REFERRAL_WEBHOOK_SECRET?.trim()
+              ? 'verified'
+              : 'unconfigured',
+        },
+        token
+      );
+      return NextResponse.json(
+        {
+          success: true,
+          revoked: true,
+          config: updated,
+          secrets: getSecretConfigurationFlags(updated.hasGeneratedApiKey),
+        },
+        { status: 200 }
+      );
+    }
+
+    const updated = await updateExternalConnectionConfig(
+      {
+        ...(data.websiteName !== undefined ? { websiteName: data.websiteName } : {}),
+        ...(data.websiteUrl !== undefined ? { websiteUrl: data.websiteUrl } : {}),
+        ...(data.apiBaseUrl !== undefined ? { apiBaseUrl: data.apiBaseUrl } : {}),
+        ...(data.enabled !== undefined ? { enabled: data.enabled } : {}),
+        ...(data.referralIdRequired !== undefined ? { referralIdRequired: data.referralIdRequired } : {}),
+        ...(data.defaultCommission !== undefined ? { defaultCommission: data.defaultCommission } : {}),
+      },
+      token
+    );
+
     return NextResponse.json(
       {
         success: true,
         config: updated,
-        secrets: getSecretConfigurationFlags(),
+        secrets: getSecretConfigurationFlags(updated.hasGeneratedApiKey),
       },
       { status: 200 }
     );

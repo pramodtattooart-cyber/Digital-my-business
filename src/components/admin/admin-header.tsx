@@ -1,123 +1,164 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Search, Bell, MessageSquare, Moon, Sun, Maximize2, User, ChevronDown, Sparkles } from 'lucide-react';
-import { Input } from '@/components/ui/input';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { ChevronDown, LogOut, ShieldCheck, UserCheck, History, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { cn } from '@/lib/utils';
-import { useTheme } from 'next-themes';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '@/firebase';
+import { signOut } from 'firebase/auth';
+import { clearInMemoryAdminSession } from '@/lib/admin-session-memory';
+import { ADMIN_VIEW_LABELS } from '@/lib/admin-live-utils';
 import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuLabel,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { GlobalBackButton } from '@/components/global/global-back-button';
+import { GlobalSearchButton } from '@/components/global/global-search';
+import { GlobalThemeSwitcher } from '@/components/global/global-theme-switcher';
 
-export function AdminHeader({ adminProfile }: { adminProfile: any }) {
-    const { theme, setTheme } = useTheme();
-    const [mounted, setMounted] = useState(false);
-
-    useEffect(() => {
-        setMounted(true);
-    }, []);
-
-    if (!mounted) return null;
-
-    return (
-        <header className="h-[70px] bg-card border-b-2 border-border flex items-center justify-between px-8 shrink-0 z-[110] transition-colors duration-500">
-            <div className="flex items-center gap-6 flex-1 max-w-2xl">
-                <div className="relative w-full group">
-                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground group-focus-within:text-primary" />
-                    <Input 
-                        placeholder="Search universal node archives..." 
-                        className="h-10 bg-accent/50 border-border pl-12 font-medium text-xs text-foreground rounded-xl w-full focus-visible:ring-1 focus-visible:ring-primary/50"
-                    />
-                    <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5 px-2 py-0.5 bg-background rounded-md border border-border shadow-sm">
-                        <span className="text-[9px] font-bold text-muted-foreground">Ctrl + K</span>
-                    </div>
-                </div>
-            </div>
-
-            <div className="flex items-center gap-5 ml-8">
-                <div className="flex items-center gap-3 pr-6 border-r border-border">
-                    <HeaderIconBtn icon={Bell} badge={12} badgeColor="bg-destructive" />
-                    <HeaderIconBtn icon={MessageSquare} badge={5} badgeColor="bg-primary" />
-                    
-                    <HeaderIconBtn 
-                        icon={theme === 'dark' ? Sun : Moon} 
-                        onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-                        className={cn(
-                            "transition-all transform active:scale-90 shadow-sm",
-                            theme === 'dark' ? 'text-yellow-500 hover:bg-yellow-500/10' : 'text-blue-600 hover:bg-blue-600/10'
-                        )}
-                        title={theme === 'dark' ? 'Activate Light Mode' : 'Activate Dark Mode'}
-                    />
-                    
-                    <HeaderIconBtn icon={Maximize2} className="hidden sm:flex" />
-                </div>
-
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        <button className="flex items-center gap-3 p-1 pl-1 pr-3 bg-accent rounded-xl hover:bg-accent/80 transition-all group border border-border">
-                            <div className="relative">
-                                <Avatar className="h-8 w-8 rounded-lg overflow-hidden border border-border">
-                                    <AvatarImage src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&q=80&w=100" className="object-cover" />
-                                    <AvatarFallback className="bg-primary text-primary-foreground font-black text-xs">P</AvatarFallback>
-                                </Avatar>
-                                <div className="absolute -bottom-1 -right-1 w-3 h-3 bg-green-500 rounded-full border-2 border-background"></div>
-                            </div>
-                            <div className="hidden md:flex flex-col text-left">
-                                <span className="text-[11px] font-black text-foreground leading-none">Pramod Gupta</span>
-                                <span className="text-[7px] font-bold text-green-500 uppercase tracking-widest mt-1">Super Admin</span>
-                            </div>
-                            <ChevronDown className="w-3.5 h-3.5 text-muted-foreground group-hover:text-foreground transition-colors" />
-                        </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-64 bg-card border-2 border-border rounded-2xl p-2 shadow-2xl z-[500]">
-                        <DropdownMenuLabel className="p-3">
-                            <div className="flex items-center gap-3">
-                                <div className="p-2 bg-primary/10 rounded-lg"><Sparkles className="w-4 h-4 text-primary" /></div>
-                                <div className="flex flex-col">
-                                    <span className="text-xs font-black text-foreground uppercase italic">Root Protocol</span>
-                                    <span className="text-[8px] font-bold text-muted-foreground">Master Authority level 10</span>
-                                </div>
-                            </div>
-                        </DropdownMenuLabel>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem className="p-3 font-bold uppercase text-[9px] rounded-lg cursor-pointer">Profile Settings</DropdownMenuItem>
-                        <DropdownMenuItem className="p-3 font-bold uppercase text-[9px] rounded-lg cursor-pointer">Activity Logs</DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem className="p-3 font-bold uppercase text-[9px] rounded-lg text-destructive hover:bg-destructive/10 cursor-pointer">Terminate Session</DropdownMenuItem>
-                    </DropdownMenuContent>
-                </DropdownMenu>
-            </div>
-        </header>
-    );
+export interface AdminHeaderProps {
+  adminProfile: {
+    name: string;
+    email?: string | null;
+    role: string;
+  };
+  activeView: string;
+  pendingApprovalsCount?: number;
+  onNavigate?: (view: string) => void;
 }
 
-function HeaderIconBtn({ icon: Icon, badge, badgeColor, onClick, className, title }: any) {
-    return (
-        <button 
-            onClick={onClick}
-            title={title}
-            className={cn(
-                "relative p-2.5 rounded-xl bg-accent/30 hover:bg-accent text-muted-foreground hover:text-foreground transition-all border border-transparent hover:border-border",
-                className
+export function AdminHeader({
+  adminProfile,
+  activeView,
+  pendingApprovalsCount = 0,
+  onNavigate,
+}: AdminHeaderProps) {
+  const router = useRouter();
+  const auth = useAuth();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const handleSignOut = async () => {
+    clearInMemoryAdminSession();
+    if (auth) {
+      await signOut(auth).catch(() => {});
+    }
+    router.replace('/admin/login');
+  };
+
+  if (!mounted) return null;
+
+  const meta = ADMIN_VIEW_LABELS[activeView] || {
+    title: 'Command Center',
+    group: 'Core Operations',
+  };
+
+  const initials = (adminProfile?.name || 'Admin')
+    .split(' ')
+    .map((p) => p[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+
+  return (
+    <header className="h-16 bg-[#0B1120] border-b border-slate-800/90 flex items-center justify-between gap-3 sm:gap-6 px-3 sm:px-6 shrink-0 z-[110]">
+      {/* Zone 1: Global Back + Breadcrumb Context */}
+      <div className="flex items-center gap-2 sm:gap-2.5 text-sm min-w-0">
+        <GlobalBackButton variant="dark" compact />
+        <span className="text-slate-500 hidden sm:inline whitespace-nowrap shrink-0">Admin Console</span>
+        <span className="text-slate-600 hidden sm:inline" aria-hidden="true">/</span>
+        <span className="text-slate-400 hidden lg:inline whitespace-nowrap shrink-0">
+          {meta.group}
+        </span>
+        <span className="text-slate-600 hidden lg:inline" aria-hidden="true">/</span>
+        <span className="font-semibold text-slate-100 truncate">{meta.title}</span>
+      </div>
+
+      {/* Zone 2 & 3: Global Search + Theme + Pending Approvals + Admin Account Menu */}
+      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        <GlobalSearchButton variant="dark" placeholder="Search admin..." />
+        <GlobalThemeSwitcher variant="dark" compact />
+        {pendingApprovalsCount > 0 && onNavigate && (
+          <Button
+            type="button"
+            onClick={() => onNavigate('approvals')}
+            className="hidden md:inline-flex h-9 px-3.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-medium whitespace-nowrap shrink-0"
+          >
+            <UserCheck className="w-3.5 h-3.5 mr-1.5" />
+            <span className="font-mono tabular-nums">{pendingApprovalsCount}</span>
+            <span className="ml-1">Pending</span>
+          </Button>
+        )}
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="h-9 flex items-center gap-2.5 pl-1.5 pr-3 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 transition-colors whitespace-nowrap shrink-0"
+            >
+              <div className="w-6 h-6 rounded-md bg-blue-600 text-white text-[11px] font-semibold flex items-center justify-center shrink-0">
+                {initials}
+              </div>
+              <span className="hidden md:inline text-xs font-medium text-slate-100 max-w-[160px] truncate">
+                {adminProfile.name}
+              </span>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            className="w-60 bg-[#0F172A] border border-slate-800 text-slate-100 rounded-xl p-1.5 shadow-xl z-[500]"
+          >
+            <DropdownMenuLabel className="px-3 py-2">
+              <div className="flex items-center gap-2.5">
+                <ShieldCheck className="w-4 h-4 text-blue-400 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-slate-100 truncate">
+                    {adminProfile.name}
+                  </p>
+                  <p className="text-[11px] text-slate-400 truncate font-normal">
+                    {adminProfile.email || 'Super Admin'}
+                  </p>
+                </div>
+              </div>
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator className="bg-slate-800" />
+            {onNavigate && (
+              <>
+                <DropdownMenuItem
+                  onClick={() => onNavigate('logs')}
+                  className="px-3 py-2 text-xs text-slate-200 focus:bg-slate-800 focus:text-white rounded-lg cursor-pointer"
+                >
+                  <History className="w-3.5 h-3.5 mr-2 text-slate-400" />
+                  Audit Logs
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => onNavigate('settings')}
+                  className="px-3 py-2 text-xs text-slate-200 focus:bg-slate-800 focus:text-white rounded-lg cursor-pointer"
+                >
+                  <Settings className="w-3.5 h-3.5 mr-2 text-slate-400" />
+                  Emergency Controls
+                </DropdownMenuItem>
+                <DropdownMenuSeparator className="bg-slate-800" />
+              </>
             )}
-        >
-            <Icon className="w-5 h-5" />
-            {badge && (
-                <span className={cn(
-                    "absolute -top-1 -right-1 h-4 min-w-[16px] px-1 rounded-full text-[8px] font-black flex items-center justify-center text-white border-2 border-card",
-                    badgeColor
-                )}>
-                    {badge}
-                </span>
-            )}
-        </button>
-    );
+            <DropdownMenuItem
+              onClick={handleSignOut}
+              className="px-3 py-2 text-xs text-rose-400 focus:bg-rose-500/15 focus:text-rose-300 rounded-lg cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5 mr-2" />
+              Sign Out
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </header>
+  );
 }
