@@ -59,6 +59,7 @@ import { GoogleBusinessMap } from '@/components/app/google-business-map';
 import { useFirebase, useUser } from '@/firebase';
 import { collection, doc, getDoc, getDocs, limit, query } from 'firebase/firestore';
 import { readLocalCatalogItems } from '@/lib/local-catalog-store';
+import { CatalogueLiveChatWidget } from '@/components/public/catalogue-live-chat-widget';
 
 export interface PublicCatalogueVariant {
   id?: string;
@@ -2755,6 +2756,26 @@ export function PublicCatalogueView({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <CatalogueLiveChatWidget
+        vendorId={String(vendor.vendorId || vendorId || 'demo-vendor').trim()}
+        profile={{
+          vendorId: String(vendor.vendorId || vendorId || 'demo-vendor').trim(),
+          businessName,
+          tagline: vendor.tagline || undefined,
+          category: vendor.category || undefined,
+          logo: vendor.logo || undefined,
+          banner: vendor.banner || vendor.coverImage || vendor.banners?.[0] || undefined,
+          phone: vendor.publicPhone || undefined,
+          whatsapp: vendor.whatsapp || vendor.publicPhone || undefined,
+          city: vendor.city || undefined,
+          address: vendor.address || undefined,
+          rating: typeof vendor.googleRating === 'number' ? vendor.googleRating : null,
+          reviewCount: vendor.googleReviewCount || undefined,
+          catalogueUrl: urls.catalogueUrl || undefined,
+          openingHours: vendor.googleOpeningHoursText?.[0] || undefined,
+        }}
+      />
     </div>
   );
 }

@@ -17,7 +17,6 @@ import {
   BookHeart,
   Landmark,
   ShieldCheck,
-  Briefcase,
   PenTool,
   BookImage,
   UserCog,
@@ -118,8 +117,5 @@ export const menuData: MenuDataItem[] = [
   { label: 'Reminders', icon: AlarmClock, category: 'Advanced Hub', description: 'Alerts', color: 'fuchsia' },
   { label: 'Weather', icon: CloudSun, category: 'Advanced Hub', description: 'Live Sync', color: 'sky' },
   { label: 'Backup', icon: Archive, category: 'Advanced Hub', description: 'Data Snap', color: 'indigo' },
-  { label: 'Measure', icon: Ruler, category: 'Advanced Hub', description: 'Size Node', color: 'teal' },
-
-  // BOTTOM MODULE
-  { label: 'Job House', icon: Briefcase, category: 'Smart Business Hub', description: 'Hiring Hub', color: 'purple' }
+  { label: 'Measure', icon: Ruler, category: 'Advanced Hub', description: 'Size Node', color: 'teal' }
 ];

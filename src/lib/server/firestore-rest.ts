@@ -319,10 +319,36 @@ export function extractBearerToken(req: Request): string | null {
 export async function verifyAdminRequest(req: Request): Promise<VerifiedFirebaseUser | null> {
   const token = extractBearerToken(req);
   if (!token) return null;
+
+  // 1. Accept signed Admin Passcode session tokens (issued by /api/admin/auth)
+  try {
+    const { verifyAdminSessionToken } = await import('@/lib/server/admin-auth');
+    const sessionCheck = verifyAdminSessionToken(token);
+    if (sessionCheck.valid && sessionCheck.email) {
+      return {
+        uid: 'admin_session',
+        email: sessionCheck.email.toLowerCase(),
+        displayName: 'Admin',
+        emailVerified: true,
+      };
+    }
+  } catch (err) {
+    console.error('Admin session token verification error:', err);
+  }
+
+  // 2. Verify Firebase ID Token
   const verified = await verifyFirebaseIdToken(token);
   if (!verified) return null;
 
-  // Check admins/{uid} collection or users/{uid}.role === 'admin'
+  // 3. Verified owner email matches firestore.rules isAdmin() gate
+  if (
+    verified.email.toLowerCase() === 'pramodmehandiarts@gmail.com' &&
+    verified.emailVerified !== false
+  ) {
+    return verified;
+  }
+
+  // 4. Check admins/{uid} collection or users/{uid}.role === 'admin'
   try {
     const adminDoc = await getFirestoreDoc('admins', verified.uid, token);
     if (adminDoc) return verified;

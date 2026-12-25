@@ -61,7 +61,7 @@ import Image from 'next/image';
 const ALL_APP_TOOLS = [
     'My Catalogue', 'Bill Book', 'Chat', 'My Wallet', 'Consultation', 'Appointments', 
     'Service Book', 'Supreme AI Assistant', 'Catalog', 'Promotion Hub', 'Client Book', 
-    'Daily Report', 'Finance', 'Job House', 'AI Design Studio', 
+    'Daily Report', 'Finance', 'AI Design Studio', 
     'Digital Album', 'Multi Social Media Post', 'Diary / Notes', 'Tasks', 'Calculator', 
     'Watch', 'My Vault', 'Staff Management', 'AI Visual Counter'
 ];

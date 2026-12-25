@@ -96,7 +96,7 @@ const SKILL_CATEGORIES: Array<{ key: string; label: string; ids: string[] }> = [
   { key: 'sales', label: 'Sales & Billing', ids: ['booking', 'billing', 'purchase', 'finance'] },
   { key: 'media', label: 'Media & Design', ids: ['instagram', 'marketing', 'catalog', 'design'] },
   { key: 'vision', label: 'Photo Scan & Count', ids: ['ocr', 'counter'] },
-  { key: 'ops', label: 'Team & Operations', ids: ['crm', 'staff', 'inventory', 'jobhouse', 'todo', 'reports'] },
+  { key: 'ops', label: 'Team & Operations', ids: ['crm', 'staff', 'inventory', 'todo', 'reports'] },
 ];
 
 function getStarterPrompt(mod: ChatbotModule, bizName: string): string {

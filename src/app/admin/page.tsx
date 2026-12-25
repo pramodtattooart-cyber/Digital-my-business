@@ -2,8 +2,9 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { useCollection, useDoc, useFirebase, useMemoFirebase, useUser, useAuth } from '@/firebase';
-import { collection, doc, getDoc, onSnapshot, orderBy, query } from 'firebase/firestore';
+import { useTheme } from 'next-themes';
+import { AdminAccessProvider, useCollection, useDoc, useFirebase, useMemoFirebase, useUser, useAuth } from '@/firebase';
+import { collection, doc, getDoc, onSnapshot, orderBy, query, serverTimestamp, setDoc } from 'firebase/firestore';
 import {
   EmailAuthProvider,
   GoogleAuthProvider,
@@ -88,15 +89,13 @@ import { ApiManager } from '@/components/admin/api-manager';
 import { SystemHealth } from '@/components/admin/system-health';
 import { SecurityHub } from '@/components/admin/security-hub';
 import { MasterReports } from '@/components/admin/master-reports';
-import { RecruitmentHub } from '@/components/admin/recruitment-hub';
-import { JobApplicationsList } from '@/components/admin/job-applications-list';
-import { JobApplicationDetail } from '@/components/admin/job-application-detail';
 import { VendorApprovals } from '@/components/admin/vendor-approvals';
 import { GatewayManagement } from '@/components/admin/gateway-management';
 import { GoogleIntegrationStats } from '@/components/admin/google-integration-stats';
 import { ReferralManagement } from '@/components/admin/referral-management';
 import { InstagramIntegrationControl } from '@/components/admin/instagram-integration-control';
 import { CatalogueDomainManager } from '@/components/admin/catalogue-domain-manager';
+import { VendorExportApi } from '@/components/admin/vendor-export-api';
 import {
   AdminCloudStoreSync,
   AdminOnboardingOverview,
@@ -105,6 +104,8 @@ import {
   resolveVendorApprovalStatus,
   summarizePaymentGateways,
 } from '@/lib/admin-live-utils';
+import { useAdminVendorData } from '@/hooks/use-admin-vendor-data';
+import { recordAdminSession } from '@/lib/admin-audit';
 
 /**
  * Standalone Executive Admin Console
@@ -117,9 +118,10 @@ export default function AdminPage() {
   const auth = useAuth();
   const router = useRouter();
   const { toast } = useToast();
+  const { resolvedTheme } = useTheme();
+  const isNight = resolvedTheme === 'dark';
 
   const [currentView, setCurrentView] = useState('dashboard');
-  const [selectedApplicantId, setSelectedApplicantId] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
 
   const [isAdminAuthBusy, setIsAdminAuthBusy] = useState(false);
@@ -300,6 +302,37 @@ export default function AdminPage() {
     !serverAuthStatus.loaded ||
     Boolean(user && !isVerifiedOwnerEmail && !serverAuthStatus.authenticated && isAdminDocLoading);
   void authTokenTick;
+
+  // Ensure verified owner always has an /admins/{uid} document synced for server-side checks
+  useEffect(() => {
+    if (!firestore || !user || !isVerifiedOwnerEmail || isAdminDocLoading || adminRecord) return;
+    setDoc(
+      doc(firestore, 'admins', user.uid),
+      {
+        uid: user.uid,
+        name: user.displayName || 'Super Admin',
+        email: user.email || 'pramodmehandiarts@gmail.com',
+        role: 'super_admin',
+        status: 'active',
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    ).catch(() => {});
+  }, [firestore, user, isVerifiedOwnerEmail, isAdminDocLoading, adminRecord]);
+
+  // Record one live Admin Console access session in Firestore `admin_sessions`
+  const sessionLoggedRef = React.useRef<string | null>(null);
+  useEffect(() => {
+    if (!firestore || !user || !canReadAdminFirestore) return;
+    if (sessionLoggedRef.current === user.uid) return;
+    sessionLoggedRef.current = user.uid;
+    recordAdminSession(firestore, {
+      adminUid: user.uid,
+      adminName: user.displayName || 'Super Admin',
+      adminEmail: user.email || 'pramodmehandiarts@gmail.com',
+      action: 'ADMIN_CONSOLE_OPEN',
+    });
+  }, [firestore, user, canReadAdminFirestore]);
 
   const handleAdminGoogleSignIn = async () => {
     if (!auth) {
@@ -609,59 +642,98 @@ export default function AdminPage() {
     return query(collection(firestore, 'subscription_plans'), orderBy('price', 'asc'));
   }, [firestore, areServicesAvailable, canReadAdminFirestore]);
 
-  const productsRef = useMemoFirebase(() => {
-    if (!firestore || !areServicesAvailable || !canReadAdminFirestore) return null;
-    return collection(firestore, 'products');
-  }, [firestore, areServicesAvailable, canReadAdminFirestore]);
-
-  const ordersRef = useMemoFirebase(() => {
-    if (!firestore || !areServicesAvailable || !canReadAdminFirestore) return null;
-    return collection(firestore, 'invoices');
-  }, [firestore, areServicesAvailable, canReadAdminFirestore]);
-
-  const bookingsRef = useMemoFirebase(() => {
-    if (!firestore || !areServicesAvailable || !canReadAdminFirestore) return null;
-    return collection(firestore, 'bookings');
-  }, [firestore, areServicesAvailable, canReadAdminFirestore]);
-
   const { data: vendors, isLoading: isVendorsLoading } = useCollection<any>(vendorsRef);
   const { data: vendorRequests, isLoading: isRequestsLoading } = useCollection<any>(vendorRequestsRef);
   const { data: subscriptionPlans } = useCollection<any>(plansRef);
-  const { data: products, isLoading: isProductsLoading } = useCollection<any>(productsRef);
-  const { data: orders, isLoading: isOrdersLoading } = useCollection<any>(ordersRef);
-  const { data: bookings } = useCollection<any>(bookingsRef);
+
+  // Unified live vendor subcollections + global platform data aggregator
+  const vendorData = useAdminVendorData(firestore, vendors, canReadAdminFirestore);
+  const products = vendorData.products;
+  const services = vendorData.services;
+  const orders = vendorData.orders;
+  const bookings = vendorData.bookings;
+  const isProductsLoading = vendorData.isLoading;
+  const isOrdersLoading = vendorData.isLoading;
+
+  // Automatically sync live Firestore vendor profiles into the External Vendor Export API store
+  const lastVendorFeedSyncSigRef = React.useRef<string>('');
+  useEffect(() => {
+    if (!canReadAdminFirestore || !user || !vendors || vendors.length === 0) return;
+    const sig = vendors
+      .map((v) => `${v.uid || v.id}:${v.updatedAt?.seconds || v.updatedAt || ''}:${v.businessDetails?.name || ''}`)
+      .join('|');
+    if (sig === lastVendorFeedSyncSigRef.current) return;
+    lastVendorFeedSyncSigRef.current = sig;
+
+    let cancelled = false;
+    user
+      .getIdToken()
+      .then((idToken) => {
+        if (cancelled || !idToken) return;
+        return fetch('/api/vendors/feed/sync', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({
+            vendors: vendors.map((v) => ({ ...v, vendorId: v.uid || v.id })),
+            pullFromFirestore: false,
+          }),
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [canReadAdminFirestore, user, vendors]);
 
   const [configDocs, setConfigDocs] = useState<Record<string, any>>({});
 
   // Public system_config docs
   useEffect(() => {
-    if (!firestore || !areServicesAvailable) return;
+    if (!firestore || !areServicesAvailable || isUserLoading) return;
+    let active = true;
     const publicDocIds = ['global', 'website', 'seo', 'social'] as const;
     const unsubs = publicDocIds.map((docId) =>
       onSnapshot(
         doc(firestore, 'system_config', docId),
         (snap) => {
+          if (!active) return;
           setConfigDocs((prev) => ({
             ...prev,
             [docId]: snap.exists() ? snap.data() : null,
           }));
         },
         (err) => {
+          if (!active || err?.code === 'permission-denied') return;
           console.warn(`system_config/${docId} listener warning:`, err?.code || err?.message);
         }
       )
     );
-    return () => unsubs.forEach((u) => u());
-  }, [firestore, areServicesAvailable]);
+    return () => {
+      active = false;
+      unsubs.forEach((u) => {
+        try {
+          u();
+        } catch {
+          // Ignore teardown errors
+        }
+      });
+    };
+  }, [firestore, areServicesAvailable, isUserLoading]);
 
   // Admin-only system_config docs
   useEffect(() => {
-    if (!firestore || !areServicesAvailable || !canReadAdminFirestore) return;
+    if (!firestore || !areServicesAvailable || isUserLoading || !user || !canReadAdminFirestore) return;
+    let active = true;
     const adminDocIds = ['gateways', 'apis'] as const;
     const unsubs = adminDocIds.map((docId) =>
       onSnapshot(
         doc(firestore, 'system_config', docId),
         (snap) => {
+          if (!active) return;
           setConfigDocs((prev) => ({
             ...prev,
             [docId]: snap.exists() ? snap.data() : null,
@@ -670,8 +742,17 @@ export default function AdminPage() {
         () => {}
       )
     );
-    return () => unsubs.forEach((u) => u());
-  }, [firestore, areServicesAvailable, canReadAdminFirestore]);
+    return () => {
+      active = false;
+      unsubs.forEach((u) => {
+        try {
+          u();
+        } catch {
+          // Ignore teardown errors
+        }
+      });
+    };
+  }, [firestore, areServicesAvailable, isUserLoading, user?.uid, canReadAdminFirestore]);
 
   // --- UNIFIED LIVE METRICS ACROSS ALL MODULES ---
   const stats = useMemo(() => {
@@ -724,6 +805,7 @@ export default function AdminPage() {
       rejectedVendors,
       suspendedVendors,
       totalProducts: products?.length || 0,
+      totalServices: services?.length || 0,
       totalOrders: orders?.length || 0,
       activeSubs,
       totalPlans: plansList.length,
@@ -733,7 +815,7 @@ export default function AdminPage() {
       revenueFormatted: totalRevenueNum.toLocaleString('en-IN'),
       gatewaySummary,
     };
-  }, [vendors, vendorRequests, orders, products, bookings, subscriptionPlans, configDocs.gateways]);
+  }, [vendors, vendorRequests, orders, products, services, bookings, subscriptionPlans, configDocs.gateways]);
 
   // Real monthly chart data computed from Firestore invoices
   const liveChartData = useMemo(() => {
@@ -837,10 +919,10 @@ export default function AdminPage() {
         status: locks['Catalog'] === false ? 'off' : 'live',
         badge: locks['Catalog'] === false ? 'Locked' : `${stats.totalProducts}`,
       },
-      categories: { status: 'live', badge: 'Live' },
+      categories: { status: 'live', badge: `${vendorData.categories.length}` },
       services: {
         status: locks['Service Book'] === false ? 'off' : 'live',
-        badge: locks['Service Book'] === false ? 'Locked' : 'Live',
+        badge: locks['Service Book'] === false ? 'Locked' : `${stats.totalServices}`,
       },
       orders: {
         status: isCheckoutLive ? 'live' : 'off',
@@ -873,15 +955,8 @@ export default function AdminPage() {
       'google-hub': { status: 'live', badge: 'Live' },
       'instagram-sync': { status: 'live', badge: 'Live' },
       'dukaango-hub': { status: 'live', badge: 'Live' },
+      'vendor-feed-api': { status: 'live', badge: 'API' },
       referrals: { status: 'live', badge: 'Live' },
-      recruitment: {
-        status: locks['Job House'] === false ? 'off' : 'live',
-        badge: locks['Job House'] === false ? 'Locked' : 'Live',
-      },
-      applicants: {
-        status: locks['Job House'] === false ? 'off' : 'live',
-        badge: locks['Job House'] === false ? 'Locked' : 'Live',
-      },
       onboarding: {
         status: stats.pendingApprovals > 0 ? 'attention' : 'live',
         badge: stats.pendingApprovals > 0 ? `${stats.pendingApprovals}` : 'Live',
@@ -910,7 +985,7 @@ export default function AdminPage() {
         activeGateways: gwCount,
       },
     };
-  }, [configDocs, stats]);
+  }, [configDocs, stats, vendorData.categories.length]);
 
   const isPrimaryDataLoading = isVendorsLoading || isProductsLoading || isOrdersLoading;
 
@@ -918,18 +993,18 @@ export default function AdminPage() {
 
   if (isCheckingAdmin) {
     return (
-      <div className="min-h-screen w-full flex flex-col items-center justify-center bg-[#090E1A] p-6 gap-3">
-        <Loader2 className="w-8 h-8 text-blue-500 animate-spin" />
-        <p className="text-xs font-medium text-slate-400">Verifying Admin Session...</p>
+      <div className="min-h-screen w-full flex flex-col items-center justify-center bg-[radial-gradient(circle_at_15%_15%,rgba(125,211,252,0.5),transparent_50%),radial-gradient(circle_at_85%_85%,rgba(249,168,212,0.35),transparent_50%),linear-gradient(135deg,#BAE6FD_0%,#E0F2FE_52%,#FCE7F3_100%)] dark:bg-[linear-gradient(135deg,#071120_0%,#0B172A_55%,#161026_100%)] p-6 gap-3">
+        <Loader2 className="w-8 h-8 text-[#0284C7] dark:text-sky-400 animate-spin" />
+        <p className="text-xs font-bold text-[#0369A1] dark:text-sky-300">Verifying Admin Session...</p>
       </div>
     );
   }
 
-  // Standalone Dark Admin Authentication Gate
+  // Standalone Admin Authentication Gate (respects Global Day/Night Mode)
   if (!isVerifiedAdmin) {
     const isUnverifiedOwner = Boolean(isOwnerEmailMatch && !user?.emailVerified);
     return (
-      <div className="min-h-screen w-full flex items-center justify-center bg-[#090E1A] p-4 sm:p-6">
+      <div className="min-h-screen w-full flex items-center justify-center bg-[radial-gradient(circle_at_15%_15%,rgba(125,211,252,0.5),transparent_50%),radial-gradient(circle_at_85%_85%,rgba(249,168,212,0.38),transparent_50%),linear-gradient(135deg,#BAE6FD_0%,#E0F2FE_50%,#FCE7F3_100%)] dark:bg-[linear-gradient(135deg,#071120_0%,#0B172A_55%,#161026_100%)] p-4 sm:p-6">
         <Card className="max-w-md w-full bg-[#111827] border border-slate-800 rounded-2xl p-6 sm:p-8 space-y-5 shadow-2xl">
           <div className="text-center space-y-2">
             <div className="w-12 h-12 rounded-xl bg-blue-600/15 border border-blue-500/30 flex items-center justify-center mx-auto">
@@ -1232,43 +1307,13 @@ export default function AdminPage() {
   }
 
   const renderView = () => {
-    const publicOrLocalViews = new Set(['dashboard', 'health']);
-    if (!canReadAdminFirestore && !publicOrLocalViews.has(currentView)) {
-      return (
-        <div className="max-w-lg mx-auto mt-12 rounded-2xl bg-[#111827] border border-slate-800 p-8 text-center space-y-5">
-          <div className="w-12 h-12 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center mx-auto">
-            <ShieldCheck className="w-6 h-6 text-amber-400" />
-          </div>
-          <div className="space-y-1.5">
-            <h2 className="text-lg font-semibold text-slate-50">
-              Connect Google Admin for Live Cloud Data
-            </h2>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              You are signed in with your Admin Password. Connect your verified Admin Google account ({adminEmail}) once to read and manage live Firestore records in this module.
-            </p>
-          </div>
-          <Button
-            type="button"
-            disabled={isAdminAuthBusy}
-            onClick={handleAdminGoogleSignIn}
-            className="h-10 px-5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium"
-          >
-            {isAdminAuthBusy ? (
-              <Loader2 className="w-4 h-4 animate-spin mr-2" />
-            ) : (
-              <ShieldCheck className="w-4 h-4 mr-2" />
-            )}
-            Continue with Google (Admin)
-          </Button>
-        </div>
-      );
-    }
-
     switch (currentView) {
       case 'features':
         return <FeatureManagement vendors={vendors || []} />;
       case 'referrals':
         return <ReferralManagement />;
+      case 'vendor-feed-api':
+        return <VendorExportApi vendors={vendors || []} />;
       case 'instagram-sync':
         return <InstagramIntegrationControl />;
       case 'dukaango-hub':
@@ -1276,7 +1321,7 @@ export default function AdminPage() {
       case 'google-hub':
         return <GoogleIntegrationStats vendors={vendors} isLoading={isVendorsLoading} />;
       case 'gateways':
-        return <GatewayManagement />;
+        return <GatewayManagement initialConfig={configDocs.gateways} />;
       case 'approvals':
         return (
           <VendorApprovals
@@ -1284,27 +1329,6 @@ export default function AdminPage() {
             vendorRequests={vendorRequests || []}
             isLoading={isVendorsLoading || isRequestsLoading}
             onNavigate={setCurrentView}
-          />
-        );
-      case 'applicant-detail':
-        return (
-          <JobApplicationDetail
-            applicationId={selectedApplicantId!}
-            onBack={() => {
-              setSelectedApplicantId(null);
-              setCurrentView('applicants');
-            }}
-          />
-        );
-      case 'recruitment':
-        return <RecruitmentHub onOnboard={() => setCurrentView('onboarding')} />;
-      case 'applicants':
-        return (
-          <JobApplicationsList
-            onViewDetail={(id) => {
-              setSelectedApplicantId(id);
-              setCurrentView('applicant-detail');
-            }}
           />
         );
       case 'onboarding':
@@ -1335,23 +1359,71 @@ export default function AdminPage() {
       case 'settings':
         return <SystemSettings />;
       case 'products':
-        return <ProductManagement />;
+        return (
+          <ProductManagement
+            items={vendorData.products}
+            vendors={vendors || []}
+            isAggregating={vendorData.isLoading}
+            onRefresh={vendorData.refresh}
+          />
+        );
       case 'categories':
-        return <CategoryManagement />;
+        return (
+          <CategoryManagement
+            items={vendorData.categories}
+            isAggregating={vendorData.isLoading}
+            onRefresh={vendorData.refresh}
+          />
+        );
       case 'services':
-        return <ServiceManagement />;
+        return (
+          <ServiceManagement
+            items={vendorData.services}
+            vendors={vendors || []}
+            isAggregating={vendorData.isLoading}
+            onRefresh={vendorData.refresh}
+          />
+        );
       case 'orders':
-        return <OrderManagement />;
+        return (
+          <OrderManagement
+            orders={vendorData.orders}
+            isAggregating={vendorData.isLoading}
+            onRefresh={vendorData.refresh}
+          />
+        );
       case 'bookings':
-        return <BookingManagement />;
+        return (
+          <BookingManagement
+            bookings={vendorData.bookings}
+            isAggregating={vendorData.isLoading}
+            onRefresh={vendorData.refresh}
+          />
+        );
       case 'ads':
         return <AdsManagement />;
       case 'coupons':
         return <PromotionManagement />;
       case 'payments':
-        return <PaymentManagement />;
+        return (
+          <PaymentManagement
+            orders={vendorData.orders}
+            vendors={vendors || []}
+            isAggregating={vendorData.isLoading}
+            onRefresh={vendorData.refresh}
+          />
+        );
       case 'finance':
-        return <FinanceHub />;
+        return (
+          <FinanceHub
+            orders={vendorData.orders}
+            expenses={vendorData.expenses}
+            withdrawals={vendorData.withdrawals}
+            vendors={vendors || []}
+            isAggregating={vendorData.isLoading}
+            onRefresh={vendorData.refresh}
+          />
+        );
       case 'plans':
         return (
           <PlanManagement
@@ -1369,19 +1441,27 @@ export default function AdminPage() {
       case 'seo':
         return <SeoManager />;
       case 'apis':
-        return <ApiManager />;
+        return <ApiManager vendors={vendors || []} />;
       case 'health':
-        return <SystemHealth />;
+        return (
+          <SystemHealth
+            vendorsCount={stats.totalVendors}
+            ordersCount={vendorData.orders.length}
+            productsCount={vendorData.products.length}
+            lastSyncedAt={vendorData.lastSyncedAt}
+            onRefresh={vendorData.refresh}
+          />
+        );
       case 'security':
-        return <SecurityHub />;
+        return <SecurityHub vendors={vendors || []} />;
       case 'reports':
         return (
           <MasterReports
             vendors={vendors || []}
             vendorRequests={vendorRequests || []}
-            orders={orders || []}
-            bookings={bookings || []}
-            products={products || []}
+            orders={vendorData.orders}
+            bookings={vendorData.bookings}
+            products={vendorData.products}
             plans={subscriptionPlans || []}
             configDocs={configDocs}
             onNavigate={setCurrentView}
@@ -1398,44 +1478,58 @@ export default function AdminPage() {
 
         return (
           <div className="space-y-6 pb-20 text-left">
-            {/* Top Overview Header */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800 pb-5">
-              <div>
-                <h1 className="text-2xl font-semibold tracking-tight text-slate-50">
-                  Command Center
-                </h1>
-                <p className="text-sm text-slate-400 mt-1">
-                  Real-time operational overview connected across Vendor Approvals, All Vendors, Live Features, Subscriptions, and Payment Gateways.
-                </p>
+            {/* Top 3D Hero Command Center Banner (Light Sky Blue + Soft Pink Shading in Day / Deep Night in Dark) */}
+            <div className="rounded-[26px] bg-[radial-gradient(circle_at_12%_12%,rgba(255,255,255,0.92),transparent_48%),radial-gradient(circle_at_90%_85%,rgba(249,168,212,0.34),transparent_52%),linear-gradient(135deg,#FFFFFF_0%,#E0F2FE_52%,#FCE7F3_100%)] dark:bg-[radial-gradient(circle_at_12%_12%,rgba(56,189,248,0.16),transparent_46%),radial-gradient(circle_at_90%_88%,rgba(236,72,153,0.14),transparent_48%),linear-gradient(135deg,#10243D_0%,#0D1C31_58%,#191128_100%)] border-[3px] border-b-[7px] border-[#0284C7] dark:border-[#38BDF8] shadow-[0_7px_0_#0369A1,0_16px_28px_rgba(2,132,199,0.16),inset_0_2px_0_rgba(255,255,255,0.95)] dark:shadow-[0_7px_0_#050B14,0_16px_28px_rgba(0,0,0,0.45)] px-5 sm:px-7 py-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="flex items-center gap-4 min-w-0">
+                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#0284C7] via-[#2563EB] to-[#7C3AED] border-2 border-[#1E3A8A] shadow-[0_4px_0_#1E3A8A] flex items-center justify-center text-[#FACC15] shrink-0">
+                  <ShieldCheck className="w-6 h-6 stroke-[2.5]" />
+                </div>
+                <div className="min-w-0">
+                  <h1 className="text-2xl sm:text-3xl font-black italic tracking-tight bg-gradient-to-r from-[#0369A1] via-[#1D4ED8] to-[#7C3AED] dark:from-white dark:via-[#7DD3FC] dark:to-[#FDE047] bg-clip-text text-transparent leading-tight">
+                    COMMAND CENTER
+                  </h1>
+                  <p className="text-xs sm:text-sm font-semibold text-[#0C4A6E]/80 dark:text-slate-300 mt-1">
+                    Real-time operational overview connected across Vendor Approvals, All Vendors, Live Features, Subscriptions, and Payment Gateways.
+                  </p>
+                </div>
               </div>
-              <div className="flex items-center gap-2.5 shrink-0">
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                 {!canReadAdminFirestore && (
                   <Button
                     type="button"
                     onClick={handleAdminGoogleSignIn}
-                    className="h-9 px-4 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-medium"
+                    className="h-10 px-4 rounded-xl bg-gradient-to-b from-[#F59E0B] to-[#D97706] hover:brightness-105 text-white border-2 border-[#92400E] border-b-[4px] shadow-[0_4px_0_#92400E] active:translate-y-[2px] active:shadow-none text-xs font-extrabold whitespace-nowrap"
                   >
                     Connect Google for Live Sync
                   </Button>
                 )}
                 <Button
                   type="button"
+                  onClick={() => vendorData.refresh()}
+                  disabled={vendorData.isLoading}
+                  className="h-10 px-4 rounded-xl bg-gradient-to-b from-white via-[#F0F9FF] to-[#E0F2FE] hover:to-[#BAE6FD] dark:from-[#152542] dark:to-[#0F1B30] text-[#0369A1] dark:text-sky-200 border-2 border-[#38BDF8] border-b-[4px] border-b-[#0284C7] shadow-[0_3px_0_#0284C7] active:translate-y-[2px] active:shadow-none text-xs font-extrabold whitespace-nowrap"
+                >
+                  <RefreshCw className={cn('w-3.5 h-3.5 mr-1.5', vendorData.isLoading && 'animate-spin')} />
+                  Sync Live Data
+                </Button>
+                <Button
+                  type="button"
                   onClick={() => setCurrentView('reports')}
-                  className="h-9 px-4 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium whitespace-nowrap"
+                  className="h-10 px-5 rounded-xl theme-btn-3d text-xs font-black uppercase tracking-wide whitespace-nowrap"
                 >
                   Open Live Reports <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
                 </Button>
               </div>
             </div>
 
-            {/* Primary Live KPI Grid (Every KPI Clicks Directly to Its Connected Module) */}
-            <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+            {/* 5 Colorful 3D KPI Patti Cards (Sky Blue & White Plate in Day / Night Navy in Dark) */}
+            <div className="rounded-[26px] bg-gradient-to-b from-white via-[#F0F9FF] to-[#E0F2FE] dark:from-[#122138] dark:to-[#0B1526] border-[3px] border-b-[7px] border-[#38BDF8] dark:border-[#38BDF8]/70 shadow-[0_7px_0_#0284C7,0_14px_24px_rgba(2,132,199,0.14),inset_0_2px_0_rgba(255,255,255,0.95)] dark:shadow-[0_7px_0_#050B14] p-4 grid grid-cols-2 lg:grid-cols-5 gap-3.5">
               <DashboardKpi
                 label="All Vendors"
                 value={isPrimaryDataLoading ? '—' : stats.totalVendors}
                 sub={`${stats.approvedVendors} approved`}
                 icon={Store}
-                tone="text-slate-100"
+                variant="blue"
                 onClick={() => setCurrentView('vendors')}
               />
               <DashboardKpi
@@ -1443,7 +1537,7 @@ export default function AdminPage() {
                 value={isPrimaryDataLoading ? '—' : stats.pendingApprovals}
                 sub={stats.pendingApprovals > 0 ? 'Waiting review' : 'All caught up'}
                 icon={UserCheck}
-                tone={stats.pendingApprovals > 0 ? 'text-amber-400' : 'text-emerald-400'}
+                variant={stats.pendingApprovals > 0 ? 'amber' : 'emerald'}
                 onClick={() => setCurrentView('approvals')}
               />
               <DashboardKpi
@@ -1451,7 +1545,7 @@ export default function AdminPage() {
                 value={`${activeFeaturesCount}/${ALL_VENDOR_FEATURE_KEYS.length}`}
                 sub={`${lockedFeaturesCount} locked`}
                 icon={Sliders}
-                tone={lockedFeaturesCount > 0 ? 'text-amber-400' : 'text-emerald-400'}
+                variant="violet"
                 onClick={() => setCurrentView('features')}
               />
               <DashboardKpi
@@ -1459,7 +1553,7 @@ export default function AdminPage() {
                 value={stats.totalPlans}
                 sub={`${stats.activeSubs} active subs`}
                 icon={Crown}
-                tone="text-blue-400"
+                variant="rose"
                 onClick={() => setCurrentView('plans')}
               />
               <DashboardKpi
@@ -1471,23 +1565,23 @@ export default function AdminPage() {
                     : 'Configure now'
                 }
                 icon={CreditCard}
-                tone={stats.gatewaySummary.enabledCount > 0 ? 'text-emerald-400' : 'text-amber-400'}
+                variant="teal"
                 onClick={() => setCurrentView('gateways')}
               />
             </div>
 
             {/* Connected Systems Matrix + Live Revenue Chart */}
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-              {/* Left 7 cols: Live Revenue & Activity Chart */}
-              <div className="xl:col-span-7 rounded-xl bg-[#111827] border border-slate-800 p-5 flex flex-col justify-between">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-4 mb-4">
+              {/* Left 7 cols: Sky Blue & White 3D Revenue & Activity Chart Plate */}
+              <div className="xl:col-span-7 rounded-[26px] bg-gradient-to-b from-white via-[#F0F9FF] to-[#E0F2FE] dark:from-[#112038] dark:to-[#0B1526] border-[3px] border-b-[7px] border-[#38BDF8] dark:border-[#38BDF8]/80 shadow-[0_7px_0_#0284C7,0_16px_26px_rgba(2,132,199,0.14),inset_0_2px_0_rgba(255,255,255,0.95)] dark:shadow-[0_7px_0_#050B14] p-5 flex flex-col justify-between">
+                <div className="flex items-center justify-between border-b-2 border-[#BAE6FD] dark:border-slate-700/80 pb-4 mb-4 gap-3">
                   <div>
-                    <h2 className="text-sm font-semibold text-slate-100">
+                    <h2 className="text-base font-black text-[#0C4A6E] dark:text-white tracking-tight">
                       Platform Revenue &amp; Orders
                     </h2>
-                    <p className="text-xs text-slate-400 mt-0.5">
+                    <p className="text-xs font-semibold text-[#0369A1]/80 dark:text-slate-300 mt-0.5">
                       Total collected:{' '}
-                      <span className="font-mono tabular-nums text-emerald-400 font-medium">
+                      <span className="font-mono tabular-nums text-[#059669] dark:text-emerald-400 font-black">
                         ₹{stats.revenueFormatted}
                       </span>{' '}
                       · {stats.totalOrders} invoices · {stats.totalBookings} bookings
@@ -1496,9 +1590,8 @@ export default function AdminPage() {
                   <Button
                     type="button"
                     size="sm"
-                    variant="outline"
                     onClick={() => setCurrentView('orders')}
-                    className="h-8 px-3 border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs"
+                    className="h-9 px-4 rounded-xl bg-gradient-to-b from-white via-[#F0F9FF] to-[#E0F2FE] hover:to-[#BAE6FD] dark:from-[#152542] dark:to-[#0F1B30] text-[#0369A1] dark:text-sky-200 border-2 border-[#38BDF8] border-b-[4px] border-b-[#0284C7] shadow-[0_3px_0_#0284C7] active:translate-y-[2px] active:shadow-none text-xs font-extrabold whitespace-nowrap"
                   >
                     Live Orders
                   </Button>
@@ -1506,9 +1599,13 @@ export default function AdminPage() {
 
                 {liveChartData.length === 0 ? (
                   <div className="h-[280px] flex flex-col items-center justify-center text-center px-4">
-                    <BarChart3 className="w-8 h-8 text-slate-600 mb-2" />
-                    <p className="text-sm font-medium text-slate-300">No invoice data yet</p>
-                    <p className="text-xs text-slate-500 mt-1 max-w-sm">
+                    <div className="w-12 h-12 rounded-2xl bg-white dark:bg-slate-800 border-2 border-[#7DD3FC] dark:border-sky-700 flex items-center justify-center mb-3 shadow-sm">
+                      <BarChart3 className="w-6 h-6 text-[#0284C7] dark:text-sky-400" />
+                    </div>
+                    <p className="text-sm font-extrabold text-[#0C4A6E] dark:text-slate-200">
+                      No invoice data yet
+                    </p>
+                    <p className="text-xs font-medium text-[#0369A1]/75 dark:text-slate-400 mt-1 max-w-sm">
                       Monthly revenue trends will render here automatically as vendors generate invoices and orders.
                     </p>
                   </div>
@@ -1518,36 +1615,40 @@ export default function AdminPage() {
                       <AreaChart data={liveChartData}>
                         <defs>
                           <linearGradient id="cmdRevGrad" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.28} />
-                            <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
+                            <stop offset="5%" stopColor="#0284c7" stopOpacity={0.34} />
+                            <stop offset="95%" stopColor="#38bdf8" stopOpacity={0.03} />
                           </linearGradient>
                         </defs>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#1e293b" />
+                        <CartesianGrid
+                          strokeDasharray="3 3"
+                          vertical={false}
+                          stroke={isNight ? '#1e293b' : '#bae6fd'}
+                        />
                         <XAxis
                           dataKey="name"
                           axisLine={false}
                           tickLine={false}
-                          tick={{ fontSize: 11, fill: '#94a3b8' }}
+                          tick={{ fontSize: 11, fill: isNight ? '#94a3b8' : '#0369a1' }}
                         />
                         <YAxis
                           axisLine={false}
                           tickLine={false}
-                          tick={{ fontSize: 11, fill: '#94a3b8' }}
+                          tick={{ fontSize: 11, fill: isNight ? '#94a3b8' : '#0369a1' }}
                         />
                         <Tooltip
                           contentStyle={{
-                            backgroundColor: '#0f172a',
-                            border: '1px solid #334155',
-                            borderRadius: '10px',
-                            color: '#f8fafc',
+                            backgroundColor: isNight ? '#0f172a' : '#ffffff',
+                            border: '2px solid #38bdf8',
+                            borderRadius: '14px',
+                            color: isNight ? '#f8fafc' : '#0f172a',
                             fontSize: '12px',
                           }}
                         />
                         <Area
                           type="monotone"
                           dataKey="revenue"
-                          stroke="#3b82f6"
-                          strokeWidth={2.5}
+                          stroke="#0284c7"
+                          strokeWidth={3}
                           fillOpacity={1}
                           fill="url(#cmdRevGrad)"
                         />
@@ -1557,18 +1658,18 @@ export default function AdminPage() {
                 )}
               </div>
 
-              {/* Right 5 cols: Connected Core Modules Live Status */}
-              <div className="xl:col-span-5 rounded-xl bg-[#111827] border border-slate-800 overflow-hidden">
-                <div className="px-5 py-4 border-b border-slate-800 bg-[#0B1120]/60">
-                  <h2 className="text-sm font-semibold text-slate-100">
+              {/* Right 5 cols: Colorful 3D Connected Live Modules Patti List */}
+              <div className="xl:col-span-5 rounded-[26px] bg-gradient-to-b from-white via-[#FAF7FF] to-[#F3E8FF] dark:from-[#1f1936] dark:to-[#0f172a] border-[3px] border-b-[7px] border-[#8B5CF6] dark:border-[#A78BFA] shadow-[0_7px_0_#6D28D9,0_16px_26px_rgba(124,58,237,0.14),inset_0_2px_0_rgba(255,255,255,0.95)] dark:shadow-[0_7px_0_#0F172A] overflow-hidden">
+                <div className="px-5 py-4 border-b-2 border-[#DDD6FE] dark:border-slate-700/80 bg-gradient-to-r from-[#7C3AED] via-[#6366F1] to-[#2563EB] text-white">
+                  <h2 className="text-sm font-black uppercase tracking-wide">
                     Connected Live Modules
                   </h2>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Click any module to manage its live configuration
+                  <p className="text-xs text-indigo-100 font-semibold mt-0.5">
+                    Click any colorful 3D patti to manage its live configuration
                   </p>
                 </div>
 
-                <div className="divide-y divide-slate-800/80">
+                <div className="p-3.5 space-y-2.5">
                   <ConnectedRow
                     icon={UserCheck}
                     title="Vendor Approvals"
@@ -1578,7 +1679,7 @@ export default function AdminPage() {
                         ? `${stats.pendingApprovals} Pending`
                         : 'All Reviewed'
                     }
-                    statusTone={stats.pendingApprovals > 0 ? 'text-amber-400' : 'text-emerald-400'}
+                    variant={stats.pendingApprovals > 0 ? 'amber' : 'emerald'}
                     onClick={() => setCurrentView('approvals')}
                   />
                   <ConnectedRow
@@ -1586,7 +1687,7 @@ export default function AdminPage() {
                     title="All Vendors"
                     detail={`${stats.totalVendors} total accounts · ${stats.suspendedVendors} suspended`}
                     statusLabel={`${stats.totalVendors} Active`}
-                    statusTone="text-blue-400"
+                    variant="blue"
                     onClick={() => setCurrentView('vendors')}
                   />
                   <ConnectedRow
@@ -1594,7 +1695,7 @@ export default function AdminPage() {
                     title="Live Feature Control"
                     detail={`${activeFeaturesCount} enabled · ${lockedFeaturesCount} locked globally`}
                     statusLabel={`${activeFeaturesCount}/${ALL_VENDOR_FEATURE_KEYS.length} On`}
-                    statusTone={lockedFeaturesCount > 0 ? 'text-amber-400' : 'text-emerald-400'}
+                    variant="violet"
                     onClick={() => setCurrentView('features')}
                   />
                   <ConnectedRow
@@ -1602,7 +1703,7 @@ export default function AdminPage() {
                     title="Subscription Plans"
                     detail={`${stats.totalPlans} plans configured · ${stats.activeSubs} subscribed vendors`}
                     statusLabel={stats.totalPlans > 0 ? `${stats.totalPlans} Plans` : 'Setup Plans'}
-                    statusTone={stats.totalPlans > 0 ? 'text-emerald-400' : 'text-amber-400'}
+                    variant="rose"
                     onClick={() => setCurrentView('plans')}
                   />
                   <ConnectedRow
@@ -1618,42 +1719,39 @@ export default function AdminPage() {
                         ? `${stats.gatewaySummary.enabledCount} Live`
                         : 'Setup Required'
                     }
-                    statusTone={
-                      stats.gatewaySummary.enabledCount > 0 ? 'text-emerald-400' : 'text-amber-400'
-                    }
+                    variant="teal"
                     onClick={() => setCurrentView('gateways')}
                   />
                 </div>
               </div>
             </div>
 
-            {/* Recent Vendors & Live Approval Status Table */}
-            <div className="rounded-xl bg-[#111827] border border-slate-800 overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-slate-800 bg-[#0B1120]/60 flex items-center justify-between gap-3">
-                <h2 className="text-sm font-semibold text-slate-100">
+            {/* Recent Vendors & Live Approval Status 3D Table Plate */}
+            <div className="rounded-[26px] bg-gradient-to-b from-white via-[#F6FEFA] to-[#ECFDF5] dark:from-[#0f2620] dark:to-[#0f172a] border-[3px] border-b-[7px] border-[#10B981] dark:border-[#34D399] shadow-[0_7px_0_#047857,0_16px_26px_rgba(5,150,105,0.14),inset_0_2px_0_rgba(255,255,255,0.95)] dark:shadow-[0_7px_0_#0F172A] overflow-hidden">
+              <div className="px-5 py-3.5 border-b-2 border-[#A7F3D0] dark:border-slate-700/80 bg-gradient-to-r from-[#059669] via-[#10B981] to-[#0284C7] text-white flex items-center justify-between gap-3">
+                <h2 className="text-sm font-black uppercase tracking-wide">
                   Recent Vendors — Live Approval &amp; Plan Status
                 </h2>
                 <Button
                   type="button"
                   size="sm"
-                  variant="outline"
                   onClick={() => setCurrentView('vendors')}
-                  className="h-8 px-3 border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs"
+                  className="h-8 px-3.5 rounded-xl bg-white text-[#065F46] hover:bg-emerald-50 border-2 border-[#065F46] shadow-[0_2px_0_#065F46] text-xs font-extrabold whitespace-nowrap"
                 >
                   View All ({stats.totalVendors})
                 </Button>
               </div>
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto bg-white/90 dark:bg-slate-950/60">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-slate-800 text-xs font-medium text-slate-400 bg-[#0B1120]/40">
+                    <tr className="border-b-2 border-[#D1FAE5] dark:border-slate-800 text-xs font-black uppercase tracking-wide text-[#065F46] dark:text-emerald-300 bg-[#ECFDF5]/80 dark:bg-slate-900/70">
                       <th className="px-5 py-3">Vendor</th>
                       <th className="px-5 py-3">Email</th>
                       <th className="px-5 py-3">Approval Status</th>
                       <th className="px-5 py-3">Subscription Plan</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800/80 text-sm">
+                  <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800/80 text-sm">
                     {(vendors || []).slice(0, 6).map((v: any) => {
                       const approval = resolveVendorApprovalStatus(v);
                       return (
@@ -1662,28 +1760,30 @@ export default function AdminPage() {
                           onClick={() =>
                             setCurrentView(approval === 'Pending' ? 'approvals' : 'vendors')
                           }
-                          className="hover:bg-slate-800/40 cursor-pointer transition-colors"
+                          className="hover:bg-[#EFF6FF]/80 dark:hover:bg-slate-800/50 cursor-pointer transition-colors"
                         >
-                          <td className="px-5 py-3 font-medium text-slate-100">
+                          <td className="px-5 py-3 font-extrabold text-[#0F172A] dark:text-slate-100">
                             {v.businessDetails?.name || v.displayName || 'Unnamed Vendor'}
                           </td>
-                          <td className="px-5 py-3 text-xs text-slate-400">{v.email || '—'}</td>
+                          <td className="px-5 py-3 text-xs font-semibold text-[#475569] dark:text-slate-400">
+                            {v.email || '—'}
+                          </td>
                           <td className="px-5 py-3">
                             {approval === 'Approved' ? (
-                              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-400">
+                              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#047857] dark:text-emerald-400">
                                 <CheckCircle2 className="w-3.5 h-3.5" /> Approved
                               </span>
                             ) : approval === 'Pending' ? (
-                              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-400">
+                              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#B45309] dark:text-amber-400">
                                 <Clock className="w-3.5 h-3.5" /> Pending
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-rose-400">
+                              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#BE123C] dark:text-rose-400">
                                 <XCircle className="w-3.5 h-3.5" /> {approval}
                               </span>
                             )}
                           </td>
-                          <td className="px-5 py-3 text-xs text-slate-300">
+                          <td className="px-5 py-3 text-xs font-bold text-[#1E3A8A] dark:text-sky-300">
                             {v.subscription?.planName || 'Free / None'}
                           </td>
                         </tr>
@@ -1691,7 +1791,10 @@ export default function AdminPage() {
                     })}
                     {(vendors || []).length === 0 && (
                       <tr>
-                        <td colSpan={4} className="px-5 py-10 text-center text-xs text-slate-500">
+                        <td
+                          colSpan={4}
+                          className="px-5 py-10 text-center text-xs font-semibold text-muted-foreground"
+                        >
                           {isPrimaryDataLoading
                             ? 'Loading live vendor accounts...'
                             : 'No vendor accounts registered yet.'}
@@ -1709,65 +1812,159 @@ export default function AdminPage() {
   };
 
   return (
-    <div className="flex h-screen w-full bg-[#090E1A] overflow-hidden text-slate-100">
-      <AdminSidebar
-        activeView={currentView}
-        onViewChange={setCurrentView}
-        liveStatus={liveStatus}
-        liveSummary={liveSummary}
-      />
-      <div className="flex-1 flex flex-col min-w-0 relative">
-        <AdminHeader
-          adminProfile={{
-            name: user?.displayName || 'Super Admin',
-            email: user?.email || serverAuthStatus.sessionEmail || adminEmail,
-            role: 'Super Admin',
-          }}
+    <AdminAccessProvider canReadAdminFirestore={canReadAdminFirestore}>
+      <div className="flex h-screen w-full bg-[radial-gradient(circle_at_12%_12%,rgba(125,211,252,0.52),transparent_48%),radial-gradient(circle_at_88%_88%,rgba(249,168,212,0.36),transparent_52%),linear-gradient(135deg,#BAE6FD_0%,#E0F2FE_48%,#F3FAFF_74%,#FCE7F3_100%)] dark:bg-[radial-gradient(circle_at_15%_12%,rgba(56,189,248,0.16),transparent_46%),radial-gradient(circle_at_88%_88%,rgba(236,72,153,0.14),transparent_48%),linear-gradient(135deg,#071120_0%,#0B172A_55%,#161026_100%)] overflow-hidden text-foreground transition-colors duration-200">
+        <AdminSidebar
           activeView={currentView}
-          pendingApprovalsCount={stats.pendingApprovals}
-          onNavigate={setCurrentView}
+          onViewChange={setCurrentView}
+          liveStatus={liveStatus}
+          liveSummary={liveSummary}
         />
-        <main className="flex-1 overflow-hidden relative bg-[#090E1A]">
-          <ScrollArea className="h-full no-scrollbar">
-            <div className="p-5 sm:p-8 max-w-[1440px] mx-auto min-h-full">
-              {renderView()}
-            </div>
-          </ScrollArea>
-        </main>
+        <div className="flex-1 flex flex-col min-w-0 relative">
+          <AdminHeader
+            adminProfile={{
+              name: user?.displayName || 'Super Admin',
+              email: user?.email || serverAuthStatus.sessionEmail || adminEmail,
+              role: 'Super Admin',
+            }}
+            activeView={currentView}
+            pendingApprovalsCount={stats.pendingApprovals}
+            onNavigate={setCurrentView}
+          />
+          <main className="flex-1 overflow-hidden relative bg-[radial-gradient(circle_at_18%_14%,rgba(186,230,253,0.75),transparent_50%),radial-gradient(circle_at_84%_84%,rgba(251,207,232,0.48),transparent_52%),linear-gradient(150deg,#C8EBFF_0%,#E0F2FE_45%,#F2F9FF_72%,#FCE7F3_100%)] dark:bg-[radial-gradient(circle_at_18%_14%,rgba(56,189,248,0.14),transparent_46%),radial-gradient(circle_at_85%_85%,rgba(236,72,153,0.13),transparent_48%),linear-gradient(150deg,#071120_0%,#0B172A_55%,#161026_100%)] transition-colors duration-200">
+            <ScrollArea className="h-full no-scrollbar">
+              <div className="p-4 sm:p-6 lg:p-7 max-w-[1440px] mx-auto min-h-full">
+                <div className="rounded-[30px] bg-[radial-gradient(circle_at_10%_8%,rgba(255,255,255,0.92),transparent_46%),radial-gradient(circle_at_92%_90%,rgba(249,168,212,0.34),transparent_50%),linear-gradient(145deg,#E0F2FE_0%,#F0F9FF_46%,#F7FBFF_74%,#FDF2F8_100%)] dark:bg-[radial-gradient(circle_at_10%_8%,rgba(56,189,248,0.12),transparent_46%),radial-gradient(circle_at_92%_90%,rgba(236,72,153,0.12),transparent_48%),linear-gradient(145deg,#0F1C32_0%,#0B1424_58%,#161024_100%)] border-[4px] border-[#7DD3FC] dark:border-[#1E3A5F] shadow-[0_10px_0_#38BDF8,0_24px_42px_rgba(2,132,199,0.18),inset_0_3px_0_rgba(255,255,255,0.95)] dark:shadow-[0_10px_0_#050B14,0_24px_42px_rgba(0,0,0,0.55)] p-4 sm:p-6 space-y-5 transition-colors duration-200">
+                  {!canReadAdminFirestore && (
+                    <div className="rounded-[22px] bg-gradient-to-b from-[#FFFBEB] to-[#FEF3C7] dark:from-[#3d2a12] dark:to-[#291b0a] border-[3px] border-b-[6px] border-[#F59E0B] border-b-[#B45309] shadow-[0_5px_0_#B45309] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 text-left">
+                        <div className="w-10 h-10 rounded-xl bg-white dark:bg-amber-900/50 border-2 border-[#D97706] flex items-center justify-center shrink-0">
+                          <ShieldCheck className="w-5 h-5 text-[#D97706] dark:text-amber-300" />
+                        </div>
+                        <div className="text-xs">
+                          <p className="font-black text-[#78350F] dark:text-amber-200">
+                            Admin Password Session Active — Connect Google Admin for Live Cloud Firestore Sync
+                          </p>
+                          <p className="text-[#92400E] dark:text-amber-300/80 font-semibold mt-0.5">
+                            Server APIs (Vendor Referral Bridge, Instagram Sync) are active now. Connect {adminEmail} to read &amp; save live Firestore collections (Jobs, Shop Training, Applicants, Vendors, Gateways).
+                          </p>
+                        </div>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={isAdminAuthBusy}
+                        onClick={handleAdminGoogleSignIn}
+                        className="h-10 px-4 rounded-xl bg-gradient-to-b from-[#F59E0B] to-[#D97706] hover:brightness-105 text-white border-2 border-[#78350F] border-b-[4px] shadow-[0_3px_0_#78350F] active:translate-y-[2px] active:shadow-none font-black text-xs shrink-0"
+                      >
+                        {isAdminAuthBusy ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
+                        ) : (
+                          <ShieldCheck className="w-3.5 h-3.5 mr-1.5" />
+                        )}
+                        Connect Google Admin
+                      </Button>
+                    </div>
+                  )}
+                  {renderView()}
+                </div>
+              </div>
+            </ScrollArea>
+          </main>
+        </div>
       </div>
-    </div>
+    </AdminAccessProvider>
   );
 }
+
+type AdminPattiColor = 'blue' | 'emerald' | 'amber' | 'violet' | 'rose' | 'teal';
+
+const ADMIN_KPI_3D_STYLES: Record<
+  AdminPattiColor,
+  { card: string; iconBg: string; value: string; sub: string }
+> = {
+  blue: {
+    card: 'bg-gradient-to-b from-white via-[#EFF6FF] to-[#DBEAFE] border-[#2563EB] border-b-[#1E3A8A] shadow-[0_6px_0_#1E3A8A,0_12px_20px_rgba(29,78,216,0.18),inset_0_2px_0_rgba(255,255,255,0.95)] dark:from-[#172540] dark:to-[#0f172a] dark:border-[#38BDF8] dark:border-b-[#0284C7]',
+    iconBg: 'bg-gradient-to-r from-[#1D4ED8] to-[#2563EB] text-[#FACC15] border-[#1E3A8A]',
+    value: 'text-[#1D4ED8] dark:text-sky-300',
+    sub: 'text-[#1E3A8A]/80 dark:text-sky-200/80',
+  },
+  emerald: {
+    card: 'bg-gradient-to-b from-white via-[#ECFDF5] to-[#D1FAE5] border-[#059669] border-b-[#065F46] shadow-[0_6px_0_#065F46,0_12px_20px_rgba(5,150,105,0.18),inset_0_2px_0_rgba(255,255,255,0.95)] dark:from-[#0d261e] dark:to-[#071a14] dark:border-[#34D399] dark:border-b-[#059669]',
+    iconBg: 'bg-gradient-to-r from-[#059669] to-[#10B981] text-[#FEF08A] border-[#065F46]',
+    value: 'text-[#047857] dark:text-emerald-300',
+    sub: 'text-[#065F46]/80 dark:text-emerald-200/80',
+  },
+  amber: {
+    card: 'bg-gradient-to-b from-white via-[#FFFBEB] to-[#FEF3C7] border-[#F59E0B] border-b-[#B45309] shadow-[0_6px_0_#B45309,0_12px_20px_rgba(217,119,6,0.18),inset_0_2px_0_rgba(255,255,255,0.95)] dark:from-[#3d2a12] dark:to-[#291b0a] dark:border-[#FBBF24] dark:border-b-[#D97706]',
+    iconBg: 'bg-gradient-to-r from-[#D97706] to-[#F59E0B] text-white border-[#92400E]',
+    value: 'text-[#B45309] dark:text-amber-300',
+    sub: 'text-[#78350F]/80 dark:text-amber-200/80',
+  },
+  violet: {
+    card: 'bg-gradient-to-b from-white via-[#F5F3FF] to-[#EDE9FE] border-[#7C3AED] border-b-[#5B21B6] shadow-[0_6px_0_#5B21B6,0_12px_20px_rgba(124,58,237,0.18),inset_0_2px_0_rgba(255,255,255,0.95)] dark:from-[#2c1f4d] dark:to-[#1e1538] dark:border-[#A78BFA] dark:border-b-[#7C3AED]',
+    iconBg: 'bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-[#FACC15] border-[#5B21B6]',
+    value: 'text-[#6D28D9] dark:text-violet-300',
+    sub: 'text-[#4C1D95]/80 dark:text-violet-200/80',
+  },
+  rose: {
+    card: 'bg-gradient-to-b from-white via-[#FFF1F2] to-[#FFE4E6] border-[#E11D48] border-b-[#9F1239] shadow-[0_6px_0_#9F1239,0_12px_20px_rgba(225,29,72,0.18),inset_0_2px_0_rgba(255,255,255,0.95)] dark:from-[#3f1827] dark:to-[#2b121b] dark:border-[#FB7185] dark:border-b-[#E11D48]',
+    iconBg: 'bg-gradient-to-r from-[#E11D48] to-[#F97316] text-[#FEF08A] border-[#9F1239]',
+    value: 'text-[#BE123C] dark:text-rose-300',
+    sub: 'text-[#881337]/80 dark:text-rose-200/80',
+  },
+  teal: {
+    card: 'bg-gradient-to-b from-white via-[#F0FDFA] to-[#CCFBF1] border-[#0D9488] border-b-[#115E59] shadow-[0_6px_0_#115E59,0_12px_20px_rgba(13,148,136,0.18),inset_0_2px_0_rgba(255,255,255,0.95)] dark:from-[#123836] dark:to-[#0c2625] dark:border-[#2DD4BF] dark:border-b-[#0D9488]',
+    iconBg: 'bg-gradient-to-r from-[#0D9488] to-[#0284C7] text-[#FEF08A] border-[#115E59]',
+    value: 'text-[#0F766E] dark:text-teal-300',
+    sub: 'text-[#134E4A]/80 dark:text-teal-200/80',
+  },
+};
 
 function DashboardKpi({
   label,
   value,
   sub,
   icon: Icon,
-  tone,
+  variant,
   onClick,
 }: {
   label: string;
   value: string | number;
   sub: string;
   icon: React.ComponentType<{ className?: string }>;
-  tone: string;
+  variant: AdminPattiColor;
   onClick: () => void;
 }) {
+  const style = ADMIN_KPI_3D_STYLES[variant];
   return (
     <button
       type="button"
       onClick={onClick}
-      className="rounded-xl bg-[#111827] border border-slate-800 hover:border-blue-500/50 p-4 text-left transition-colors group"
+      className={cn(
+        'rounded-[22px] border-[3px] border-b-[7px] p-4 text-left hover:-translate-y-1 active:translate-y-[4px] active:shadow-none transition-all duration-150 group flex flex-col justify-between min-h-[126px]',
+        style.card
+      )}
     >
-      <div className="flex items-center justify-between text-xs text-slate-400">
-        <span className="truncate">{label}</span>
-        <Icon className="w-4 h-4 text-slate-500 group-hover:text-blue-400 shrink-0 transition-colors" />
+      <div className="flex items-start justify-between gap-2">
+        <span className="text-[11px] font-black uppercase tracking-wider text-[#0F172A]/80 dark:text-slate-200 truncate">
+          {label}
+        </span>
+        <div
+          className={cn(
+            'w-9 h-9 rounded-full border-2 shadow-[0_3px_0_rgba(15,23,42,0.28)] flex items-center justify-center shrink-0',
+            style.iconBg
+          )}
+        >
+          <Icon className="w-4 h-4 stroke-[2.5]" />
+        </div>
       </div>
-      <p className={cn('text-2xl font-semibold font-mono tabular-nums mt-2 truncate', tone)}>
-        {value}
-      </p>
-      <p className="text-[11px] text-slate-500 mt-1 truncate">{sub}</p>
+      <div>
+        <p className={cn('text-2xl font-black font-mono tabular-nums mt-1.5 truncate', style.value)}>
+          {value}
+        </p>
+        <p className={cn('text-[11px] font-bold mt-1 truncate', style.sub)}>{sub}</p>
+      </div>
     </button>
   );
 }
@@ -1777,32 +1974,41 @@ function ConnectedRow({
   title,
   detail,
   statusLabel,
-  statusTone,
+  variant,
   onClick,
 }: {
   icon: React.ComponentType<{ className?: string }>;
   title: string;
   detail: string;
   statusLabel: string;
-  statusTone: string;
+  variant: AdminPattiColor;
   onClick: () => void;
 }) {
+  const style = ADMIN_KPI_3D_STYLES[variant];
   return (
     <button
       type="button"
       onClick={onClick}
-      className="w-full px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-800/40 transition-colors text-left"
+      className={cn(
+        'w-full px-3.5 py-3 rounded-[18px] border-2 border-b-[5px] flex items-center justify-between gap-3 hover:-translate-y-0.5 active:translate-y-[3px] active:shadow-none transition-all duration-150 text-left',
+        style.card
+      )}
     >
       <div className="flex items-center gap-3 min-w-0">
-        <div className="w-8 h-8 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center shrink-0">
-          <Icon className="w-4 h-4 text-slate-400" />
+        <div
+          className={cn(
+            'w-9 h-9 rounded-full border-2 shadow-[0_2px_0_rgba(15,23,42,0.25)] flex items-center justify-center shrink-0',
+            style.iconBg
+          )}
+        >
+          <Icon className="w-4 h-4 stroke-[2.5]" />
         </div>
         <div className="min-w-0">
-          <p className="text-sm font-medium text-slate-100 truncate">{title}</p>
-          <p className="text-xs text-slate-400 truncate mt-0.5">{detail}</p>
+          <p className="text-sm font-black text-[#0F172A] dark:text-white truncate">{title}</p>
+          <p className={cn('text-xs font-semibold truncate mt-0.5', style.sub)}>{detail}</p>
         </div>
       </div>
-      <span className={cn('text-xs font-medium font-mono whitespace-nowrap shrink-0', statusTone)}>
+      <span className={cn('text-xs font-black font-mono tabular-nums whitespace-nowrap shrink-0', style.value)}>
         {statusLabel}
       </span>
     </button>

@@ -533,7 +533,7 @@ export function GlobalSearchModal() {
           groupLabel: 'Vendor',
           keywords: `${rv.shopName} ${rv.vendorName} ${rv.referralId} ${rv.city || ''} vendor referral`,
           icon: Store,
-          onSelect: () => openWorkspaceTarget('Job House'),
+          onSelect: () => openWorkspaceTarget('Settings'),
         });
       });
 

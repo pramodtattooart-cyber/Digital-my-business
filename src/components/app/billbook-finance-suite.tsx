@@ -26,6 +26,13 @@ import {
   Zap,
   ShoppingCart,
   TrendingDown,
+  Phone,
+  Store,
+  Truck,
+  Box,
+  FileText,
+  CheckCircle2,
+  Share2,
 } from 'lucide-react';
 import { useAppState } from '@/context/app-state-provider';
 import { useFirebase, useCollection, useMemoFirebase } from '@/firebase';
@@ -46,12 +53,25 @@ import {
   buildClientContactId,
   upsertLocalContact,
 } from '@/lib/client-wallet-sync';
+import { resolvePosterList } from './multi-poster-banner';
+import {
+  ProInvoiceStudio,
+  type ProDesignerConfig,
+  type ProInvoiceBill,
+} from './pro-invoice-studio';
 
 export type BillItemRow = {
   id: string;
   desc: string;
+  extraDesc?: string;
   qty: number;
   rate: number;
+  hsn?: string;
+  sku?: string;
+  size?: string;
+  unit?: string;
+  discPct?: number;
+  taxPct?: number;
 };
 
 export type UnifiedBillRecord = {
@@ -65,8 +85,16 @@ export type UnifiedBillRecord = {
   items: BillItemRow[];
   discMode: 'flat' | 'pct';
   discVal: number;
+  travelCharge: number;
+  packingCharge: number;
   gstPct: number;
   advance: number;
+  artistName?: string;
+  termsNote?: string;
+  notesTitle?: string;
+  statusOverride?: 'AUTO' | 'PAID' | 'PARTIAL' | 'UNPAID';
+  upiId?: string;
+  showQr?: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -102,27 +130,99 @@ function formatINR(n: number): string {
   return `₹${Math.round(num).toLocaleString('en-IN')}`;
 }
 
+function formatINRDec(n: number): string {
+  const num = Number.isFinite(n) ? n : 0;
+  return `₹${num.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function formatDisplayDate(iso: string): string {
+  if (!iso) return '';
+  const parsed = new Date(`${iso}T00:00:00`);
+  if (Number.isNaN(parsed.getTime())) return iso;
+  return parsed.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function renderFormattedTerms(raw?: string): React.ReactNode {
+  const text = (raw || '').trim();
+  if (!text) return null;
+  const lines = text.split(/\r?\n/);
+  return (
+    <div className="space-y-1 text-[11px] sm:text-xs font-bold leading-snug text-[#111111]">
+      {lines.map((line, idx) => {
+        const trimmed = line.trim();
+        if (!trimmed) return <div key={idx} className="h-1.5" />;
+        if (trimmed.startsWith('###')) {
+          return (
+            <p key={idx} className="font-black text-xs text-[#111111] pt-1">
+              {trimmed.replace(/^###\s*/, '')}
+            </p>
+          );
+        }
+        if (trimmed.startsWith('##')) {
+          return (
+            <p key={idx} className="font-black text-xs uppercase tracking-wide text-[#111111] pt-1">
+              {trimmed.replace(/^##\s*/, '')}
+            </p>
+          );
+        }
+        if (trimmed.startsWith('* ') || trimmed.startsWith('- ')) {
+          return (
+            <p key={idx} className="pl-3 relative text-[#1e293b]">
+              <span className="absolute left-0 top-0 font-black">•</span>
+              {trimmed.slice(2)}
+            </p>
+          );
+        }
+        return (
+          <p key={idx} className="text-[#1e293b]">
+            {trimmed}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
 function calcBillMath(b: {
   items?: BillItemRow[];
   discMode?: 'flat' | 'pct';
   discVal?: number;
+  travelCharge?: number;
+  packingCharge?: number;
   gstPct?: number;
   advance?: number;
 }) {
-  const subtotal = (b.items || []).reduce(
-    (sum, it) => sum + (Number(it.qty) || 0) * (Number(it.rate) || 0),
-    0
-  );
+  const subtotal = (b.items || []).reduce((sum, it) => {
+    const base = (Number(it.qty) || 0) * (Number(it.rate) || 0);
+    const afterDisc = base * (1 - (Math.min(100, Math.max(0, Number(it.discPct) || 0)) / 100));
+    const afterTax = afterDisc * (1 + (Math.max(0, Number(it.taxPct) || 0) / 100));
+    return sum + afterTax;
+  }, 0);
   const disc =
     b.discMode === 'pct'
       ? subtotal * (Math.min(100, Math.max(0, Number(b.discVal) || 0)) / 100)
       : Math.max(0, Number(b.discVal) || 0);
   const taxable = Math.max(0, subtotal - disc);
-  const gstAmt = Math.round(taxable * ((Number(b.gstPct) || 0) / 100));
-  const grandTotal = Math.round(taxable + gstAmt);
+  const travelCharge = Math.max(0, Number(b.travelCharge) || 0);
+  const packingCharge = Math.max(0, Number(b.packingCharge) || 0);
+  const extraChargesTotal = travelCharge + packingCharge;
+  const gstPct = Math.max(0, Number(b.gstPct) || 0);
+  const gstAmt = Math.round((taxable + extraChargesTotal) * (gstPct / 100));
+  const grandTotal = Math.round(taxable + extraChargesTotal + gstAmt);
   const advance = Math.max(0, Number(b.advance) || 0);
   const balance = Math.max(0, grandTotal - advance);
-  return { subtotal, disc, taxable, gstAmt, grandTotal, advance, balance };
+  return {
+    subtotal,
+    disc,
+    taxable,
+    travelCharge,
+    packingCharge,
+    extraChargesTotal,
+    gstAmt,
+    grandTotal,
+    advance,
+    balance,
+  };
 }
 
 function toIsoDateString(raw: any): string {
@@ -151,16 +251,25 @@ function normalizeBill(raw: any): UnifiedBillRecord {
     items = raw.items.map((it: any, idx: number) => ({
       id: String(it?.id || `it_${idx}`),
       desc: String(it?.desc || it?.description || it?.name || 'Service'),
+      extraDesc: typeof it?.extraDesc === 'string' ? it.extraDesc : '',
       qty: Math.max(1, Number(it?.qty ?? it?.quantity ?? 1) || 1),
       rate: Math.max(0, Number(it?.rate ?? it?.price ?? it?.amount ?? 0) || 0),
+      hsn: typeof it?.hsn === 'string' ? it.hsn : '',
+      sku: typeof it?.sku === 'string' ? it.sku : '',
+      size: typeof it?.size === 'string' ? it.size : '',
+      unit: typeof it?.unit === 'string' ? it.unit : '',
+      discPct: Number(it?.discPct) || 0,
+      taxPct: Number(it?.taxPct) || 0,
     }));
   } else {
     const fallbackTotal = Number(raw?.grandTotal ?? raw?.totalAmount ?? raw?.total ?? raw?.amount ?? 0) || 0;
-    items = [{ id: 'it_0', desc: String(raw?.title || 'Service / Item'), qty: 1, rate: fallbackTotal }];
+    items = [{ id: 'it_0', desc: String(raw?.title || 'Service / Item'), extraDesc: '', qty: 1, rate: fallbackTotal }];
   }
 
   const discMode: 'flat' | 'pct' = raw?.discMode === 'pct' ? 'pct' : 'flat';
   const discVal = Number(raw?.discVal ?? raw?.discount ?? 0) || 0;
+  const travelCharge = Number(raw?.travelCharge ?? raw?.travellingCharge ?? 0) || 0;
+  const packingCharge = Number(raw?.packingCharge ?? raw?.extraPackingCharge ?? 0) || 0;
   const gstPct = Number(raw?.gstPct ?? raw?.gstRate ?? raw?.taxRate ?? 0) || 0;
   const advance = Number(raw?.advance ?? raw?.advancePaid ?? raw?.paidAmount ?? 0) || 0;
 
@@ -175,8 +284,19 @@ function normalizeBill(raw: any): UnifiedBillRecord {
     items,
     discMode,
     discVal,
+    travelCharge,
+    packingCharge,
     gstPct,
     advance,
+    artistName: typeof raw?.artistName === 'string' ? raw.artistName : '',
+    termsNote: typeof raw?.termsNote === 'string' ? raw.termsNote : undefined,
+    notesTitle: typeof raw?.notesTitle === 'string' ? raw.notesTitle : undefined,
+    statusOverride:
+      raw?.statusOverride === 'PAID' || raw?.statusOverride === 'PARTIAL' || raw?.statusOverride === 'UNPAID'
+        ? raw.statusOverride
+        : 'AUTO',
+    upiId: typeof raw?.upiId === 'string' ? raw.upiId : undefined,
+    showQr: typeof raw?.showQr === 'boolean' ? raw.showQr : undefined,
     createdAt:
       typeof raw?.createdAt === 'string'
         ? raw.createdAt
@@ -218,11 +338,14 @@ function createSampleBills(): UnifiedBillRecord[] {
       clientName: 'Chandan Rai',
       phone: '7501831023',
       address: 'Bhuleshwar, Mumbai',
-      items: [{ id: 's1', desc: 'Custom Design Package', qty: 1, rate: 2000 }],
+      items: [{ id: 's1', desc: 'Custom Design Package', extraDesc: '', qty: 1, rate: 2000 }],
       discMode: 'flat',
       discVal: 0,
+      travelCharge: 0,
+      packingCharge: 0,
       gstPct: 18,
       advance: 2360,
+      artistName: '',
       createdAt: now,
       updatedAt: now,
     },
@@ -234,11 +357,14 @@ function createSampleBills(): UnifiedBillRecord[] {
       clientName: 'Divya',
       phone: '8169956654',
       address: 'Goregaon West, Mumbai',
-      items: [{ id: 's2', desc: 'Minimal Art Session', qty: 1, rate: 1000 }],
+      items: [{ id: 's2', desc: 'Minimal Art Session', extraDesc: '', qty: 1, rate: 1000 }],
       discMode: 'flat',
       discVal: 0,
+      travelCharge: 0,
+      packingCharge: 0,
       gstPct: 12,
       advance: 1120,
+      artistName: '',
       createdAt: now,
       updatedAt: now,
     },
@@ -250,11 +376,14 @@ function createSampleBills(): UnifiedBillRecord[] {
       clientName: 'Jairaj',
       phone: '9108785938',
       address: 'Andheri East, Mumbai',
-      items: [{ id: 's3', desc: 'Studio Consultation', qty: 1, rate: 1500 }],
+      items: [{ id: 's3', desc: 'Studio Consultation', extraDesc: '', qty: 1, rate: 1500 }],
       discMode: 'flat',
       discVal: 0,
+      travelCharge: 0,
+      packingCharge: 0,
       gstPct: 0,
       advance: 1500,
+      artistName: '',
       createdAt: now,
       updatedAt: now,
     },
@@ -293,7 +422,7 @@ export default function BillBookFinanceSuite({
   initialView = 'billbook',
 }: BillBookFinanceSuiteProps) {
   const { toast } = useToast();
-  const { setHomeScreen, businessDetails, currentUser, isGuestMode } = useAppState();
+  const { setHomeScreen, businessDetails, setBusinessDetails, currentUser, activeOperator, isGuestMode } = useAppState();
   const { firestore, user, areServicesAvailable } = useFirebase();
 
   const effectiveUid = user?.uid || (!currentUser?.isGuest ? currentUser?.uid : null) || null;
@@ -443,13 +572,59 @@ export default function BillBookFinanceSuite({
   const [clientPhone, setClientPhone] = useState('');
   const [clientAddr, setClientAddr] = useState('');
   const [items, setItems] = useState<BillItemRow[]>([
-    { id: 'row_1', desc: 'Custom Service', qty: 1, rate: 1000 },
+    { id: 'row_1', desc: 'Custom Service', extraDesc: '', qty: 1, rate: 1000 },
   ]);
   const [discMode, setDiscMode] = useState<'flat' | 'pct'>('flat');
   const [discVal, setDiscVal] = useState<number>(0);
+  const [travelCharge, setTravelCharge] = useState<number>(0);
+  const [packingCharge, setPackingCharge] = useState<number>(0);
   const [gstPct, setGstPct] = useState<number>(18);
   const [advance, setAdvance] = useState<number>(0);
+  const [artistName, setArtistName] = useState<string>('');
+  const [termsNote, setTermsNote] = useState<string>('');
   const [isSavingBill, setIsSavingBill] = useState(false);
+
+  // Synced Vendor Profile flag for Extra Item Description Box ON/OFF
+  const showItemDescriptionBox = Boolean(businessDetails?.billSettings?.showItemDescriptionBox);
+  const handleToggleItemDescriptionBox = async () => {
+    const nextVal = !showItemDescriptionBox;
+    const nextBillSettings = {
+      ...(businessDetails?.billSettings || {}),
+      showItemDescriptionBox: nextVal,
+    };
+    const nextBusinessDetails = {
+      ...businessDetails,
+      billSettings: nextBillSettings,
+    };
+    setBusinessDetails(nextBusinessDetails);
+    try {
+      if (isGuestMode) {
+        window.localStorage.setItem('dmb_guest_business_details', JSON.stringify(nextBusinessDetails));
+      } else if (useCloud && firestore && effectiveUid) {
+        await setDoc(
+          doc(firestore, 'users', effectiveUid),
+          {
+            businessDetails: {
+              billSettings: {
+                showItemDescriptionBox: nextVal,
+              },
+            },
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
+      }
+      toast({
+        title: nextVal ? 'Extra Description Box: ON ✓' : 'Extra Description Box: OFF',
+        description: nextVal
+          ? 'Ab har item ke niche extra description box dikhega.'
+          : 'Extra description box ab bill form se chhupa diya gaya hai.',
+      });
+    } catch (err) {
+      console.error('Toggle item description box error:', err);
+      toast({ variant: 'destructive', title: 'Could not save toggle setting' });
+    }
+  };
 
   // Finance Expense Form State
   const [expAmount, setExpAmount] = useState('');
@@ -460,8 +635,8 @@ export default function BillBookFinanceSuite({
   const [isSavingExp, setIsSavingExp] = useState(false);
 
   const formMath = useMemo(
-    () => calcBillMath({ items, discMode, discVal, gstPct, advance }),
-    [items, discMode, discVal, gstPct, advance]
+    () => calcBillMath({ items, discMode, discVal, travelCharge, packingCharge, gstPct, advance }),
+    [items, discMode, discVal, travelCharge, packingCharge, gstPct, advance]
   );
 
   // Aggregate KPIs across Bill Book & Finance Book
@@ -574,18 +749,27 @@ export default function BillBookFinanceSuite({
 
   // Open Create New Bill
   const openNewBill = () => {
+    const prefix = (businessDetails?.billSettings?.prefix || 'BILL-').replace(/^#/, '');
     setEditingDocId(null);
-    setBillNo(`BILL-${Math.floor(100000 + Math.random() * 899999)}`);
+    setBillNo(`${prefix}${Math.floor(100000 + Math.random() * 899999)}`);
     setBillDate(new Date().toISOString().split('T')[0]);
     setBillHub(hubOptions[0] || DEFAULT_HUBS[0]);
     setClientName('');
     setClientPhone('');
     setClientAddr('');
-    setItems([{ id: `row_${Date.now()}`, desc: 'Custom Service', qty: 1, rate: 1000 }]);
+    setItems([{ id: `row_${Date.now()}`, desc: 'Custom Service', extraDesc: '', qty: 1, rate: 1000 }]);
     setDiscMode('flat');
     setDiscVal(0);
-    setGstPct(18);
+    setTravelCharge(0);
+    setPackingCharge(0);
+    setGstPct(businessDetails?.tax?.enabled ? (Number(businessDetails.tax.cgst || 0) + Number(businessDetails.tax.sgst || 0) || 18) : 0);
     setAdvance(0);
+    setArtistName(activeOperator?.name || businessDetails?.ownerName || '');
+    setTermsNote(
+      businessDetails?.billSettings?.defaultNotesEnabled !== false
+        ? businessDetails?.billSettings?.terms || ''
+        : ''
+    );
     setActiveView('create');
   };
 
@@ -600,20 +784,24 @@ export default function BillBookFinanceSuite({
     setClientAddr(b.address);
     setItems(
       b.items.length > 0
-        ? b.items.map((it) => ({ ...it }))
-        : [{ id: `row_${Date.now()}`, desc: 'Service', qty: 1, rate: 0 }]
+        ? b.items.map((it) => ({ ...it, extraDesc: it.extraDesc || '' }))
+        : [{ id: `row_${Date.now()}`, desc: 'Service', extraDesc: '', qty: 1, rate: 0 }]
     );
     setDiscMode(b.discMode);
     setDiscVal(b.discVal);
+    setTravelCharge(b.travelCharge || 0);
+    setPackingCharge(b.packingCharge || 0);
     setGstPct(b.gstPct);
     setAdvance(b.advance);
+    setArtistName(b.artistName || '');
+    setTermsNote(b.termsNote ?? businessDetails?.billSettings?.terms ?? '');
     setActiveView('create');
   };
 
   const handleAddRow = () => {
     setItems((prev) => [
       ...prev,
-      { id: `row_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`, desc: '', qty: 1, rate: 0 },
+      { id: `row_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`, desc: '', extraDesc: '', qty: 1, rate: 0 },
     ]);
   };
 
@@ -634,10 +822,11 @@ export default function BillBookFinanceSuite({
     const cleanItems = items.map((it) => ({
       id: it.id,
       desc: it.desc.trim() || 'Service',
+      extraDesc: (it.extraDesc || '').trim().slice(0, 500),
       qty: Math.max(1, Number(it.qty) || 1),
       rate: Math.max(0, Number(it.rate) || 0),
     }));
-    const m = calcBillMath({ items: cleanItems, discMode, discVal, gstPct, advance });
+    const m = calcBillMath({ items: cleanItems, discMode, discVal, travelCharge, packingCharge, gstPct, advance });
     const nowIso = new Date().toISOString();
     const cleanBillNo = (billNo.trim() || `BILL-${Math.floor(100000 + Math.random() * 899999)}`).replace(/^#/, '');
     const docId = (editingDocId || cleanBillNo).replace(/[^a-zA-Z0-9_\-\.]/g, '_').slice(0, 120);
@@ -653,8 +842,12 @@ export default function BillBookFinanceSuite({
       items: cleanItems,
       discMode,
       discVal: Math.max(0, Number(discVal) || 0),
+      travelCharge: m.travelCharge,
+      packingCharge: m.packingCharge,
       gstPct: Math.max(0, Number(gstPct) || 0),
       advance: m.advance,
+      artistName: artistName.trim().slice(0, 100),
+      termsNote: termsNote.trim().slice(0, 3000),
       createdAt: editingDocId ? bills.find((b) => b.id === editingDocId)?.createdAt || nowIso : nowIso,
       updatedAt: nowIso,
     };
@@ -673,6 +866,8 @@ export default function BillBookFinanceSuite({
       branch: record.hub,
       subtotal: m.subtotal,
       discountAmount: m.disc,
+      travellingCharge: m.travelCharge,
+      extraPackingCharge: m.packingCharge,
       gstAmount: m.gstAmt,
       grandTotal: m.grandTotal,
       totalAmount: m.grandTotal,
@@ -778,7 +973,8 @@ export default function BillBookFinanceSuite({
           : 'Bill Saved & Synced to Finance ✓',
         description: `#${record.billNo} • ${record.clientName}${record.phone ? ` (${record.phone})` : ''} • Paid ${formatINR(m.advance)}`,
       });
-      setActiveView('finance');
+      setPreviewBill(record);
+      setActiveView('billbook');
     } catch (err) {
       console.error('Save bill error:', err);
       const exists = localBills.some((b) => b.id === docId);
@@ -795,7 +991,8 @@ export default function BillBookFinanceSuite({
         title: 'Saved Locally',
         description: 'Cloud sync encountered an error; your bill and client contact are safely stored on this device.',
       });
-      setActiveView('finance');
+      setPreviewBill(record);
+      setActiveView('billbook');
     } finally {
       setIsSavingBill(false);
     }
@@ -898,92 +1095,264 @@ export default function BillBookFinanceSuite({
     toast({ title: 'Sample data loaded ✓' });
   };
 
-  // Download Invoice PDF using jsPDF
+  // Download Invoice PDF using jsPDF (includes My Live Shop poster, extra charges, terms, signature & stamp)
   const handleDownloadInvoicePDF = async (b: UnifiedBillRecord) => {
     try {
       const { default: jsPDF } = await import('jspdf');
       const m = calcBillMath(b);
       const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
       const bizName = (businessDetails?.name || BRAND_NAME).toUpperCase();
+      const bs = businessDetails?.billSettings || {};
+      const showBanner = bs.showBanner !== false;
+      const showTerms = bs.showTerms !== false;
+      const showSig = bs.showSignature !== false;
+      const showStamp = bs.showStamp !== false;
+      const showArtist = bs.showArtist !== false;
+      const topPoster = resolvePosterList(businessDetails)[0] || businessDetails?.thumbnailPoster || '';
 
-      pdf.setFillColor(255, 218, 43);
-      pdf.rect(0, 0, 210, 32, 'F');
-      pdf.setTextColor(17, 17, 17);
-      pdf.setFont('helvetica', 'bold');
-      pdf.setFontSize(18);
-      pdf.text(bizName, 14, 15);
-      pdf.setFontSize(9.5);
-      pdf.text(`${b.hub.toUpperCase()} BRANCH • TAX INVOICE`, 14, 23);
+      let y = 10;
 
-      pdf.setFontSize(12);
-      pdf.text(`#${b.billNo}`, 196, 15, { align: 'right' });
-      pdf.setFontSize(9.5);
-      pdf.text(`Date: ${b.date}`, 196, 23, { align: 'right' });
+      // Helper: convert data URLs or remote HTTPS/same-origin URLs into canvas-safe PNG/JPEG data URLs for jsPDF
+      const toPdfImage = async (src?: string): Promise<{ dataUrl: string; fmt: 'PNG' | 'JPEG' } | null> => {
+        if (!src || typeof src !== 'string') return null;
+        const clean = src.trim();
+        if (!clean) return null;
+        if (clean.startsWith('data:image/')) {
+          return { dataUrl: clean, fmt: clean.includes('image/png') ? 'PNG' : 'JPEG' };
+        }
+        try {
+          const resp = await fetch(clean, { mode: 'cors' });
+          if (!resp.ok) return null;
+          const blob = await resp.blob();
+          const dataUrl = await new Promise<string | null>((resolve) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+            reader.onerror = () => resolve(null);
+            reader.readAsDataURL(blob);
+          });
+          if (!dataUrl || !dataUrl.startsWith('data:image/')) return null;
+          return { dataUrl, fmt: dataUrl.includes('image/png') ? 'PNG' : 'JPEG' };
+        } catch {
+          return null;
+        }
+      };
 
-      let y = 44;
-      pdf.setFontSize(10);
-      pdf.text(`Client: ${b.clientName}`, 14, y);
-      y += 6;
-      if (b.phone) {
-        pdf.setFont('helvetica', 'normal');
-        pdf.text(`Phone: ${b.phone}`, 14, y);
-        y += 6;
+      // Top My Live Shop Poster
+      if (showBanner && topPoster) {
+        const posterImg = await toPdfImage(topPoster);
+        if (posterImg) {
+          try {
+            pdf.addImage(posterImg.dataUrl, posterImg.fmt, 12, y, 186, 36);
+            pdf.setDrawColor(17, 17, 17);
+            pdf.setLineWidth(0.8);
+            pdf.rect(12, y, 186, 36);
+            y += 42;
+          } catch {
+            // Ignore invalid poster image format
+          }
+        }
       }
-      if (b.address) {
-        pdf.setFont('helvetica', 'normal');
-        pdf.text(`Address: ${b.address}`, 14, y);
-        y += 6;
-      }
 
-      y += 5;
-      pdf.setFillColor(17, 17, 17);
-      pdf.rect(14, y, 182, 8, 'F');
-      pdf.setTextColor(255, 255, 255);
-      pdf.setFont('helvetica', 'bold');
-      pdf.setFontSize(9.5);
-      pdf.text('ITEM / SERVICE', 17, y + 5.5);
-      pdf.text('QTY', 125, y + 5.5, { align: 'center' });
-      pdf.text('RATE', 155, y + 5.5, { align: 'right' });
-      pdf.text('AMOUNT', 193, y + 5.5, { align: 'right' });
-      y += 12;
-
+      // Header Row
       pdf.setTextColor(17, 17, 17);
+      pdf.setFont('helvetica', 'bolditalic');
+      pdf.setFontSize(20);
+      pdf.text(bizName, 14, y + 8);
       pdf.setFont('helvetica', 'normal');
-      b.items.forEach((it) => {
-        const amt = (Number(it.qty) || 0) * (Number(it.rate) || 0);
-        pdf.text(it.desc.slice(0, 55), 17, y);
-        pdf.text(String(it.qty), 125, y, { align: 'center' });
-        pdf.text(`Rs.${Math.round(it.rate).toLocaleString('en-IN')}`, 155, y, { align: 'right' });
-        pdf.text(`Rs.${Math.round(amt).toLocaleString('en-IN')}`, 193, y, { align: 'right' });
-        y += 7;
-      });
+      pdf.setFontSize(9);
+      pdf.text(b.hub.toUpperCase() + (businessDetails?.address ? ` • ${businessDetails.address.slice(0, 50)}` : ''), 14, y + 14);
+      if (businessDetails?.phone) {
+        pdf.text(businessDetails.phone, 14, y + 19);
+      }
 
-      y += 5;
+      // Yellow Invoice No Box
+      pdf.setFillColor(254, 249, 195);
       pdf.setDrawColor(17, 17, 17);
-      pdf.line(120, y, 196, y);
-      y += 7;
+      pdf.setLineWidth(0.8);
+      pdf.roundedRect(140, y, 58, 22, 3, 3, 'FD');
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(8);
+      pdf.text('INVOICE NO.', 194, y + 6, { align: 'right' });
+      pdf.setFontSize(12);
+      pdf.text(`#${b.billNo}`, 194, y + 12.5, { align: 'right' });
+      const statusText = m.balance <= 0 ? 'PAID' : m.advance > 0 ? 'PARTIAL' : 'UNPAID';
+      pdf.setFontSize(8);
+      pdf.setTextColor(m.balance <= 0 ? 0 : 180, m.balance <= 0 ? 140 : 60, m.balance <= 0 ? 70 : 20);
+      pdf.text(statusText, 194, y + 18, { align: 'right' });
 
-      const summaryRows: [string, string, boolean][] = [
-        ['Subtotal', `Rs.${Math.round(m.subtotal).toLocaleString('en-IN')}`, false],
-        ['Discount', `- Rs.${Math.round(m.disc).toLocaleString('en-IN')}`, false],
-        [`GST (${b.gstPct}%)`, `+ Rs.${Math.round(m.gstAmt).toLocaleString('en-IN')}`, false],
-        ['Grand Total', `Rs.${Math.round(m.grandTotal).toLocaleString('en-IN')}`, true],
-        ['Paid / Advance', `Rs.${Math.round(m.advance).toLocaleString('en-IN')}`, false],
-        ['Balance Due', m.balance <= 0 ? 'SETTLED' : `Rs.${Math.round(m.balance).toLocaleString('en-IN')}`, true],
-      ];
+      y += 28;
+      pdf.setTextColor(17, 17, 17);
 
-      summaryRows.forEach(([lbl, val, isBold]) => {
-        pdf.setFont('helvetica', isBold ? 'bold' : 'normal');
-        pdf.setFontSize(isBold ? 11 : 10);
-        pdf.text(lbl, 125, y);
-        pdf.text(val, 193, y, { align: 'right' });
-        y += 7;
-      });
-
+      // Client Box
+      pdf.setFillColor(248, 250, 252);
+      pdf.roundedRect(14, y, 182, 22, 3, 3, 'FD');
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(7.5);
+      pdf.setTextColor(100, 116, 139);
+      pdf.text('BILLED TO', 18, y + 5.5);
+      pdf.text('EXECUTION DATE', 192, y + 5.5, { align: 'right' });
+      pdf.setTextColor(17, 17, 17);
+      pdf.setFontSize(11);
+      pdf.text(b.clientName.toUpperCase(), 18, y + 11);
+      pdf.setFontSize(9.5);
+      pdf.text(formatDisplayDate(b.date), 192, y + 11, { align: 'right' });
       pdf.setFont('helvetica', 'normal');
       pdf.setFontSize(8.5);
+      const clientMeta = [b.phone, b.address].filter(Boolean).join(' • ');
+      if (clientMeta) pdf.text(clientMeta.slice(0, 90), 18, y + 17);
+
+      y += 28;
+
+      // Hot Pink Items Table Header
+      pdf.setFillColor(255, 92, 168);
+      pdf.rect(14, y, 182, 9, 'FD');
+      pdf.setTextColor(17, 17, 17);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(8.5);
+      pdf.text('DESCRIPTION', 18, y + 6);
+      pdf.text('QTY', 124, y + 6, { align: 'center' });
+      pdf.text('RATE', 156, y + 6, { align: 'right' });
+      pdf.text('TOTAL', 192, y + 6, { align: 'right' });
+      y += 13;
+
+      b.items.forEach((it) => {
+        const amt = (Number(it.qty) || 0) * (Number(it.rate) || 0);
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(9.5);
+        pdf.text(it.desc.toUpperCase().slice(0, 52), 18, y);
+        pdf.text(String(it.qty), 124, y, { align: 'center' });
+        pdf.text(`Rs.${it.rate.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, 156, y, { align: 'right' });
+        pdf.text(`Rs.${amt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, 192, y, { align: 'right' });
+        y += 5;
+        if (it.extraDesc?.trim()) {
+          pdf.setFont('helvetica', 'normal');
+          pdf.setFontSize(8);
+          pdf.setTextColor(71, 85, 105);
+          const wrapped = pdf.splitTextToSize(it.extraDesc.trim(), 96);
+          pdf.text(wrapped, 18, y);
+          y += wrapped.length * 4;
+          pdf.setTextColor(17, 17, 17);
+        }
+        y += 2;
+      });
+
+      y += 6;
+      const boxTop = y;
+      const termsSource = (b.termsNote !== undefined && b.termsNote.trim() ? b.termsNote : bs.terms || '').trim();
+
+      // Left Yellow Terms Box
+      let leftY = boxTop + 6;
+      if (showTerms || (showArtist && b.artistName)) {
+        pdf.setFillColor(254, 249, 195);
+        pdf.roundedRect(14, boxTop, 94, 62, 3, 3, 'FD');
+        if (showTerms && termsSource) {
+          pdf.setFont('helvetica', 'bold');
+          pdf.setFontSize(7.5);
+          pdf.text('TERMS & CONDITIONS', 18, leftY);
+          leftY += 4.5;
+          pdf.setFont('helvetica', 'normal');
+          pdf.setFontSize(7.2);
+          const cleanTerms = termsSource.replace(/^###\s*/gm, '').replace(/^\*\s*/gm, '• ');
+          const lines = pdf.splitTextToSize(cleanTerms, 86).slice(0, 11);
+          pdf.text(lines, 18, leftY);
+          leftY += lines.length * 3.4 + 3;
+        }
+        if (showArtist && b.artistName) {
+          pdf.setFont('helvetica', 'bold');
+          pdf.setFontSize(7);
+          pdf.setTextColor(100, 116, 139);
+          pdf.text('ARTIST / OPERATOR', 18, boxTop + 53);
+          pdf.setTextColor(17, 17, 17);
+          pdf.setFontSize(9.5);
+          pdf.text(b.artistName.toUpperCase(), 18, boxTop + 58);
+        }
+      }
+
+      // Right Mint Totals Box
+      pdf.setFillColor(209, 250, 229);
+      pdf.roundedRect(114, boxTop, 82, 62, 3, 3, 'FD');
+      let rightY = boxTop + 8;
+      const summaryRows: [string, string, [number, number, number]][] = [
+        ['SUBTOTAL', `Rs.${m.subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, [17, 17, 17]],
+        ['DISCOUNT', `- Rs.${m.disc.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, [225, 29, 72]],
+      ];
+      if (m.travelCharge > 0) {
+        summaryRows.push(['TRAVELLING', `+ Rs.${m.travelCharge.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, [17, 17, 17]]);
+      }
+      if (m.packingCharge > 0) {
+        summaryRows.push(['EXTRA PACKING', `+ Rs.${m.packingCharge.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, [17, 17, 17]]);
+      }
+      if (m.gstAmt > 0) {
+        summaryRows.push([`GST (${b.gstPct}%)`, `+ Rs.${m.gstAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, [17, 17, 17]]);
+      }
+      summaryRows.forEach(([lbl, val, color]) => {
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(8);
+        pdf.setTextColor(color[0], color[1], color[2]);
+        pdf.text(lbl, 118, rightY);
+        pdf.text(val, 192, rightY, { align: 'right' });
+        rightY += 5.5;
+      });
+      pdf.setDrawColor(17, 17, 17);
+      pdf.line(118, rightY, 192, rightY);
+      rightY += 7;
+      pdf.setFontSize(9.5);
+      pdf.setTextColor(17, 17, 17);
+      pdf.text('GRAND TOTAL', 118, rightY);
+      pdf.setTextColor(5, 150, 105);
+      pdf.setFontSize(12);
+      pdf.text(`Rs.${m.grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, 192, rightY, { align: 'right' });
+      rightY += 7;
+      pdf.setTextColor(17, 17, 17);
+      pdf.setFontSize(8);
+      pdf.text('ADVANCE PAID', 118, rightY);
+      pdf.text(`Rs.${m.advance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, 192, rightY, { align: 'right' });
+      pdf.setFillColor(17, 17, 17);
+      pdf.roundedRect(118, boxTop + 47, 74, 10, 2, 2, 'F');
+      pdf.setTextColor(255, 255, 255);
+      pdf.setFontSize(8.5);
+      pdf.text('BALANCE DUE', 122, boxTop + 53.5);
+      pdf.text(`Rs.${m.balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, 188, boxTop + 53.5, { align: 'right' });
+
+      y = boxTop + 72;
+
+      // Signature & Stamp Row
+      pdf.setTextColor(17, 17, 17);
+      if (showSig && bs.signatureImage) {
+        const sigImg = await toPdfImage(bs.signatureImage);
+        if (sigImg) {
+          try {
+            pdf.addImage(sigImg.dataUrl, sigImg.fmt, 20, y, 36, 16);
+          } catch {
+            // ignore
+          }
+        }
+      }
+      if (showSig) {
+        pdf.line(18, y + 18, 60, y + 18);
+        pdf.setFontSize(7.5);
+        pdf.text('AUTHORISED SIGNATORY', 39, y + 23, { align: 'center' });
+      }
+      if (showStamp && bs.stampImage) {
+        const stampImg = await toPdfImage(bs.stampImage);
+        if (stampImg) {
+          try {
+            pdf.addImage(stampImg.dataUrl, stampImg.fmt, 152, y, 36, 16);
+          } catch {
+            // ignore
+          }
+        }
+      }
+      if (showStamp) {
+        pdf.line(150, y + 18, 192, y + 18);
+        pdf.setFontSize(7.5);
+        pdf.text('AUTHORISED STAMP', 171, y + 23, { align: 'center' });
+      }
+
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(8);
       pdf.setTextColor(100, 100, 100);
-      pdf.text(`Powered by ${BRAND_NAME}`, 105, 285, { align: 'center' });
+      pdf.text(bs.footerNote || `Powered by ${BRAND_NAME}`, 105, 285, { align: 'center' });
 
       pdf.save(`${b.billNo}_${b.clientName.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`);
       toast({ title: 'Invoice PDF Downloaded ✓' });
@@ -998,16 +1367,22 @@ export default function BillBookFinanceSuite({
     const biz = businessDetails?.name || BRAND_NAME;
     const msg = [
       `*${biz} — Invoice #${b.billNo}*`,
-      `Date: ${b.date} | Branch: ${b.hub}`,
+      `Date: ${formatDisplayDate(b.date)} | Branch: ${b.hub}`,
       `Client: ${b.clientName}`,
+      b.artistName ? `Artist / Operator: ${b.artistName}` : '',
       ``,
-      ...b.items.map((it) => `• ${it.desc} (${it.qty} × ${formatINR(it.rate)}) = ${formatINR(it.qty * it.rate)}`),
+      ...b.items.map((it) => {
+        const base = `• ${it.desc} (${it.qty} × ${formatINR(it.rate)}) = ${formatINR(it.qty * it.rate)}`;
+        return it.extraDesc?.trim() ? `${base}\n  (${it.extraDesc.trim()})` : base;
+      }),
       ``,
-      `Subtotal: ${formatINR(m.subtotal)}`,
-      m.disc > 0 ? `Discount: -${formatINR(m.disc)}` : '',
-      m.gstAmt > 0 ? `GST (${b.gstPct}%): +${formatINR(m.gstAmt)}` : '',
-      `*Grand Total: ${formatINR(m.grandTotal)}*`,
-      `Paid: ${formatINR(m.advance)} | Balance: ${m.balance <= 0 ? 'SETTLED' : formatINR(m.balance)}`,
+      `Subtotal: ${formatINRDec(m.subtotal)}`,
+      m.disc > 0 ? `Discount: -${formatINRDec(m.disc)}` : '',
+      m.travelCharge > 0 ? `Travelling Charge: +${formatINRDec(m.travelCharge)}` : '',
+      m.packingCharge > 0 ? `Extra Packing: +${formatINRDec(m.packingCharge)}` : '',
+      m.gstAmt > 0 ? `GST (${b.gstPct}%): +${formatINRDec(m.gstAmt)}` : '',
+      `*Grand Total: ${formatINRDec(m.grandTotal)}*`,
+      `Advance Paid: ${formatINRDec(m.advance)} | Balance Due: ${m.balance <= 0 ? '₹0.00 (PAID)' : formatINRDec(m.balance)}`,
       ``,
       `Powered by ${BRAND_NAME}`,
     ]
@@ -1020,7 +1395,150 @@ export default function BillBookFinanceSuite({
       : `https://wa.me/?text=${encodeURIComponent(msg)}`;
   };
 
+  const handlePersistProDesign = async (
+    nextDesign: ProDesignerConfig,
+    brandPatch?: { signatureImage?: string; stampImage?: string; logo?: string }
+  ) => {
+    const nextBillSettings = {
+      ...(businessDetails?.billSettings || {}),
+      showBanner: nextDesign.showBanner,
+      showTerms: nextDesign.showTerms,
+      showSignature: nextDesign.showSignature,
+      showStamp: nextDesign.showStamp,
+      showArtist: nextDesign.showArtist,
+      showItemDescriptionBox: nextDesign.cols.extraDesc,
+      ...(brandPatch?.signatureImage ? { signatureImage: brandPatch.signatureImage } : {}),
+      ...(brandPatch?.stampImage ? { stampImage: brandPatch.stampImage } : {}),
+      proDesigner: nextDesign,
+    };
+    const nextBusinessDetails = {
+      ...businessDetails,
+      ...(brandPatch?.logo ? { logo: brandPatch.logo } : {}),
+      billSettings: nextBillSettings,
+    };
+    setBusinessDetails(nextBusinessDetails);
+    try {
+      if (isGuestMode) {
+        window.localStorage.setItem('dmb_guest_business_details', JSON.stringify(nextBusinessDetails));
+      } else if (useCloud && firestore && effectiveUid) {
+        await setDoc(
+          doc(firestore, 'users', effectiveUid),
+          {
+            businessDetails: {
+              ...(brandPatch?.logo ? { logo: brandPatch.logo } : {}),
+              billSettings: nextBillSettings,
+            },
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
+      }
+    } catch (err) {
+      console.error('Save Pro Invoice Designer error:', err);
+      toast({ variant: 'destructive', title: 'Could not save design to cloud' });
+    }
+  };
+
+  const handleSaveProBill = async (updated: ProInvoiceBill) => {
+    const cleanItems: BillItemRow[] = (updated.items || []).map((it, idx) => ({
+      id: it.id || `it_${idx}`,
+      desc: (it.desc || 'Service').trim().slice(0, 120),
+      extraDesc: (it.extraDesc || '').trim().slice(0, 500),
+      qty: Math.max(1, Number(it.qty) || 1),
+      rate: Math.max(0, Number(it.rate) || 0),
+      hsn: (it.hsn || '').trim().slice(0, 32),
+      sku: (it.sku || '').trim().slice(0, 40),
+      size: (it.size || '').trim().slice(0, 40),
+      unit: (it.unit || '').trim().slice(0, 20),
+      discPct: Math.max(0, Number(it.discPct) || 0),
+      taxPct: Math.max(0, Number(it.taxPct) || 0),
+    }));
+    const m = calcBillMath({
+      items: cleanItems,
+      discMode: updated.discMode,
+      discVal: updated.discVal,
+      travelCharge: updated.travelCharge,
+      packingCharge: updated.packingCharge,
+      gstPct: updated.gstPct,
+      advance: updated.advance,
+    });
+    const nowIso = new Date().toISOString();
+    const record: UnifiedBillRecord = {
+      ...updated,
+      items: cleanItems,
+      updatedAt: nowIso,
+    };
+    const nextBills = bills.some((b) => b.id === record.id)
+      ? bills.map((b) => (b.id === record.id ? record : b))
+      : [record, ...bills];
+    setLocalBills(nextBills);
+    setPreviewBill(record);
+    try {
+      if (useCloud && firestore && effectiveUid) {
+        const autoStatus = m.balance <= 0 ? 'PAID' : m.advance > 0 ? 'PARTIAL' : 'UNPAID';
+        await setDoc(
+          doc(firestore, 'users', effectiveUid, 'invoices', record.id),
+          {
+            ...record,
+            name: record.clientName.slice(0, 200),
+            title: `Bill #${record.billNo}`.slice(0, 200),
+            status:
+              record.statusOverride && record.statusOverride !== 'AUTO'
+                ? record.statusOverride
+                : autoStatus,
+            notes: record.address.slice(0, 500),
+            subtotal: m.subtotal,
+            discountAmount: m.disc,
+            travellingCharge: m.travelCharge,
+            extraPackingCharge: m.packingCharge,
+            gstAmount: m.gstAmt,
+            grandTotal: m.grandTotal,
+            totalAmount: m.grandTotal,
+            paidAmount: m.advance,
+            advancePaid: m.advance,
+            balanceDue: m.balance,
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
+      }
+    } catch (err) {
+      console.error('Save Pro Bill error:', err);
+      toast({ variant: 'destructive', title: 'Saved locally — cloud sync failed' });
+    }
+  };
+
+  const handleOpenProDesigner = () => {
+    if (bills.length > 0) {
+      setPreviewBill(bills[0]);
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    const prefix = (businessDetails?.billSettings?.prefix || 'BILL-').replace(/^#/, '');
+    setPreviewBill({
+      id: `preview_${Date.now()}`,
+      billNo: `${prefix}1024`,
+      date: nowIso.split('T')[0],
+      hub: hubOptions[0] || DEFAULT_HUBS[0],
+      clientName: 'SAMPLE CLIENT',
+      phone: '',
+      address: businessDetails?.city || '',
+      items: [{ id: 'p_1', desc: 'CUSTOM SERVICE', extraDesc: '', qty: 1, rate: 1500 }],
+      discMode: 'flat',
+      discVal: 0,
+      travelCharge: 0,
+      packingCharge: 0,
+      gstPct: 0,
+      advance: 1500,
+      artistName: activeOperator?.name || businessDetails?.ownerName || '',
+      termsNote: businessDetails?.billSettings?.terms || '',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    });
+  };
+
   const effectiveLogo = resolveBrandLogo(businessDetails?.logo);
+  const liveShopPoster = resolvePosterList(businessDetails)[0] || businessDetails?.thumbnailPoster || '';
 
   return (
     <div className="min-h-full w-full bg-[#fdfbf2] text-[#111111] font-sans pb-16">
@@ -1075,6 +1593,15 @@ export default function BillBookFinanceSuite({
             >
               <Plus className="w-4 h-4 sm:w-5 sm:h-5 stroke-[3]" />
               <span>Create Bill</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleOpenProDesigner}
+              className="inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 sm:py-3 rounded-xl border-[3px] border-[#111111] bg-[#ffda2b] hover:brightness-105 text-[#111111] font-black text-xs sm:text-sm uppercase tracking-wide shadow-[4px_4px_0px_#111111] transition-all whitespace-nowrap"
+            >
+              <Zap className="w-4 h-4 sm:w-5 sm:h-5" />
+              <span>Pro Designer</span>
             </button>
 
             <button
@@ -1410,7 +1937,7 @@ export default function BillBookFinanceSuite({
                     <Zap className="w-4 h-4" />
                     <span>BILL META</span>
                   </div>
-                  <div className="p-4 grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                     <div>
                       <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
                         Serial ID
@@ -1448,6 +1975,18 @@ export default function BillBookFinanceSuite({
                           </option>
                         ))}
                       </select>
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
+                        Artist / Operator
+                      </label>
+                      <input
+                        type="text"
+                        value={artistName}
+                        onChange={(e) => setArtistName(e.target.value)}
+                        placeholder="e.g. Gautam"
+                        className="w-full bg-white border-[2.5px] border-[#111111] rounded-xl px-3 py-2 font-extrabold text-sm focus:outline-none focus:bg-[#fffef6]"
+                      />
                     </div>
                   </div>
                 </div>
@@ -1500,23 +2039,37 @@ export default function BillBookFinanceSuite({
 
                 {/* Production Table */}
                 <div className="rounded-[18px] border-[3px] border-[#111111] bg-white shadow-[5px_5px_0px_#111111] overflow-hidden">
-                  <div className="bg-[#111111] text-white px-5 py-3 border-b-[3px] border-[#111111] flex items-center justify-between gap-2">
+                  <div className="bg-[#ff5ca8] text-[#111111] px-5 py-3 border-b-[3px] border-[#111111] flex flex-wrap items-center justify-between gap-2">
                     <span className="font-black text-xs uppercase tracking-widest flex items-center gap-2">
-                      <ShoppingCart className="w-4 h-4 text-[#ffda2b]" />
+                      <ShoppingCart className="w-4 h-4" />
                       <span>PRODUCTION TABLE</span>
                     </span>
-                    <button
-                      type="button"
-                      onClick={handleAddRow}
-                      className="px-3.5 py-1 rounded-full border-2 border-[#111111] bg-[#ffda2b] text-[#111111] font-black text-[11px] uppercase shadow-[2px_2px_0px_rgba(255,255,255,0.25)] hover:brightness-105"
-                    >
-                      + ADD ROW
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleToggleItemDescriptionBox}
+                        className={cn(
+                          'px-3 py-1 rounded-full border-2 border-[#111111] font-black text-[10px] uppercase shadow-[2px_2px_0px_#111111] transition-all',
+                          showItemDescriptionBox
+                            ? 'bg-[#00c46c] text-white'
+                            : 'bg-white text-[#111111]'
+                        )}
+                      >
+                        EXTRA DESC BOX: {showItemDescriptionBox ? 'ON' : 'OFF'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleAddRow}
+                        className="px-3.5 py-1 rounded-full border-2 border-[#111111] bg-[#ffda2b] text-[#111111] font-black text-[11px] uppercase shadow-[2px_2px_0px_#111111] hover:brightness-105"
+                      >
+                        + ADD ROW
+                      </button>
+                    </div>
                   </div>
                   <div className="p-4 overflow-x-auto">
                     <table className="w-full min-w-[520px]">
                       <thead>
-                        <tr className="text-[10px] font-black uppercase text-slate-400 border-b-2 border-slate-200">
+                        <tr className="text-[10px] font-black uppercase text-slate-500 border-b-2 border-slate-200">
                           <th className="text-left pb-2 pr-2">Item / Service</th>
                           <th className="text-left pb-2 px-1 w-24">Qty</th>
                           <th className="text-left pb-2 px-1 w-28">Rate (₹)</th>
@@ -1528,53 +2081,68 @@ export default function BillBookFinanceSuite({
                         {items.map((row) => {
                           const rowAmt = (Number(row.qty) || 0) * (Number(row.rate) || 0);
                           return (
-                            <tr key={row.id} className="border-b border-slate-100">
-                              <td className="py-2 pr-2">
-                                <input
-                                  type="text"
-                                  value={row.desc}
-                                  onChange={(e) => handleUpdateRow(row.id, 'desc', e.target.value)}
-                                  placeholder="Item or service..."
-                                  className="w-full bg-white border-[2.5px] border-[#111111] rounded-xl px-3 py-1.5 text-xs font-extrabold focus:outline-none focus:bg-[#fffef6]"
-                                />
-                              </td>
-                              <td className="py-2 px-1">
-                                <input
-                                  type="number"
-                                  min={1}
-                                  value={row.qty}
-                                  onChange={(e) =>
-                                    handleUpdateRow(row.id, 'qty', Math.max(1, Number(e.target.value) || 1))
-                                  }
-                                  className="w-full bg-white border-[2.5px] border-[#111111] rounded-xl px-2.5 py-1.5 text-xs font-extrabold tabular-nums focus:outline-none"
-                                />
-                              </td>
-                              <td className="py-2 px-1">
-                                <input
-                                  type="number"
-                                  min={0}
-                                  value={row.rate}
-                                  onChange={(e) =>
-                                    handleUpdateRow(row.id, 'rate', Math.max(0, Number(e.target.value) || 0))
-                                  }
-                                  className="w-full bg-white border-[2.5px] border-[#111111] rounded-xl px-2.5 py-1.5 text-xs font-extrabold tabular-nums focus:outline-none"
-                                />
-                              </td>
-                              <td className="py-2 px-2 text-right font-black text-xs tabular-nums">
-                                {formatINR(rowAmt)}
-                              </td>
-                              <td className="py-2 text-center">
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemoveRow(row.id)}
-                                  disabled={items.length <= 1}
-                                  aria-label="Remove item row"
-                                  className="w-7 h-7 rounded-full border-2 border-[#111111] bg-pink-50 text-[#ff2e6d] font-black disabled:opacity-40 inline-flex items-center justify-center"
-                                >
-                                  <X className="w-3.5 h-3.5" />
-                                </button>
-                              </td>
-                            </tr>
+                            <React.Fragment key={row.id}>
+                              <tr className={cn(!showItemDescriptionBox && 'border-b border-slate-100')}>
+                                <td className="py-2 pr-2">
+                                  <input
+                                    type="text"
+                                    value={row.desc}
+                                    onChange={(e) => handleUpdateRow(row.id, 'desc', e.target.value)}
+                                    placeholder="Item or service..."
+                                    className="w-full bg-white border-[2.5px] border-[#111111] rounded-xl px-3 py-1.5 text-xs font-extrabold focus:outline-none focus:bg-[#fffef6]"
+                                  />
+                                </td>
+                                <td className="py-2 px-1">
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    value={row.qty}
+                                    onChange={(e) =>
+                                      handleUpdateRow(row.id, 'qty', Math.max(1, Number(e.target.value) || 1))
+                                    }
+                                    className="w-full bg-white border-[2.5px] border-[#111111] rounded-xl px-2.5 py-1.5 text-xs font-extrabold tabular-nums focus:outline-none"
+                                  />
+                                </td>
+                                <td className="py-2 px-1">
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    value={row.rate}
+                                    onChange={(e) =>
+                                      handleUpdateRow(row.id, 'rate', Math.max(0, Number(e.target.value) || 0))
+                                    }
+                                    className="w-full bg-white border-[2.5px] border-[#111111] rounded-xl px-2.5 py-1.5 text-xs font-extrabold tabular-nums focus:outline-none"
+                                  />
+                                </td>
+                                <td className="py-2 px-2 text-right font-black text-xs tabular-nums">
+                                  {formatINR(rowAmt)}
+                                </td>
+                                <td className="py-2 text-center">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveRow(row.id)}
+                                    disabled={items.length <= 1}
+                                    aria-label="Remove item row"
+                                    className="w-7 h-7 rounded-full border-2 border-[#111111] bg-pink-50 text-[#ff2e6d] font-black disabled:opacity-40 inline-flex items-center justify-center"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                  </button>
+                                </td>
+                              </tr>
+                              {showItemDescriptionBox && (
+                                <tr className="border-b border-slate-200">
+                                  <td colSpan={5} className="pb-3 pt-0.5 pr-2">
+                                    <textarea
+                                      rows={2}
+                                      value={row.extraDesc || ''}
+                                      onChange={(e) => handleUpdateRow(row.id, 'extraDesc', e.target.value)}
+                                      placeholder="Extra description / details (size, design note, material, warranty, session info...)"
+                                      className="w-full bg-[#fffef6] border-2 border-dashed border-[#ff5ca8] rounded-xl px-3 py-2 text-xs font-bold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#111111]"
+                                    />
+                                  </td>
+                                </tr>
+                              )}
+                            </React.Fragment>
                           );
                         })}
                       </tbody>
@@ -1582,7 +2150,62 @@ export default function BillBookFinanceSuite({
                   </div>
                 </div>
 
-                {/* Advance Payment */}
+                {/* Extra Charges: Travelling, Extra Packing & GST */}
+                <div className="rounded-[18px] border-[3px] border-[#111111] bg-white shadow-[5px_5px_0px_#111111] overflow-hidden">
+                  <div className="bg-[#5cb8ff] text-[#111111] px-5 py-2.5 border-b-[3px] border-[#111111] font-black text-xs uppercase tracking-widest flex items-center gap-2">
+                    <Truck className="w-4 h-4" />
+                    <span>EXTRA CHARGES (TRAVELLING / PACKING / GST)</span>
+                  </div>
+                  <div className="p-4 grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <div>
+                      <label className="flex items-center gap-1 text-[10px] font-black uppercase text-slate-600 mb-1">
+                        <Truck className="w-3.5 h-3.5 text-[#2f55ff]" />
+                        Travelling Charge (₹)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={travelCharge}
+                        onChange={(e) => setTravelCharge(Math.max(0, Number(e.target.value) || 0))}
+                        placeholder="0"
+                        className="w-full bg-white border-[2.5px] border-[#111111] rounded-xl px-3 py-2 font-extrabold text-sm tabular-nums focus:outline-none focus:bg-[#fffef6]"
+                      />
+                    </div>
+                    <div>
+                      <label className="flex items-center gap-1 text-[10px] font-black uppercase text-slate-600 mb-1">
+                        <Box className="w-3.5 h-3.5 text-[#ff2e6d]" />
+                        Extra Packing (₹)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={packingCharge}
+                        onChange={(e) => setPackingCharge(Math.max(0, Number(e.target.value) || 0))}
+                        placeholder="0"
+                        className="w-full bg-white border-[2.5px] border-[#111111] rounded-xl px-3 py-2 font-extrabold text-sm tabular-nums focus:outline-none focus:bg-[#fffef6]"
+                      />
+                    </div>
+                    <div>
+                      <label className="flex items-center gap-1 text-[10px] font-black uppercase text-slate-600 mb-1">
+                        <Calculator className="w-3.5 h-3.5 text-[#d97706]" />
+                        GST Rate (%)
+                      </label>
+                      <select
+                        value={gstPct}
+                        onChange={(e) => setGstPct(Number(e.target.value) || 0)}
+                        className="w-full bg-white border-[2.5px] border-[#111111] rounded-xl px-3 py-2 font-extrabold text-sm focus:outline-none"
+                      >
+                        <option value={0}>0% (No GST)</option>
+                        <option value={5}>5% GST</option>
+                        <option value={12}>12% GST</option>
+                        <option value={18}>18% GST</option>
+                        <option value={28}>28% GST</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Advance Payment & Per-Bill Terms */}
                 <div className="rounded-[18px] border-[3px] border-[#111111] bg-white shadow-[5px_5px_0px_#111111] overflow-hidden">
                   <div className="bg-[#00c46c] text-white px-5 py-2.5 border-b-[3px] border-[#111111] font-black text-xs uppercase tracking-widest flex items-center gap-2">
                     <CreditCard className="w-4 h-4" />
@@ -1606,11 +2229,39 @@ export default function BillBookFinanceSuite({
                     </div>
                   </div>
                 </div>
+
+                {/* Per-bill Terms & Conditions override (pre-filled from Vendor Profile) */}
+                {businessDetails?.billSettings?.showTerms !== false && (
+                  <div className="rounded-[18px] border-[3px] border-[#111111] bg-[#fef9c3] shadow-[5px_5px_0px_#111111] overflow-hidden">
+                    <div className="bg-[#ffda2b] text-[#111111] px-5 py-2.5 border-b-[3px] border-[#111111] font-black text-xs uppercase tracking-widest flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-2">
+                        <FileText className="w-4 h-4" />
+                        <span>TERMS &amp; CONDITIONS (BILL NOTE)</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setHomeScreen('Settings')}
+                        className="text-[10px] underline font-black uppercase"
+                      >
+                        Edit Default in Profile
+                      </button>
+                    </div>
+                    <div className="p-4">
+                      <textarea
+                        rows={4}
+                        value={termsNote}
+                        onChange={(e) => setTermsNote(e.target.value)}
+                        placeholder="Default Terms & Conditions from Vendor Profile appear here..."
+                        className="w-full bg-white border-[2.5px] border-[#111111] rounded-xl px-3 py-2 text-xs font-bold focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Right 4-Column Sticky Total Calculation */}
               <div className="xl:col-span-4 xl:sticky xl:top-20">
-                <div className="rounded-[18px] border-[3px] border-[#111111] bg-white shadow-[5px_5px_0px_#111111] overflow-hidden">
+                <div className="rounded-[18px] border-[3px] border-[#111111] bg-[#d1fae5] shadow-[5px_5px_0px_#111111] overflow-hidden">
                   <div className="bg-[#ffda2b] px-5 py-3.5 border-b-[3px] border-[#111111] font-black text-sm uppercase tracking-widest flex items-center gap-2">
                     <Calculator className="w-4 h-4" />
                     <span>TOTAL CALCULATION</span>
@@ -1618,7 +2269,7 @@ export default function BillBookFinanceSuite({
                   <div className="p-5 space-y-4">
                     <div>
                       <div className="flex items-center justify-between mb-1">
-                        <label className="text-[10px] font-black uppercase text-slate-500">
+                        <label className="text-[10px] font-black uppercase text-slate-600">
                           Discount
                         </label>
                         <div className="flex border-2 border-[#111111] rounded-full overflow-hidden">
@@ -1653,48 +2304,48 @@ export default function BillBookFinanceSuite({
                       />
                     </div>
 
-                    <div>
-                      <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
-                        GST Rate (%)
-                      </label>
-                      <select
-                        value={gstPct}
-                        onChange={(e) => setGstPct(Number(e.target.value) || 0)}
-                        className="w-full bg-white border-[2.5px] border-[#111111] rounded-xl px-3 py-2 font-extrabold text-sm focus:outline-none"
-                      >
-                        <option value={0}>0% (No GST)</option>
-                        <option value={5}>5% GST</option>
-                        <option value={12}>12% GST</option>
-                        <option value={18}>18% GST</option>
-                        <option value={28}>28% GST</option>
-                      </select>
-                    </div>
-
-                    <div className="border-t-2 border-dashed border-slate-200 pt-3 space-y-2 text-xs font-extrabold tabular-nums">
+                    <div className="border-t-2 border-dashed border-black/20 pt-3 space-y-2 text-xs font-extrabold tabular-nums">
                       <div className="flex justify-between">
                         <span>SUBTOTAL</span>
-                        <span>{formatINR(formMath.subtotal)}</span>
+                        <span>{formatINRDec(formMath.subtotal)}</span>
                       </div>
-                      <div className="flex justify-between text-[#ff2e6d]">
+                      <div className="flex justify-between text-[#e11d48]">
                         <span>DISCOUNT (-)</span>
-                        <span>{formatINR(formMath.disc)}</span>
+                        <span>- {formatINRDec(formMath.disc)}</span>
                       </div>
+                      {formMath.travelCharge > 0 && (
+                        <div className="flex justify-between text-[#1d4ed8]">
+                          <span>TRAVELLING (+)</span>
+                          <span>+ {formatINRDec(formMath.travelCharge)}</span>
+                        </div>
+                      )}
+                      {formMath.packingCharge > 0 && (
+                        <div className="flex justify-between text-[#be185d]">
+                          <span>EXTRA PACKING (+)</span>
+                          <span>+ {formatINRDec(formMath.packingCharge)}</span>
+                        </div>
+                      )}
                       <div className="flex justify-between text-[#8a6d00]">
-                        <span>GST AMOUNT (+)</span>
-                        <span>{formatINR(formMath.gstAmt)}</span>
+                        <span>GST ({gstPct}%) (+)</span>
+                        <span>+ {formatINRDec(formMath.gstAmt)}</span>
                       </div>
                     </div>
 
                     <div className="border-t-[3px] border-[#111111] pt-3 flex justify-between items-baseline">
                       <span className="font-black text-sm uppercase">GRAND TOTAL</span>
-                      <span className="font-black text-3xl text-[#2f55ff] tabular-nums">
-                        {formatINR(formMath.grandTotal)}
+                      <span className="font-black text-3xl text-[#059669] tabular-nums">
+                        {formatINRDec(formMath.grandTotal)}
                       </span>
                     </div>
 
-                    <div className="bg-[#fff0f4] border-2 border-[#ff2e6d] rounded-xl px-4 py-2.5 flex justify-between text-xs font-black text-[#ff2e6d] tabular-nums">
+                    <div className="flex justify-between text-xs font-black text-slate-700 tabular-nums">
+                      <span>ADVANCE PAID</span>
+                      <span>{formatINRDec(formMath.advance)}</span>
+                    </div>
+
+                    <div className="bg-[#111111] text-white border-2 border-[#111111] rounded-xl px-4 py-3 flex justify-between text-xs font-black tabular-nums">
                       <span>BALANCE DUE</span>
-                      <span>{formMath.balance <= 0 ? 'SETTLED' : formatINR(formMath.balance)}</span>
+                      <span>{formMath.balance <= 0 ? '₹0.00' : formatINRDec(formMath.balance)}</span>
                     </div>
 
                     <button
@@ -2217,130 +2868,18 @@ export default function BillBookFinanceSuite({
         </div>
       )}
 
-      {/* ==================== INVOICE PREVIEW / PRINT / PDF MODAL ==================== */}
+      {/* ==================== ULTRA-ADVANCED PRO INVOICE DESIGNER / VIEW / PRINT / PDF ==================== */}
       {previewBill && (
-        <div
-          className="fixed inset-0 z-[300] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          {(() => {
-            const m = calcBillMath(previewBill);
-            return (
-              <div className="w-full max-w-xl max-h-[92vh] flex flex-col rounded-[18px] border-[3px] border-[#111111] bg-white shadow-[6px_6px_0px_#111111] overflow-hidden">
-                <div className="bg-[#ffda2b] px-5 py-3 border-b-[3px] border-[#111111] flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-black text-sm uppercase flex items-center gap-2">
-                    <Receipt className="w-4 h-4" />
-                    <span>INVOICE PREVIEW</span>
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => handleDownloadInvoicePDF(previewBill)}
-                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full border-2 border-[#111111] bg-white text-[#111111] font-black text-[10px] uppercase"
-                    >
-                      <Download className="w-3 h-3" />
-                      <span>PDF</span>
-                    </button>
-                    <a
-                      href={buildWhatsAppUrl(previewBill)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full border-2 border-[#111111] bg-[#00c46c] text-white font-black text-[10px] uppercase"
-                    >
-                      <MessageCircle className="w-3 h-3" />
-                      <span>WhatsApp</span>
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => window.print()}
-                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full border-2 border-[#111111] bg-[#111111] text-[#ffda2b] font-black text-[10px] uppercase"
-                    >
-                      <Printer className="w-3 h-3" />
-                      <span>Print</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPreviewBill(null)}
-                      className="p-1 rounded-full hover:bg-black/10 ml-1"
-                      aria-label="Close invoice preview"
-                    >
-                      <X className="w-5 h-5" />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="p-6 space-y-4 overflow-y-auto">
-                  <div className="flex justify-between items-start border-b-[3px] border-[#111111] pb-3 gap-4">
-                    <div className="flex items-center gap-3">
-                      <div className="w-12 h-10 rounded-xl border-2 border-[#111111] bg-white p-0.5 overflow-hidden shrink-0">
-                        <img
-                          src={effectiveLogo}
-                          alt={BRAND_NAME}
-                          className="w-full h-full object-contain"
-                        />
-                      </div>
-                      <div>
-                        <div className="text-lg sm:text-xl font-black uppercase leading-tight">
-                          {businessDetails?.name || BRAND_NAME}
-                        </div>
-                        <div className="text-[11px] font-extrabold text-slate-500 uppercase">
-                          {previewBill.hub} Branch
-                        </div>
-                      </div>
-                    </div>
-                    <div className="text-right tabular-nums shrink-0">
-                      <div className="font-black text-base">#{previewBill.billNo}</div>
-                      <div className="text-xs font-bold text-slate-500">{previewBill.date}</div>
-                    </div>
-                  </div>
-
-                  <div className="text-xs font-bold bg-[#fdfbf2] border-2 border-[#111111] rounded-xl p-3 space-y-0.5">
-                    <div className="font-black uppercase text-sm">{previewBill.clientName}</div>
-                    {previewBill.phone && <div className="tabular-nums">{previewBill.phone}</div>}
-                    {previewBill.address && <div>{previewBill.address}</div>}
-                  </div>
-
-                  <table className="w-full text-xs">
-                    <thead>
-                      <tr className="bg-[#111111] text-white uppercase font-black">
-                        <th className="p-2 text-left">Item</th>
-                        <th className="p-2 text-center">Qty</th>
-                        <th className="p-2 text-right">Amount</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {previewBill.items.map((it) => (
-                        <tr key={it.id} className="border-b font-bold">
-                          <td className="p-2">{it.desc}</td>
-                          <td className="p-2 text-center tabular-nums">{it.qty}</td>
-                          <td className="p-2 text-right tabular-nums">
-                            {formatINR(it.qty * it.rate)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-
-                  <div className="space-y-1 text-xs font-extrabold text-right tabular-nums">
-                    <div>Subtotal: {formatINR(m.subtotal)}</div>
-                    {m.disc > 0 && <div>Discount: -{formatINR(m.disc)}</div>}
-                    <div>
-                      GST ({previewBill.gstPct}%): +{formatINR(m.gstAmt)}
-                    </div>
-                    <div className="text-lg font-black text-[#2f55ff]">
-                      Grand Total: {formatINR(m.grandTotal)}
-                    </div>
-                    <div className="text-[#00a859]">
-                      Paid: {formatINR(m.advance)} | Balance:{' '}
-                      {m.balance <= 0 ? 'SETTLED' : formatINR(m.balance)}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            );
-          })()}
-        </div>
+        <ProInvoiceStudio
+          bill={previewBill}
+          businessDetails={businessDetails}
+          liveShopPoster={liveShopPoster}
+          onClose={() => setPreviewBill(null)}
+          onDownloadPDF={(b) => void handleDownloadInvoicePDF(b as UnifiedBillRecord)}
+          onSaveBillChanges={handleSaveProBill}
+          onPersistDesign={handlePersistProDesign}
+          onNotify={(msg) => toast({ title: msg })}
+        />
       )}
     </div>
   );

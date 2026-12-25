@@ -16,6 +16,8 @@ import {
   Clock,
   CreditCard,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileSignature,
   FileText,
   Globe,
@@ -265,6 +267,7 @@ export default function SettingsPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [showMasterControls, setShowMasterControls] = useState(false);
+  const [showAutoPublishToken, setShowAutoPublishToken] = useState(false);
 
   // Live Firestore collections connected to existing modules
   const [branches, setBranches] = useState<BranchItem[]>([]);
@@ -318,6 +321,7 @@ export default function SettingsPage() {
       description: base.description || '',
       registrationNumber: base.registrationNumber || base.tax?.gstin || '',
       address: base.address || '',
+      referralId: base.referralId || '',
       city: base.city || '',
       state: base.state || '',
       pincode: base.pincode || '',
@@ -383,6 +387,7 @@ export default function SettingsPage() {
         upiId: base.upiId || '',
         bankProofImage: '',
         consultationFee: 0,
+        commissionFee: 0,
         payoutStatus: 'UNVERIFIED',
         ...(base.payout || {}),
       },
@@ -399,18 +404,25 @@ export default function SettingsPage() {
         whatsappNumber: base.socialLinks?.whatsapp || base.phone || '',
         websiteUrl: base.website || '',
         storeSlug: '',
+        fbPageId: '',
+        instagramAccountId: '',
         autoPublishApiKey: '',
         ...(base.onlineRadar || {}),
       },
       billSettings: {
         prefix: 'INV-',
         defaultNotes: 'Thank you for doing business with us!',
+        defaultNotesEnabled: true,
         terms: '1. Goods once sold will not be taken back.\n2. Subject to local jurisdiction.',
         customerMessage: 'Visit again for exclusive offers.',
         footerNote: 'Computer generated invoice — no physical signature needed.',
         showAftercare: false,
+        showTerms: true,
+        showBanner: true,
         showSignature: true,
+        showStamp: true,
         showArtist: true,
+        showItemDescriptionBox: false,
         showGst: true,
         currency: 'INR',
         currencySymbol: '₹',
@@ -662,11 +674,12 @@ export default function SettingsPage() {
     const userRef = doc(firestore, 'users', effectiveUid);
     try {
       const pendingRef = getStoredReferralCode();
+      const effectiveRef = String(prepared.referralId || '').trim().toUpperCase() || pendingRef;
       await setDoc(
         userRef,
         {
           businessDetails: prepared,
-          ...(pendingRef ? { agentReferralId: pendingRef } : {}),
+          ...(effectiveRef ? { agentReferralId: effectiveRef } : {}),
           updatedAt: serverTimestamp(),
         },
         { merge: true }
@@ -680,7 +693,7 @@ export default function SettingsPage() {
       try {
         const snap = await getDoc(userRef);
         const uData = snap.exists() ? snap.data() : null;
-        const refId = uData?.agentReferralId || uData?.referralId || pendingRef || '';
+        const refId = uData?.agentReferralId || uData?.referralId || effectiveRef || '';
         if (refId) {
           const payload = buildFullVendorSyncPayload(effectiveUid, refId, prepared, uData, 'profile_updated');
           const nowIso = new Date().toISOString();
@@ -1593,6 +1606,27 @@ export default function SettingsPage() {
                   </Select>
                 </div>
                 <div className="sm:col-span-2">
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Main Branch / Head Office Address</Label>
+                  <Textarea
+                    rows={2}
+                    value={localDetails.address || ''}
+                    onChange={(e) => updateField('address', e.target.value)}
+                    placeholder="Shop/Building No., Road, Landmark, City, Pincode..."
+                    className="mt-1 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-bold bg-white"
+                  />
+                </div>
+                <div className="sm:col-span-2 p-3 rounded-xl border-2 border-purple-300 bg-purple-50/70">
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-purple-800 flex items-center gap-1.5">
+                    <Link2 className="h-3.5 w-3.5 text-purple-600" /> Referral ID (Who Invited You?)
+                  </Label>
+                  <Input
+                    value={localDetails.referralId || ''}
+                    onChange={(e) => updateField('referralId', e.target.value.toUpperCase())}
+                    placeholder="ENTER AGENT/REFERRAL ID"
+                    className="mt-1.5 h-10 border-2 border-purple-300 focus:border-purple-600 rounded-xl text-sm font-black uppercase tracking-wider bg-white"
+                  />
+                </div>
+                <div className="sm:col-span-2">
                   <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Business Description</Label>
                   <Textarea
                     rows={3}
@@ -1892,6 +1926,17 @@ export default function SettingsPage() {
                     className="mt-1.5 h-11 border-2 border-[#CBD5E1] border-b-[4px] border-b-[#94A3B8] focus:border-blue-600 rounded-xl text-sm font-black bg-white"
                   />
                 </div>
+                <div className="sm:col-span-2 p-3 rounded-xl border-2 border-emerald-300 bg-emerald-50/80">
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-emerald-800">Commission / Fee (₹)</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={localDetails.payout?.commissionFee ?? 0}
+                    onChange={(e) => updateField('payout.commissionFee', Number(e.target.value) || 0)}
+                    placeholder="0"
+                    className="mt-1.5 h-10 border-2 border-emerald-300 focus:border-emerald-600 rounded-xl text-sm font-black bg-white"
+                  />
+                </div>
               </div>
 
               {/* Bank Proof / Payment QR Upload */}
@@ -2037,7 +2082,7 @@ export default function SettingsPage() {
 
             {/* G. DEFAULT BILL NOTES */}
             <section className="bg-gradient-to-b from-white via-[#FDFEFF] to-[#F3F7FC] border-[3px] border-[#94A3B8] border-b-[8px] border-b-[#64748B] rounded-[26px] shadow-[0_10px_24px_rgba(15,23,42,0.12)] overflow-hidden">
-              <div className="bg-[#0d9488] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex items-center justify-between">
+              <div className="bg-[#0d9488] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
                   <FileText className="h-5 w-5" />
                   <div>
@@ -2045,9 +2090,18 @@ export default function SettingsPage() {
                       Default Bill Notes
                     </h2>
                     <p className="text-xs sm:text-[13px] text-teal-100 font-bold">
-                      Auto-applied to every new invoice in Bill Book
+                      Enable this to auto-load custom descriptions / T&amp;C into new bills
                     </p>
                   </div>
+                </div>
+                <div className="flex items-center gap-2 bg-black/20 px-2.5 py-1 rounded-lg border border-white/25 shrink-0">
+                  <span className="text-[11px] font-black uppercase">
+                    {localDetails.billSettings?.defaultNotesEnabled !== false ? 'ON' : 'OFF'}
+                  </span>
+                  <Switch
+                    checked={localDetails.billSettings?.defaultNotesEnabled !== false}
+                    onCheckedChange={(v) => updateField('billSettings.defaultNotesEnabled', v)}
+                  />
                 </div>
               </div>
 
@@ -2169,6 +2223,17 @@ export default function SettingsPage() {
                 </div>
                 <div>
                   <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700 flex items-center gap-1">
+                    <Instagram className="h-3.5 w-3.5 text-pink-600" /> Instagram
+                  </Label>
+                  <Input
+                    value={localDetails.socialLinks?.instagram || ''}
+                    onChange={(e) => updateField('socialLinks.instagram', e.target.value)}
+                    placeholder="https://www.instagram.com/yourhandle"
+                    className="mt-1.5 h-11 border-2 border-[#CBD5E1] border-b-[4px] border-b-[#94A3B8] focus:border-blue-600 rounded-xl text-sm font-extrabold bg-white"
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700 flex items-center gap-1">
                     <Youtube className="h-3.5 w-3.5 text-red-600" /> YouTube Channel
                   </Label>
                   <Input
@@ -2177,6 +2242,53 @@ export default function SettingsPage() {
                     placeholder="https://youtube.com/@yourchannel"
                     className="mt-1.5 h-11 border-2 border-[#CBD5E1] border-b-[4px] border-b-[#94A3B8] focus:border-blue-600 rounded-xl text-sm font-extrabold bg-white"
                   />
+                </div>
+              </div>
+
+              {/* Auto-Publish API Keys (Matching Vendor Profile Design) */}
+              <div className="p-3.5 rounded-xl border-2 border-amber-300 bg-amber-50/70 space-y-2.5">
+                <p className="text-xs font-black uppercase text-amber-800 flex items-center gap-1.5">
+                  <Zap className="h-3.5 w-3.5 text-amber-600" /> Auto-Publish API Keys
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <Label className="text-[11px] font-black uppercase text-slate-600">FB Page ID</Label>
+                    <Input
+                      value={localDetails.onlineRadar?.fbPageId || ''}
+                      onChange={(e) => updateField('onlineRadar.fbPageId', e.target.value)}
+                      placeholder="FB Page ID"
+                      className="mt-1 h-9 border-2 border-amber-200 focus:border-amber-500 rounded-xl text-xs font-bold bg-white"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-[11px] font-black uppercase text-slate-600">Instagram Business ID</Label>
+                    <Input
+                      value={localDetails.onlineRadar?.instagramAccountId || ''}
+                      onChange={(e) => updateField('onlineRadar.instagramAccountId', e.target.value)}
+                      placeholder="e.g. 17841400000000000"
+                      className="mt-1 h-9 border-2 border-amber-200 focus:border-amber-500 rounded-xl text-xs font-bold bg-white"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <Label className="text-[11px] font-black uppercase text-slate-600">Auto-Publish Access Token</Label>
+                  <div className="relative mt-1">
+                    <Input
+                      type={showAutoPublishToken ? 'text' : 'password'}
+                      value={localDetails.onlineRadar?.autoPublishApiKey || ''}
+                      onChange={(e) => updateField('onlineRadar.autoPublishApiKey', e.target.value)}
+                      placeholder="Paste Meta / Auto-Publish API token"
+                      className="h-9 pr-9 border-2 border-amber-200 focus:border-amber-500 rounded-xl text-xs font-mono font-bold bg-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowAutoPublishToken((v) => !v)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-black"
+                      aria-label={showAutoPublishToken ? 'Hide token' : 'Show token'}
+                    >
+                      {showAutoPublishToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -2772,22 +2884,112 @@ export default function SettingsPage() {
                 <div>
                   <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Invoice Prefix</Label>
                   <Input
-                    value={localDetails.billSettings?.prefix || 'INV-'}
+                    value={localDetails.billSettings?.prefix || 'BILL-'}
                     onChange={(e) => updateField('billSettings.prefix', e.target.value.toUpperCase())}
-                    placeholder="INV-"
+                    placeholder="BILL-"
                     className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-sm font-black uppercase"
                   />
                 </div>
-                <div className="flex items-end justify-between border-2 border-slate-200 rounded-xl px-3 py-2 bg-slate-50">
-                  <div>
-                    <p className="text-xs font-black text-black">Show Signature on Bills</p>
-                    <p className="text-xs text-slate-500">Print authorized stamp & sign</p>
+                <div>
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Official Bill Footer Text</Label>
+                  <Input
+                    value={localDetails.billSettings?.footerNote || ''}
+                    onChange={(e) => updateField('billSettings.footerNote', e.target.value)}
+                    placeholder="Thank you for shopping with us!"
+                    className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-extrabold"
+                  />
+                </div>
+              </div>
+
+              {/* All Invoice On/Off Switches */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="flex items-center justify-between border-2 border-slate-200 rounded-xl px-3 py-2.5 bg-sky-50/70">
+                  <div className="pr-2">
+                    <p className="text-xs font-black text-black">Top Shop Poster</p>
+                    <p className="text-[11px] text-slate-600 font-bold">My Live Shop poster bill ke top pe dikhao</p>
                   </div>
                   <Switch
-                    checked={Boolean(localDetails.billSettings?.showSignature)}
+                    checked={localDetails.billSettings?.showBanner !== false}
+                    onCheckedChange={(v) => updateField('billSettings.showBanner', v)}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between border-2 border-amber-300 rounded-xl px-3 py-2.5 bg-amber-50">
+                  <div className="pr-2">
+                    <p className="text-xs font-black text-black">Terms &amp; Conditions On Bill</p>
+                    <p className="text-[11px] text-amber-800 font-bold">Bill pe Terms / Aftercare box ON/OFF</p>
+                  </div>
+                  <Switch
+                    checked={localDetails.billSettings?.showTerms !== false}
+                    onCheckedChange={(v) => updateField('billSettings.showTerms', v)}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between border-2 border-pink-300 rounded-xl px-3 py-2.5 bg-pink-50/70">
+                  <div className="pr-2">
+                    <p className="text-xs font-black text-black">Extra Item Description Box</p>
+                    <p className="text-[11px] text-pink-800 font-bold">Bill me item ke niche extra note box</p>
+                  </div>
+                  <Switch
+                    checked={Boolean(localDetails.billSettings?.showItemDescriptionBox)}
+                    onCheckedChange={(v) => updateField('billSettings.showItemDescriptionBox', v)}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between border-2 border-slate-200 rounded-xl px-3 py-2.5 bg-slate-50">
+                  <div className="pr-2">
+                    <p className="text-xs font-black text-black">Artist / Operator Name</p>
+                    <p className="text-[11px] text-slate-600 font-bold">Yellow box me staff/artist naam dikhao</p>
+                  </div>
+                  <Switch
+                    checked={localDetails.billSettings?.showArtist !== false}
+                    onCheckedChange={(v) => updateField('billSettings.showArtist', v)}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between border-2 border-slate-200 rounded-xl px-3 py-2.5 bg-slate-50">
+                  <div className="pr-2">
+                    <p className="text-xs font-black text-black">Authorized Signature</p>
+                    <p className="text-[11px] text-slate-600 font-bold">Print uploaded signature on bill</p>
+                  </div>
+                  <Switch
+                    checked={localDetails.billSettings?.showSignature !== false}
                     onCheckedChange={(v) => updateField('billSettings.showSignature', v)}
                   />
                 </div>
+
+                <div className="flex items-center justify-between border-2 border-slate-200 rounded-xl px-3 py-2.5 bg-slate-50">
+                  <div className="pr-2">
+                    <p className="text-xs font-black text-black">Official Business Stamp</p>
+                    <p className="text-[11px] text-slate-600 font-bold">Print business stamp on bill</p>
+                  </div>
+                  <Switch
+                    checked={localDetails.billSettings?.showStamp !== false}
+                    onCheckedChange={(v) => updateField('billSettings.showStamp', v)}
+                  />
+                </div>
+              </div>
+
+              {/* Terms & Conditions / Aftercare Notes Editor */}
+              <div className="p-3.5 rounded-xl border-2 border-black bg-[#fef9c3]/70 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Label className="text-xs sm:text-[13px] font-black uppercase text-black">
+                    Terms &amp; Conditions / Aftercare Notes
+                  </Label>
+                  <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-white border border-black text-slate-700">
+                    {localDetails.billSettings?.showTerms !== false ? 'SHOWN ON BILL' : 'HIDDEN'}
+                  </span>
+                </div>
+                <Textarea
+                  rows={5}
+                  value={localDetails.billSettings?.terms || ''}
+                  onChange={(e) => updateField('billSettings.terms', e.target.value)}
+                  placeholder={'### Terms & Conditions\n* Point one...\n* Point two...\n\n### Aftercare / Notes\n* Important instruction...'}
+                  className="border-2 border-black/30 focus:border-black rounded-xl text-xs font-bold bg-white"
+                />
+                <p className="text-[11px] font-bold text-slate-600">
+                  Tip: Heading ke liye <span className="font-mono bg-white px-1 rounded border">### Title</span> aur bullet ke liye <span className="font-mono bg-white px-1 rounded border">* line</span> likhein.
+                </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2862,96 +3064,169 @@ export default function SettingsPage() {
                 </div>
               </div>
 
-              <div>
-                <Label className="text-xs sm:text-[13px] font-black uppercase text-slate-700">Official Bill Footer Text</Label>
-                <Input
-                  value={localDetails.billSettings?.footerNote || ''}
-                  onChange={(e) => updateField('billSettings.footerNote', e.target.value)}
-                  placeholder="Thank you for shopping with us!"
-                  className="mt-1 h-10 border-2 border-slate-300 focus:border-black rounded-xl text-xs font-extrabold"
-                />
-              </div>
+              <Button
+                type="button"
+                onClick={handleSaveBillNotesOnly}
+                disabled={isSaving}
+                className="w-full h-11 rounded-xl border-2 border-black bg-[#f97316] hover:bg-orange-600 text-white font-black text-xs sm:text-sm uppercase shadow-[3px_3px_0px_#000]"
+              >
+                {isSaving ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <Save className="h-4 w-4 mr-1.5" />}
+                Save Invoice Design, Terms &amp; Signature
+              </Button>
             </div>
 
-            {/* Compact Live Invoice Preview */}
+            {/* Live Neo-Brutalist Invoice Preview matching Screenshot */}
             <div className="lg:col-span-5">
-              <div className="h-full border-2 border-black rounded-xl bg-white p-4 flex flex-col justify-between shadow-[3px_3px_0px_#0f172a]">
+              <div className="h-full border-[3px] border-black rounded-2xl bg-white overflow-hidden flex flex-col justify-between shadow-[6px_6px_0px_#000]">
                 <div>
-                  <div className="flex items-start justify-between pb-3 border-b-2 border-dashed border-slate-300">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <img
-                        src={resolvedLogo}
-                        alt="Invoice Logo"
-                        className="h-10 w-10 rounded-lg border border-black object-cover shrink-0"
-                      />
+                  {/* Top Poster Preview */}
+                  {localDetails.billSettings?.showBanner !== false && (
+                    <div className="h-24 w-full bg-slate-100 border-b-[3px] border-black overflow-hidden relative">
+                      {(localDetails.banners?.[0] || localDetails.banner || localDetails.thumbnailPoster) ? (
+                        <img
+                          src={localDetails.banners?.[0] || localDetails.banner || localDetails.thumbnailPoster}
+                          alt="Store Cover Poster"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center bg-gradient-to-r from-sky-100 via-white to-pink-100 text-[11px] font-black uppercase text-slate-500">
+                          My Live Shop Poster Preview
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="p-4 space-y-3">
+                    {/* Shop + Invoice No */}
+                    <div className="flex items-start justify-between gap-2 pb-2.5 border-b-2 border-dashed border-slate-300">
                       <div className="min-w-0">
-                        <p className="text-xs font-black text-black uppercase truncate">
+                        <p className="text-sm font-black italic text-black uppercase tracking-tight truncate">
                           {localDetails.name || 'YOUR BUSINESS NAME'}
                         </p>
-                        <p className="text-xs text-slate-500 truncate">
-                          {localDetails.registrationNumber ? `GSTIN: ${localDetails.registrationNumber}` : localDetails.phone || '+91 00000 00000'}
+                        <p className="text-[10px] font-bold text-slate-500 truncate mt-0.5">
+                          {localDetails.city || localDetails.address || 'Your Shop Address'}
+                        </p>
+                        <p className="text-[10px] font-bold text-slate-500 truncate">
+                          {localDetails.phone || '+91 00000 00000'}
                         </p>
                       </div>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <span className="px-2 py-0.5 rounded bg-black text-white text-xs font-black uppercase">
-                        TAX INVOICE
-                      </span>
-                      <p className="text-xs font-black text-slate-700 mt-1">
-                        {localDetails.billSettings?.prefix || 'INV-'}1024
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="py-3 space-y-1.5 text-xs sm:text-[13px]">
-                    <div className="flex justify-between text-slate-600">
-                      <span>Sample Service / Item</span>
-                      <span className="font-bold text-black">₹1,200.00</span>
-                    </div>
-                    {localDetails.tax?.enabled && (
-                      <div className="flex justify-between text-slate-500">
-                        <span>GST ({(localDetails.tax?.cgst || 0) + (localDetails.tax?.sgst || 0)}%)</span>
-                        <span>₹{Math.round(1200 * (((localDetails.tax?.cgst || 0) + (localDetails.tax?.sgst || 0)) / 100))}.00</span>
+                      <div className="text-right shrink-0 rounded-xl border-2 border-black bg-[#fef9c3] px-2.5 py-1.5 shadow-[2px_2px_0px_#000]">
+                        <p className="text-[8px] font-black text-slate-600 uppercase">INVOICE NO.</p>
+                        <p className="text-xs font-black text-black leading-tight">
+                          #{localDetails.billSettings?.prefix || 'BILL-'}1024
+                        </p>
+                        <span className="inline-block mt-1 px-1.5 py-0.5 rounded-full bg-[#00c46c] border border-black text-[8px] font-black text-black uppercase">
+                          PAID
+                        </span>
                       </div>
-                    )}
-                    <div className="flex justify-between pt-1.5 border-t border-slate-200 text-xs font-black text-black">
-                      <span>Grand Total</span>
-                      <span>
-                        ₹
-                        {localDetails.tax?.enabled
-                          ? 1200 + Math.round(1200 * (((localDetails.tax?.cgst || 0) + (localDetails.tax?.sgst || 0)) / 100))
-                          : 1200}
-                        .00
-                      </span>
+                    </div>
+
+                    {/* Items Table Preview */}
+                    <div className="rounded-xl border-2 border-black overflow-hidden shadow-[2px_2px_0px_#000]">
+                      <div className="bg-[#ff5ca8] px-2.5 py-1 flex justify-between text-[9px] font-black uppercase text-black border-b-2 border-black">
+                        <span>DESCRIPTION</span>
+                        <span>TOTAL</span>
+                      </div>
+                      <div className="px-2.5 py-2 bg-white flex justify-between items-start gap-2">
+                        <div>
+                          <p className="text-[10px] font-black uppercase text-black">Sample Service / Item</p>
+                          {localDetails.billSettings?.showItemDescriptionBox && (
+                            <p className="text-[9px] font-bold text-slate-500">Extra description note preview</p>
+                          )}
+                        </div>
+                        <span className="text-[10px] font-black text-black">₹1,500.00</span>
+                      </div>
+                    </div>
+
+                    {/* Yellow Terms + Mint Totals */}
+                    <div className="grid grid-cols-2 gap-2">
+                      {localDetails.billSettings?.showTerms !== false ? (
+                        <div className="rounded-xl border-2 border-black bg-[#fef9c3] p-2 shadow-[2px_2px_0px_#000] space-y-1">
+                          <p className="text-[8px] font-black uppercase underline text-black">Terms &amp; Conditions</p>
+                          <p className="text-[8.5px] font-bold text-slate-800 whitespace-pre-line line-clamp-4">
+                            {localDetails.billSettings?.terms || 'Terms appear here'}
+                          </p>
+                          {localDetails.billSettings?.showArtist !== false && (
+                            <p className="text-[8px] font-black uppercase text-slate-700 pt-1 border-t border-dashed border-black/30">
+                              Artist: {localDetails.ownerName || 'OPERATOR'}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="rounded-xl border-2 border-dashed border-slate-300 p-2 flex items-center justify-center text-[9px] font-bold text-slate-400 text-center">
+                          Terms Hidden
+                        </div>
+                      )}
+
+                      <div className="rounded-xl border-2 border-black bg-[#d1fae5] p-2 shadow-[2px_2px_0px_#000] flex flex-col justify-between text-[9px] font-extrabold text-black">
+                        <div className="space-y-0.5">
+                          <div className="flex justify-between">
+                            <span>Subtotal</span>
+                            <span>₹1,500</span>
+                          </div>
+                          <div className="flex justify-between text-rose-600">
+                            <span>Travelling</span>
+                            <span>+₹0</span>
+                          </div>
+                          <div className="flex justify-between text-slate-700">
+                            <span>Packing</span>
+                            <span>+₹0</span>
+                          </div>
+                        </div>
+                        <div className="pt-1 border-t border-black flex justify-between font-black text-[#059669]">
+                          <span>TOTAL</span>
+                          <span>₹1,500</span>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-slate-200 space-y-2">
-                  {localDetails.billSettings?.showSignature && (
-                    <div className="flex items-end justify-end gap-3">
-                      {localDetails.billSettings?.stampImage && (
-                        <img
-                          src={localDetails.billSettings.stampImage}
-                          alt="Stamp"
-                          className="h-10 w-10 object-contain opacity-90"
-                        />
-                      )}
-                      <div className="text-right">
-                        {localDetails.billSettings?.signatureImage ? (
-                          <img
-                            src={localDetails.billSettings.signatureImage}
-                            alt="Signature"
-                            className="h-8 ml-auto object-contain"
-                          />
-                        ) : (
-                          <div className="h-6 border-b border-slate-400 w-24 ml-auto" />
-                        )}
-                        <p className="text-xs font-black uppercase text-slate-500 mt-0.5">Authorized Signatory</p>
+                {/* Bottom Signatory & Stamp Preview */}
+                <div className="px-4 py-3 border-t-2 border-dashed border-slate-300 bg-slate-50/40 space-y-2">
+                  <div className="flex items-end justify-between gap-3">
+                    {localDetails.billSettings?.showSignature !== false && (
+                      <div className="text-center">
+                        <div className="h-8 flex items-end justify-center mb-1">
+                          {localDetails.billSettings?.signatureImage ? (
+                            <img
+                              src={localDetails.billSettings.signatureImage}
+                              alt="Signature"
+                              className="max-h-8 max-w-[90px] object-contain"
+                            />
+                          ) : (
+                            <span className="text-[8px] font-bold text-slate-400">No Sign</span>
+                          )}
+                        </div>
+                        <div className="border-t border-black pt-1">
+                          <span className="inline-block px-2 py-0.5 rounded-full bg-[#ffda2b] border border-black text-[7px] font-black uppercase text-black">
+                            Authorised Signatory
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                  )}
-                  <p className="text-xs text-center font-extrabold text-slate-500 bg-slate-50 rounded-lg py-1.5 px-2">
+                    )}
+                    {localDetails.billSettings?.showStamp !== false && (
+                      <div className="text-center ml-auto">
+                        <div className="h-8 flex items-end justify-center mb-1">
+                          {localDetails.billSettings?.stampImage ? (
+                            <img
+                              src={localDetails.billSettings.stampImage}
+                              alt="Stamp"
+                              className="max-h-8 max-w-[90px] object-contain"
+                            />
+                          ) : (
+                            <span className="text-[8px] font-bold text-slate-400">No Stamp</span>
+                          )}
+                        </div>
+                        <div className="border-t border-black pt-1">
+                          <span className="inline-block px-2 py-0.5 rounded-full bg-[#ffda2b] border border-black text-[7px] font-black uppercase text-black">
+                            Authorised Stamp
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  <p className="text-[9px] text-center font-extrabold text-slate-500">
                     {localDetails.billSettings?.footerNote || 'Thank you for your business!'}
                   </p>
                 </div>

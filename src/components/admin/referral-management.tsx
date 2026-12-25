@@ -57,8 +57,9 @@ import {
 } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { useFirebase, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, orderBy, limit } from 'firebase/firestore';
+import { collection, query, limit } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
+import { getInMemoryAdminToken } from '@/lib/admin-session-memory';
 import {
   computeAgentReferralStats,
   isVendorSubscribed,
@@ -185,7 +186,7 @@ export function ReferralManagement() {
 
   const syncLogsQuery = useMemoFirebase(() => {
     if (!firestore || !areServicesAvailable) return null;
-    return query(collection(firestore, 'referral_sync_logs'), orderBy('createdAt', 'desc'), limit(100));
+    return query(collection(firestore, 'referral_sync_logs'), limit(100));
   }, [firestore, areServicesAvailable]);
 
   const localUsersQuery = useMemoFirebase(() => {
@@ -241,9 +242,21 @@ export function ReferralManagement() {
     return (localUsersRaw || []).filter((u: any) => Boolean(u.agentReferralId));
   }, [localUsersRaw]);
 
+  const getAdminBearerToken = useCallback(async (): Promise<string | null> => {
+    if (auth?.currentUser) {
+      try {
+        return await auth.currentUser.getIdToken();
+      } catch {
+        // Fallback to in-memory admin passcode token below
+      }
+    }
+    return getInMemoryAdminToken();
+  }, [auth]);
+
   // Load External Connection Config via Admin-authenticated API
   const fetchConfig = useCallback(async () => {
-    if (!auth?.currentUser) {
+    const idToken = await getAdminBearerToken();
+    if (!idToken) {
       setConfigLoading(false);
       setConfigError('Sign in with an Admin account to manage live External Website Connection settings.');
       return;
@@ -251,7 +264,6 @@ export function ReferralManagement() {
     setConfigLoading(true);
     setConfigError(null);
     try {
-      const idToken = await auth.currentUser.getIdToken();
       const res = await fetch('/api/external-referral/config', {
         method: 'GET',
         headers: { Authorization: `Bearer ${idToken}` },
@@ -271,21 +283,21 @@ export function ReferralManagement() {
     } finally {
       setConfigLoading(false);
     }
-  }, [auth]);
+  }, [getAdminBearerToken]);
 
   useEffect(() => {
     fetchConfig();
   }, [fetchConfig]);
 
   const handleSaveConfig = async (overrides?: Partial<ExternalWebsiteConnection>) => {
-    if (!auth?.currentUser) {
+    const idToken = await getAdminBearerToken();
+    if (!idToken) {
       toast({ variant: 'destructive', title: 'Admin Sign-In Required', description: 'Please sign in as an Admin to save settings.' });
       return;
     }
     setConfigSaving(true);
     try {
       const next = { ...connConfig, ...overrides };
-      const idToken = await auth.currentUser.getIdToken();
       const res = await fetch('/api/external-referral/config', {
         method: 'POST',
         headers: {
@@ -324,13 +336,13 @@ export function ReferralManagement() {
   };
 
   const handleGenerateApiKey = async () => {
-    if (!auth?.currentUser) {
+    const idToken = await getAdminBearerToken();
+    if (!idToken) {
       toast({ variant: 'destructive', title: 'Admin Sign-In Required', description: 'Sign in as Admin to generate an API key.' });
       return;
     }
     setKeyActionLoading(true);
     try {
-      const idToken = await auth.currentUser.getIdToken();
       const res = await fetch('/api/external-referral/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
@@ -356,10 +368,10 @@ export function ReferralManagement() {
   };
 
   const handleRevokeApiKey = async () => {
-    if (!auth?.currentUser) return;
+    const idToken = await getAdminBearerToken();
+    if (!idToken) return;
     setKeyActionLoading(true);
     try {
-      const idToken = await auth.currentUser.getIdToken();
       const res = await fetch('/api/external-referral/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
@@ -378,7 +390,8 @@ export function ReferralManagement() {
   };
 
   const handleRunIntegrationSuite = async () => {
-    if (!auth?.currentUser) {
+    const idToken = await getAdminBearerToken();
+    if (!idToken) {
       toast({ variant: 'destructive', title: 'Admin Sign-In Required', description: 'Sign in as Admin to run the integration test suite.' });
       return;
     }
@@ -391,8 +404,6 @@ export function ReferralManagement() {
     const eventId2 = `evt_test_${Date.now().toString(36)}_2`;
 
     try {
-      const idToken = await auth.currentUser.getIdToken();
-
       // 1. Verify Referral ID
       const verifyRes = await fetch(`/api/referrals/verify?code=${encodeURIComponent(code)}`, {
         headers: { Authorization: `Bearer ${idToken}` },
@@ -518,14 +529,14 @@ export function ReferralManagement() {
   };
 
   const handleTestConnection = async () => {
-    if (!auth?.currentUser) {
+    const idToken = await getAdminBearerToken();
+    if (!idToken) {
       toast({ variant: 'destructive', title: 'Admin Sign-In Required', description: 'Please sign in as an Admin to test API connectivity.' });
       return;
     }
     setTestingConn(true);
     setLastTestOutput(null);
     try {
-      const idToken = await auth.currentUser.getIdToken();
       const res = await fetch('/api/external-referral/test-connection', {
         method: 'POST',
         headers: {
@@ -575,13 +586,13 @@ export function ReferralManagement() {
   };
 
   const handleRetryLog = async (logId: string) => {
-    if (!auth?.currentUser) {
+    const idToken = await getAdminBearerToken();
+    if (!idToken) {
       toast({ variant: 'destructive', title: 'Admin Sign-In Required', description: 'Sign in as an Admin to retry failed syncs.' });
       return;
     }
     setRetryingLogId(logId);
     try {
-      const idToken = await auth.currentUser.getIdToken();
       const res = await fetch('/api/external-referral/retry-sync', {
         method: 'POST',
         headers: {
@@ -628,7 +639,8 @@ export function ReferralManagement() {
     },
     markVerified = false
   ) => {
-    if (!auth?.currentUser) {
+    const idToken = await getAdminBearerToken();
+    if (!idToken) {
       toast({
         variant: 'destructive',
         title: 'Admin Sign-In Required',
@@ -638,7 +650,6 @@ export function ReferralManagement() {
     }
     setSyncingVendorId(vendor.externalVendorId);
     try {
-      const idToken = await auth.currentUser.getIdToken();
       const targetStatus = markVerified ? 'Verified' : vendor.verificationStatus || 'Pending';
       const res = await fetch('/api/external-referral/sync-vendor', {
         method: 'POST',

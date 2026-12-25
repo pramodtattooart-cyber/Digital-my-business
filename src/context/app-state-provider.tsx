@@ -3,7 +3,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import { useUser, useFirebase } from '@/firebase';
-import { doc, serverTimestamp, setDoc, onSnapshot } from 'firebase/firestore';
+import { collection, doc, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { OFFICIAL_BRAND_LOGO, resolveBrandLogo } from '@/lib/brand-logo';
 
 // --- 🔱 SUPREME UNIVERSAL TRANSLATION MATRIX 🔱 ---
@@ -22,7 +22,6 @@ const TRANSLATIONS: Record<string, any> = {
     'client book': "Client Book",
     'daily report': "Daily Report",
     finance: "Finance",
-    'job house': "Job House",
     'ai design studio': "Design Studio",
     'digital album': "Digital Album",
     'multi social media post': "Social Hub",
@@ -54,7 +53,6 @@ const TRANSLATIONS: Record<string, any> = {
     'client book': "ग्राहक डायरी",
     'daily report': "दैनिक रिपोर्ट",
     finance: "वित्त",
-    'job house': "रोजगार केंद्र",
     'ai design studio': "डिजाइन स्टूडियो",
     'digital album': "डिजिटल एल्बम",
     'multi social media post': "सोशल मीडिया",
@@ -264,8 +262,10 @@ export type BusinessDetails = {
         upiId: string;
         bankProofImage?: string;
         consultationFee?: number;
+        commissionFee?: number;
         payoutStatus?: 'VERIFIED' | 'PENDING' | 'UNVERIFIED';
     };
+    referralId?: string;
     teamWorkMode?: {
         enabled: boolean;
         allowStaffBilling?: boolean;
@@ -278,22 +278,30 @@ export type BusinessDetails = {
         whatsappNumber?: string;
         websiteUrl?: string;
         storeSlug?: string;
+        fbPageId?: string;
+        instagramAccountId?: string;
         autoPublishApiKey?: string;
     };
     billSettings?: {
         prefix?: string;
         terms?: string;
         defaultNotes?: string;
+        defaultNotesEnabled?: boolean;
         customerMessage?: string;
         showAftercare?: boolean;
+        showTerms?: boolean;
+        showBanner?: boolean;
         showSignature?: boolean;
+        showStamp?: boolean;
         showArtist?: boolean;
+        showItemDescriptionBox?: boolean;
         footerNote?: string;
         showGst?: boolean;
         currency?: string;
         currencySymbol?: string;
         signatureImage?: string;
         stampImage?: string;
+        proDesigner?: Record<string, any>;
     };
     cinematicPromos?: Array<{
         id: string;
@@ -544,6 +552,10 @@ type AppState = {
   subscriptionPlans: SubscriptionPlan[];
   vendorSubscription: VendorSubscription | null;
   setVendorSubscription: (sub: VendorSubscription | null) => void;
+  globalSystemConfig: Record<string, any> | null;
+  websiteConfig: Record<string, any> | null;
+  activeAdminAds: any[];
+  globalCategories: any[];
 };
 
 const AppStateContext = createContext<AppState | undefined>(undefined);
@@ -679,7 +691,11 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [pinnedTools, setPinnedTools] = useState<string[]>([]);
   const [walletBalance, setWalletBalance] = useState(0);
   const [vendorSubscriptionState, setVendorSubscriptionState] = useState<VendorSubscription | null>(null);
-  const [subscriptionPlans] = useState<SubscriptionPlan[]>(DEFAULT_SUBSCRIPTION_PLANS);
+  const [subscriptionPlans, setSubscriptionPlans] = useState<SubscriptionPlan[]>(DEFAULT_SUBSCRIPTION_PLANS);
+  const [globalSystemConfig, setGlobalSystemConfig] = useState<Record<string, any> | null>(null);
+  const [websiteConfig, setWebsiteConfig] = useState<Record<string, any> | null>(null);
+  const [activeAdminAds, setActiveAdminAds] = useState<any[]>([]);
+  const [globalCategories, setGlobalCategories] = useState<any[]>([]);
 
   useEffect(() => {
     try {
@@ -746,22 +762,130 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       return null;
   }, [firebaseUser, isGuestMode, guestProfileState]);
 
-  // Live subscription to Admin global feature kill-switches (system_config/global)
+  // Live subscription to Admin global controls & broadcasts (system_config/global)
   useEffect(() => {
     if (!firestore) return;
     const unsub = onSnapshot(
       doc(firestore, 'system_config', 'global'),
       (snap) => {
         if (snap.exists()) {
-          setGlobalFeatureLocks(snap.data().globalLocks || {});
+          const data = snap.data();
+          setGlobalSystemConfig(data);
+          setGlobalFeatureLocks(data.globalLocks || {});
         }
       },
       (error) => {
-        console.warn('Global feature locks listener warning:', error?.code || error?.message);
+        console.warn('Global system config listener warning:', error?.code || error?.message);
       }
     );
     return () => unsub();
   }, [firestore]);
+
+  // Live subscription to Admin public website config (system_config/website)
+  useEffect(() => {
+    if (!firestore) return;
+    const unsub = onSnapshot(
+      doc(firestore, 'system_config', 'website'),
+      (snap) => {
+        if (snap.exists()) {
+          setWebsiteConfig(snap.data());
+        }
+      },
+      (error) => {
+        console.warn('Website config listener warning:', error?.code || error?.message);
+      }
+    );
+    return () => unsub();
+  }, [firestore]);
+
+  // Live sync of Admin-managed Subscription Plans, Ads, and Global Categories for authenticated vendors
+  useEffect(() => {
+    if (!firestore || !firebaseUser) {
+      setSubscriptionPlans(DEFAULT_SUBSCRIPTION_PLANS);
+      setActiveAdminAds([]);
+      setGlobalCategories([]);
+      return;
+    }
+
+    const unsubPlans = onSnapshot(
+      query(collection(firestore, 'subscription_plans'), where('isActive', '==', true), limit(20)),
+      (snap) => {
+        if (snap.empty) {
+          setSubscriptionPlans(DEFAULT_SUBSCRIPTION_PLANS);
+          return;
+        }
+        const livePlans: SubscriptionPlan[] = snap.docs
+          .map((d, idx) => {
+            const raw = d.data() as any;
+            const palette: Array<'blue' | 'purple' | 'gold'> = ['blue', 'purple', 'gold'];
+            const accentColor =
+              raw.accentColor === 'blue' || raw.accentColor === 'purple' || raw.accentColor === 'gold'
+                ? raw.accentColor
+                : palette[idx % palette.length];
+            const featuresList = Array.isArray(raw.features)
+              ? raw.features.map((f: any) =>
+                  typeof f === 'string'
+                    ? { label: f, included: true }
+                    : { label: String(f?.label || f?.name || ''), included: f?.included !== false }
+                )
+              : [];
+            return {
+              id: d.id,
+              title: String(raw.title || raw.name || 'Subscription Plan'),
+              badge: String(raw.badge || (raw.isPopular ? 'MOST POPULAR' : 'ADMIN LIVE PLAN')),
+              price: Number(raw.price) || 0,
+              durationDays: Number(raw.durationDays ?? raw.duration) || 30,
+              durationLabel:
+                raw.durationLabel ||
+                (Number(raw.durationDays ?? raw.duration) === 365
+                  ? '365 Days / Year'
+                  : `${Number(raw.durationDays ?? raw.duration) || 30} Days`),
+              subtitle: String(raw.subtitle || raw.description || 'Managed live from Admin Console'),
+              accentColor,
+              popular: Boolean(raw.popular || raw.isPopular),
+              features:
+                featuresList.length > 0
+                  ? featuresList
+                  : [
+                      { label: 'All Standard Business Modules', included: true },
+                      { label: 'Live Catalogue & Bill Book', included: true },
+                    ],
+            };
+          })
+          .sort((a, b) => a.price - b.price);
+        setSubscriptionPlans(livePlans);
+      },
+      () => {
+        setSubscriptionPlans(DEFAULT_SUBSCRIPTION_PLANS);
+      }
+    );
+
+    const unsubAds = onSnapshot(
+      query(collection(firestore, 'ads'), where('status', '==', 'active'), limit(10)),
+      (snap) => {
+        const adsList = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .filter((a: any) => a.isActive !== false)
+          .sort((a: any, b: any) => (Number(b.priority) || 0) - (Number(a.priority) || 0));
+        setActiveAdminAds(adsList);
+      },
+      () => {}
+    );
+
+    const unsubCats = onSnapshot(
+      query(collection(firestore, 'categories'), where('status', '==', 'active'), limit(50)),
+      (snap) => {
+        setGlobalCategories(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      },
+      () => {}
+    );
+
+    return () => {
+      unsubPlans();
+      unsubAds();
+      unsubCats();
+    };
+  }, [firestore, firebaseUser?.uid]);
 
   useEffect(() => {
     if (!isGuestChecked) return;
@@ -839,7 +963,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     expenses, setExpenses,
     activeOperator, setActiveOperator, language, setLanguage, t, checkFeatureAccess,
     addVoiceMemo, deleteVoiceMemo, pinnedTools, setPinnedTools,
-    subscriptionPlans, vendorSubscription: vendorSubscriptionState, setVendorSubscription
+    subscriptionPlans, vendorSubscription: vendorSubscriptionState, setVendorSubscription,
+    globalSystemConfig, websiteConfig, activeAdminAds, globalCategories
   };
 
   return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>;

@@ -295,6 +295,10 @@
     "/referral_sync_logs/{id}": {
       "schema": { "$ref": "#/entities/OperationalDocument" },
       "description": "Admin-only referral sync logs."
+    },
+    "/shop_trainings/{trainingId}": {
+      "schema": { "$ref": "#/entities/OperationalDocument" },
+      "description": "Shop training sessions, modules, and vendor/staff training curriculum."
     }
   }
 }

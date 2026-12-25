@@ -405,7 +405,7 @@ service cloud.firestore {
         isSignedIn() && (existing().applicantId == request.auth.uid || existing().userId == request.auth.uid || existing().vendorId == request.auth.uid)
       );
       allow create: if isValidId(applicationId) && isSignedIn() && isValidVendorSubDoc(incoming()) && (
-        incoming().applicantId == request.auth.uid || incoming().userId == request.auth.uid
+        isAdmin() || incoming().applicantId == request.auth.uid || incoming().userId == request.auth.uid
       );
       allow update, delete: if isValidId(applicationId) && isAdmin();
 
@@ -413,6 +413,17 @@ service cloud.firestore {
         allow get, create, update, delete: if isValidId(applicationId) && isValidId(noteId) && isAdmin();
         allow list: if isValidId(applicationId) && isAdmin();
       }
+    }
+
+    match /shop_trainings/{trainingId} {
+      allow get: if isValidId(trainingId) && (
+        isAdmin() || (isSignedIn() && existing().status in ['Active', 'Published', 'Scheduled', 'active'])
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() && existing().status in ['Active', 'Published', 'Scheduled', 'active']
+      );
+      allow create, update: if isValidId(trainingId) && isValidVendorSubDoc(incoming()) && isAdmin();
+      allow delete: if isValidId(trainingId) && isAdmin();
     }
 
     // --- ORDERS, BOOKINGS & TOP-LEVEL INVOICES ---

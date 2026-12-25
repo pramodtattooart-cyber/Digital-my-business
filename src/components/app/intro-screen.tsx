@@ -16,7 +16,6 @@ import {
   Receipt,
   Users,
   Contact,
-  Briefcase,
   UserCog,
   KeyRound,
   Wrench,
@@ -488,7 +487,6 @@ export default function IntroScreen() {
     { label: 'CHANGE PASSWORD', purpose: 'Security PIN', target: 'Profile', icon: KeyRound, category: 'team' },
     { label: 'UPGRADE PLAN', purpose: 'Pro Membership', target: 'PRO version', icon: Crown, category: 'pro' },
     { label: 'ALL MODULES', purpose: 'Full Tool Hub', target: 'Business Hub', icon: LayoutGrid, category: 'core' },
-    { label: 'JOB PORTAL', purpose: 'Jobs & Hiring', target: 'Job House', icon: Briefcase, category: 'team' },
   ];
 
   const quickLinks = allQuickLinks.filter(

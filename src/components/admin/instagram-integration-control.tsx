@@ -25,6 +25,7 @@ import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
 import { useUser } from '@/firebase';
 import { useToast } from '@/hooks/use-toast';
+import { getInMemoryAdminToken } from '@/lib/admin-session-memory';
 
 interface AdminInstagramSnapshot {
   settings: {
@@ -97,15 +98,26 @@ export function InstagramIntegrationControl() {
   const [defaultAutoSyncMinutes, setDefaultAutoSyncMinutes] = useState(30);
   const [maxInsightsPerSync, setMaxInsightsPerSync] = useState(20);
 
+  const getBearerHeader = useCallback(async (): Promise<string | null> => {
+    if (user && typeof user.getIdToken === 'function') {
+      try {
+        const token = await user.getIdToken();
+        if (token) return `Bearer ${token}`;
+      } catch {
+        // Fallback below
+      }
+    }
+    const adminToken = getInMemoryAdminToken();
+    return adminToken ? `Bearer ${adminToken}` : null;
+  }, [user]);
+
   const loadSnapshot = useCallback(async () => {
     setIsLoading(true);
     setErrorMsg(null);
     try {
       const headers: Record<string, string> = {};
-      if (user && typeof user.getIdToken === 'function') {
-        const token = await user.getIdToken();
-        if (token) headers['Authorization'] = `Bearer ${token}`;
-      }
+      const authHeader = await getBearerHeader();
+      if (authHeader) headers['Authorization'] = authHeader;
       const res = await fetch('/api/instagram/admin', {
         headers,
         cache: 'no-store',
@@ -128,7 +140,7 @@ export function InstagramIntegrationControl() {
     } finally {
       setIsLoading(false);
     }
-  }, [user]);
+  }, [getBearerHeader]);
 
   useEffect(() => {
     void loadSnapshot();
@@ -138,10 +150,8 @@ export function InstagramIntegrationControl() {
     setIsSaving(true);
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (user && typeof user.getIdToken === 'function') {
-        const token = await user.getIdToken();
-        if (token) headers['Authorization'] = `Bearer ${token}`;
-      }
+      const authHeader = await getBearerHeader();
+      if (authHeader) headers['Authorization'] = authHeader;
       const res = await fetch('/api/instagram/admin', {
         method: 'POST',
         headers,

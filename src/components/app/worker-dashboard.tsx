@@ -64,7 +64,7 @@ export default function WorkerDashboardPage() {
                 <Lock className="w-20 h-20 text-red-500 mb-6 opacity-30" />
                 <h2 className="text-3xl font-black italic uppercase text-white">Access Denied</h2>
                 <p className="text-gray-500 font-bold uppercase text-[10px] mt-2 tracking-widest max-w-xs">You are not registered as a Verified Worker. Please complete the onboarding protocol.</p>
-                <Button onClick={() => setHomeScreen('Job House')} className="mt-8 bg-blue-600 text-white font-black h-14 px-10 rounded-xl shadow-xl">FIND JOBS</Button>
+                <Button onClick={() => setHomeScreen('Home')} className="mt-8 bg-blue-600 text-white font-black h-14 px-10 rounded-xl shadow-xl">BACK TO HOME</Button>
             </div>
         );
     }

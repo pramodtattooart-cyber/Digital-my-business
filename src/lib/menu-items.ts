@@ -79,7 +79,6 @@ const VendorWalletPage = dynamic(retryImport(() => import('@/components/app/vend
 const FeatureLock = dynamic(retryImport(() => import('@/components/app/feature-lock')), { ssr: false });
 const DukaangoHubPage = dynamic(retryImport(() => import('@/components/app/dukaango-hub-page')), { ssr: false });
 const SpecialDesignAiAgentPage = dynamic(retryImport(() => import('@/components/app/special-design-ai-agent-page')), { ssr: false });
-const JobHousePage = dynamic(retryImport(() => import('@/components/app/job-house-page')), { ssr: false });
 
 /**
  * WrapLock - Higher Order Component pattern using React.createElement
@@ -107,7 +106,6 @@ const componentMap: Record<string, React.ComponentType> = {
   'Client Book': ClientBookPage,
   'Daily Report': WrapLock(DailyReportPage, 'Daily Report'),
   'Finance': WrapLock(FinancePage, 'Finance'),
-  'Job House': JobHousePage,
   'My Catalogue': StudioPage,
   'AI Design Studio': WrapLock(DrawingsPage, 'AI Design Studio'),
   'Special Design AI Agent': SpecialDesignAiAgentPage,

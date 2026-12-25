@@ -245,7 +245,7 @@ export default function WorkerOnboardingPage({ jobId, jobData }: { jobId?: strin
                                 </div>
 
                                 <div className="flex gap-4">
-                                     <Button variant="ghost" onClick={() => setHomeScreen('Job House')} className="flex-1 h-16 font-black uppercase text-[10px] text-gray-500">ABORT</Button>
+                                     <Button variant="ghost" onClick={() => setHomeScreen('Home')} className="flex-1 h-16 font-black uppercase text-[10px] text-gray-500">ABORT</Button>
                                      <Button onClick={submitBasicDetails} className="flex-[3] h-20 bg-blue-600 hover:bg-blue-700 text-white font-black uppercase text-xl rounded-2xl shadow-xl border-b-[10px] border-blue-950 active:border-b-0 active:translate-y-2 transition-all">
                                         NEXT PROTOCOL: JOB DATA <ChevronRight className="ml-3 w-8 h-8" />
                                     </Button>

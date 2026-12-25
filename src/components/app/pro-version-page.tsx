@@ -6,7 +6,6 @@ import {
   ArrowRight,
   BarChart3,
   Bot,
-  Briefcase,
   Building2,
   Calendar,
   CalendarCheck,
@@ -81,7 +80,6 @@ const LOCAL_BILLING_KEY = 'dmb_subscription_invoices_v1';
 
 const PLATFORM_MODULES: PlatformModule[] = [
   { name: 'Overview', target: 'Home', category: 'core', icon: LayoutGrid },
-  { name: 'Job Portal', target: 'Job House', category: 'core', icon: Briefcase },
   { name: 'Outgoing Booking', target: 'Booking', category: 'core', icon: Calendar },
   { name: 'Profile Settings', target: 'Profile', category: 'core', icon: Settings },
   { name: 'All Bookings', target: 'Appointments', category: 'core', icon: CalendarCheck },

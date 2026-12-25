@@ -1,141 +1,215 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useCollection, useFirebase, useMemoFirebase } from '@/firebase';
 import { collection, query, orderBy, limit } from 'firebase/firestore';
-import { ShieldCheck, Lock, Users, Clock, History, Fingerprint, ShieldAlert, Loader2, Key, UserCheck } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  ShieldCheck,
+  Lock,
+  History,
+  ShieldAlert,
+  Loader2,
+  Key,
+  UserCheck,
+  Users,
+} from 'lucide-react';
+import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 
-export function SecurityHub() {
-    const { firestore, areServicesAvailable } = useFirebase();
-
-    const logsRef = useMemoFirebase(() => {
-        if (!firestore || !areServicesAvailable) return null;
-        return query(collection(firestore, 'admin_sessions'), orderBy('timestamp', 'desc'), limit(50));
-    }, [firestore, areServicesAvailable]);
-
-    const { data: logs, isLoading } = useCollection(logsRef);
-
-    return (
-        <div className="space-y-10 animate-in fade-in duration-500">
-            <div className="flex flex-col md:flex-row items-center justify-between gap-6 border-b-2 border-white/5 pb-8 text-left">
-                <div className="flex items-center gap-6">
-                    <div className="p-4 bg-indigo-600 rounded-3xl shadow-xl transform rotate-3"><ShieldCheck className="w-10 h-10 text-white" /></div>
-                    <div>
-                        <h2 className="text-3xl font-black italic uppercase tracking-tighter text-white">Security Command Hub</h2>
-                        <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mt-2">Access Control & Session Matrix</p>
-                    </div>
-                </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                <SecurityStat label="ACTIVE SESSIONS" value="4" icon={Key} color="text-blue-500" />
-                <SecurityStat label="THREAT NODES" value="0" icon={ShieldAlert} color="text-green-500" />
-                <SecurityStat label="AUTH PROTOCOL" value="2FA" icon={Lock} color="text-purple-500" />
-                <SecurityStat label="CIPHER KEY" value="AES-256" icon={Fingerprint} color="text-orange-500" />
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
-                <div className="lg:col-span-8">
-                    <Card className="bg-[#161b22] border-4 border-black rounded-[3rem] overflow-hidden shadow-2xl border-b-[20px] flex flex-col h-full">
-                        <CardHeader className="bg-black/30 p-8 border-b border-white/5 flex flex-row items-center justify-between">
-                            <div className="flex items-center gap-4">
-                                <History className="w-8 h-8 text-indigo-500" />
-                                <CardTitle className="text-2xl font-black italic uppercase text-white">Access Activity Logs</CardTitle>
-                            </div>
-                            <Badge className="bg-indigo-600 text-white border-none font-black text-[9px] px-6 h-8 uppercase italic">ENCRYPTED ✓</Badge>
-                        </CardHeader>
-                        <ScrollArea className="flex-1">
-                            <Table className="min-w-[800px]">
-                                <TableHeader className="bg-black/20">
-                                    <TableRow className="border-b-2 border-white/5 hover:bg-transparent">
-                                        <TableHead className="px-10 py-6 font-black uppercase text-[10px] text-gray-500">TIMESTAMP</TableHead>
-                                        <TableHead className="font-black uppercase text-[10px] text-gray-500">ADMIN IDENTITY</TableHead>
-                                        <TableHead className="font-black uppercase text-[10px] text-gray-500">ACTION NODE</TableHead>
-                                        <TableHead className="text-right px-10 font-black uppercase text-[10px] text-gray-500">IP ADDRESS</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {isLoading ? (
-                                        <TableRow><TableCell colSpan={4} className="h-40 text-center"><Loader2 className="animate-spin mx-auto w-10 h-10 text-indigo-500" /></TableCell></TableRow>
-                                    ) : logs && logs.length > 0 ? (
-                                        logs.map(log => (
-                                            <TableRow key={log.id} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors">
-                                                <TableCell className="px-10 py-6 text-[10px] font-bold text-gray-400">{log.timestamp?.toDate().toLocaleString()}</TableCell>
-                                                <TableCell>
-                                                    <div className="flex items-center gap-3">
-                                                        <UserCheck className="w-4 h-4 text-indigo-500" />
-                                                        <span className="font-black italic uppercase text-[11px] text-white">{log.adminName}</span>
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell><Badge variant="outline" className="bg-black text-[8px] font-black border-white/10">{log.action}</Badge></TableCell>
-                                                <TableCell className="text-right px-10 font-mono text-[9px] text-gray-600">{log.ip || '192.168.1.1'}</TableCell>
-                                            </TableRow>
-                                        ))
-                                    ) : (
-                                        <TableRow><TableCell colSpan={4} className="h-60 text-center opacity-20 italic font-black uppercase text-xl">Access Logs Clear</TableCell></TableRow>
-                                    )}
-                                </TableBody>
-                            </Table>
-                        </ScrollArea>
-                    </Card>
-                </div>
-
-                <div className="lg:col-span-4 space-y-10 text-left">
-                    <Card className="bg-[#161b22] border-4 border-black rounded-[3rem] p-10 border-b-[15px] shadow-2xl relative overflow-hidden group">
-                         <div className="absolute top-0 right-0 p-8 opacity-5 group-hover:rotate-12 transition-transform [transition-duration:2s]"><Lock className="w-40 h-40" /></div>
-                         <h4 className="text-sm font-black uppercase text-[#FF8C00] tracking-widest italic mb-8">Role Permission Grid</h4>
-                         <div className="space-y-6">
-                             <PermissionRow label="MASTER ADMIN" desc="FULL PROTOCOL ACCESS" color="text-red-500" />
-                             <PermissionRow label="SYSTEM MANAGER" desc="OPERATIONAL NODES ONLY" color="text-blue-500" />
-                             <PermissionRow label="SUPPORT AGENT" desc="READ-ONLY SIGNAL ACCESS" color="text-emerald-500" />
-                             <PermissionRow label="VENDOR NODE" desc="LOCAL ACCOUNT CONTROL" color="text-purple-500" />
-                         </div>
-                    </Card>
-
-                    <Card className="bg-black border-4 border-black rounded-[3rem] p-10 border-b-[15px] border-indigo-600 shadow-2xl">
-                         <div className="text-center space-y-6">
-                            <div className="p-5 bg-indigo-600/10 rounded-2xl border-2 border-indigo-500/20 w-fit mx-auto animate-pulse"><Fingerprint className="w-12 h-12 text-indigo-500" /></div>
-                            <div className="space-y-2">
-                                <h3 className="text-xl font-black italic uppercase text-white">Biometric Vault</h3>
-                                <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest leading-relaxed">Neural fingerprints registered for all Master Admins.</p>
-                            </div>
-                         </div>
-                    </Card>
-                </div>
-            </div>
-        </div>
-    );
+interface SecurityHubProps {
+  vendors?: any[];
 }
 
-function SecurityStat({ label, value, icon: Icon, color }: any) {
-    return (
-        <Card className="bg-[#161b22] border-none rounded-3xl p-6 shadow-xl relative overflow-hidden group border-b-4 border-black text-left">
-            <div className="flex items-center gap-6 relative z-10">
-                <div className={cn("p-4 rounded-2xl bg-black shadow-inner group-hover:rotate-12 transition-transform", color.replace('text-', 'bg-').concat('/10'))}>
-                    <Icon className={cn("w-6 h-6", color)} />
+export function SecurityHub({ vendors = [] }: SecurityHubProps) {
+  const { firestore, areServicesAvailable, user } = useFirebase();
+
+  const sessionsRef = useMemoFirebase(() => {
+    if (!firestore || !areServicesAvailable) return null;
+    return query(collection(firestore, 'admin_sessions'), orderBy('timestamp', 'desc'), limit(50));
+  }, [firestore, areServicesAvailable]);
+
+  const adminsRef = useMemoFirebase(() => {
+    if (!firestore || !areServicesAvailable) return null;
+    return collection(firestore, 'admins');
+  }, [firestore, areServicesAvailable]);
+
+  const { data: logs, isLoading } = useCollection<any>(sessionsRef);
+  const { data: admins } = useCollection<any>(adminsRef);
+
+  const suspendedCount = useMemo(
+    () =>
+      vendors.filter((v: any) => {
+        const st = String(v.status || v.accountStatus || '').toLowerCase();
+        return st === 'suspended' || st === 'blocked' || v.isSuspended === true;
+      }).length,
+    [vendors]
+  );
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-300 pb-20 text-left">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border pb-5">
+        <div className="flex items-center gap-4">
+          <div className="p-3.5 bg-gradient-to-br from-indigo-600 to-blue-700 rounded-2xl shadow-lg">
+            <ShieldCheck className="w-7 h-7 text-white" />
+          </div>
+          <div>
+            <h2 className="text-2xl font-black uppercase tracking-tight text-foreground leading-none">
+              Live Security &amp; Access Hub
+            </h2>
+            <p className="text-xs font-semibold text-muted-foreground mt-1">
+              Real Firestore admin sessions, verified admin accounts &amp; vendor access status
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <SecurityStat
+          label="Recorded Sessions"
+          value={String(logs?.length || 0)}
+          icon={Key}
+          color="text-sky-600 bg-sky-500/10"
+        />
+        <SecurityStat
+          label="Authorized Admins"
+          value={String(admins?.length || 1)}
+          icon={Users}
+          color="text-indigo-600 bg-indigo-500/10"
+        />
+        <SecurityStat
+          label="Suspended Vendors"
+          value={String(suspendedCount)}
+          icon={ShieldAlert}
+          color={suspendedCount > 0 ? 'text-rose-600 bg-rose-500/10' : 'text-emerald-600 bg-emerald-500/10'}
+        />
+        <SecurityStat
+          label="Active Auth"
+          value={user?.emailVerified ? 'Verified' : 'Session'}
+          icon={Lock}
+          color="text-emerald-600 bg-emerald-500/10"
+        />
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-8">
+          <Card className="bg-card border-2 border-border rounded-2xl overflow-hidden shadow-md flex flex-col">
+            <CardHeader className="bg-muted/60 p-4 border-b border-border flex flex-row items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <History className="w-5 h-5 text-indigo-600" />
+                <CardTitle className="text-sm font-black uppercase text-foreground">
+                  Live Admin Access Sessions
+                </CardTitle>
+              </div>
+              <Badge className="bg-indigo-600 text-white text-[10px] font-bold">Firestore Live</Badge>
+            </CardHeader>
+            <ScrollArea className="max-h-[420px]">
+              <Table>
+                <TableHeader className="bg-muted/40">
+                  <TableRow className="border-b border-border hover:bg-transparent">
+                    <TableHead className="px-5 py-3 font-black uppercase text-[11px] text-muted-foreground">Timestamp</TableHead>
+                    <TableHead className="font-black uppercase text-[11px] text-muted-foreground">Admin</TableHead>
+                    <TableHead className="font-black uppercase text-[11px] text-muted-foreground">Action</TableHead>
+                    <TableHead className="text-right px-5 font-black uppercase text-[11px] text-muted-foreground">Client</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {isLoading ? (
+                    <TableRow>
+                      <TableCell colSpan={4} className="h-36 text-center">
+                        <Loader2 className="animate-spin mx-auto w-7 h-7 text-indigo-500" />
+                      </TableCell>
+                    </TableRow>
+                  ) : logs && logs.length > 0 ? (
+                    logs.map((log: any) => (
+                      <TableRow key={log.id} className="border-b border-border hover:bg-accent/40 transition-colors">
+                        <TableCell className="px-5 py-3 text-xs font-mono text-muted-foreground">
+                          {log.timestamp?.toDate?.()?.toLocaleString('en-IN') || 'Just now'}
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-2">
+                            <UserCheck className="w-4 h-4 text-indigo-600 shrink-0" />
+                            <div>
+                              <p className="font-bold text-xs text-foreground">{log.adminName || 'Super Admin'}</p>
+                              <p className="text-[10px] text-muted-foreground">{log.adminEmail || ''}</p>
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="outline" className="text-[10px] font-bold">
+                            {log.action || 'ADMIN_CONSOLE_OPEN'}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right px-5 text-[10px] font-mono text-muted-foreground max-w-[180px] truncate">
+                          {log.userAgent || log.ip || 'Web Browser'}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  ) : (
+                    <TableRow>
+                      <TableCell colSpan={4} className="h-36 text-center text-xs font-semibold text-muted-foreground">
+                        No admin sessions recorded yet.
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </ScrollArea>
+          </Card>
+        </div>
+
+        <div className="lg:col-span-4 space-y-5">
+          <Card className="bg-card border-2 border-border rounded-2xl p-5 shadow-md space-y-4">
+            <h4 className="text-xs font-black uppercase tracking-wider text-muted-foreground border-b border-border pb-2.5">
+              Registered Admin Accounts ({admins?.length || 0})
+            </h4>
+            <div className="space-y-2.5">
+              {(admins || []).map((a: any) => (
+                <div key={a.id} className="p-3 bg-muted/50 rounded-xl border border-border flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-foreground truncate">{a.name || 'Admin'}</p>
+                    <p className="text-[10px] text-muted-foreground truncate">{a.email || a.id}</p>
+                  </div>
+                  <Badge className="bg-emerald-600 text-white text-[10px] uppercase shrink-0">
+                    {a.role || 'admin'}
+                  </Badge>
                 </div>
-                <div className="space-y-0.5">
-                    <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest leading-none">{label}</p>
-                    <h3 className={cn("text-2xl font-black italic tracking-tighter", color)}>{value}</h3>
-                </div>
+              ))}
+              {(!admins || admins.length === 0) && (
+                <p className="text-xs text-muted-foreground">Owner account: {user?.email || 'pramodmehandiarts@gmail.com'}</p>
+              )}
             </div>
-        </Card>
-    );
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
 }
 
-function PermissionRow({ label, desc, color }: any) {
-    return (
-        <div className="flex justify-between items-center group cursor-pointer border-b border-white/5 pb-4 last:border-none">
-            <div className="space-y-0.5">
-                <p className="text-[10px] font-black uppercase text-white italic group-hover:text-[#FF8C00] transition-colors">{label}</p>
-                <p className="text-[7px] font-bold text-gray-600 uppercase tracking-widest">{desc}</p>
-            </div>
-            <ShieldCheck className={cn("w-5 h-5", color)} />
+function SecurityStat({
+  label,
+  value,
+  icon: Icon,
+  color,
+}: {
+  label: string;
+  value: string;
+  icon: React.ComponentType<{ className?: string }>;
+  color: string;
+}) {
+  return (
+    <Card className="bg-card border-2 border-border rounded-2xl p-4 shadow-sm text-left">
+      <div className="flex items-center gap-3.5">
+        <div className={cn('p-2.5 rounded-xl shrink-0', color)}>
+          <Icon className="w-5 h-5" />
         </div>
-    );
+        <div className="min-w-0">
+          <p className="text-[10px] font-black text-muted-foreground uppercase tracking-wider truncate">{label}</p>
+          <h3 className="text-xl font-black font-mono tabular-nums text-foreground truncate">{value}</h3>
+        </div>
+      </div>
+    </Card>
+  );
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useFirebase } from '@/firebase';
+import { useAdminAccess, useFirebase } from '@/firebase';
 import { doc, onSnapshot, setDoc, serverTimestamp } from 'firebase/firestore';
 import {
   CreditCard,
@@ -65,19 +65,37 @@ const DEFAULT_GATEWAY_CONFIG = {
  * Payment Gateways Configuration Hub
  * Persists Razorpay, Cashfree, Paytm, and Direct UPI / QR settings to Firestore `system_config/gateways`.
  */
-export function GatewayManagement() {
-  const { firestore } = useFirebase();
+export function GatewayManagement({ initialConfig }: { initialConfig?: any } = {}) {
+  const { firestore, user, isUserLoading } = useFirebase();
+  const { canReadAdminFirestore } = useAdminAccess();
   const { toast } = useToast();
   const [isSaving, setIsSaving] = useState(false);
   const [showSecrets, setShowSecrets] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
-  const [config, setConfig] = useState<any>(DEFAULT_GATEWAY_CONFIG);
+  const [config, setConfig] = useState<any>(() => ({
+    razorpay: { ...DEFAULT_GATEWAY_CONFIG.razorpay, ...(initialConfig?.razorpay || {}) },
+    cashfree: { ...DEFAULT_GATEWAY_CONFIG.cashfree, ...(initialConfig?.cashfree || {}) },
+    paytm: { ...DEFAULT_GATEWAY_CONFIG.paytm, ...(initialConfig?.paytm || {}) },
+    upi: { ...DEFAULT_GATEWAY_CONFIG.upi, ...(initialConfig?.upi || {}) },
+  }));
 
   useEffect(() => {
-    if (!firestore) return;
+    if (!initialConfig) return;
+    setConfig({
+      razorpay: { ...DEFAULT_GATEWAY_CONFIG.razorpay, ...(initialConfig.razorpay || {}) },
+      cashfree: { ...DEFAULT_GATEWAY_CONFIG.cashfree, ...(initialConfig.cashfree || {}) },
+      paytm: { ...DEFAULT_GATEWAY_CONFIG.paytm, ...(initialConfig.paytm || {}) },
+      upi: { ...DEFAULT_GATEWAY_CONFIG.upi, ...(initialConfig.upi || {}) },
+    });
+  }, [initialConfig]);
+
+  useEffect(() => {
+    if (!firestore || isUserLoading || !user || !canReadAdminFirestore) return;
+    let active = true;
     const unsub = onSnapshot(
       doc(firestore, 'system_config', 'gateways'),
       (snap) => {
+        if (!active) return;
         if (snap.exists()) {
           const data = snap.data();
           setConfig({
@@ -92,16 +110,32 @@ export function GatewayManagement() {
         }
       },
       (error) => {
-        console.error('Gateways config snapshot error:', error);
+        if (!active || error?.code === 'permission-denied') return;
+        console.warn('Gateways config listener warning:', error?.code || error?.message);
       }
     );
-    return () => unsub();
-  }, [firestore]);
+    return () => {
+      active = false;
+      try {
+        unsub();
+      } catch {
+        // Ignore teardown errors if Firestore stream already terminated
+      }
+    };
+  }, [firestore, isUserLoading, user?.uid, canReadAdminFirestore]);
 
   const summary = summarizePaymentGateways(config);
 
   const handleSave = async () => {
     if (!firestore) return;
+    if (!canReadAdminFirestore) {
+      toast({
+        variant: 'destructive',
+        title: 'Google Admin Required',
+        description: 'Click "Connect Google Admin" at the top to load and save Payment Gateways.',
+      });
+      return;
+    }
     setIsSaving(true);
     try {
       await setDoc(

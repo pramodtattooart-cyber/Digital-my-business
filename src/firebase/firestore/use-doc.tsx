@@ -1,7 +1,7 @@
 
 'use client';
-    
-import { useState, useEffect, useRef } from 'react';
+
+import { useState, useEffect, useContext } from 'react';
 import {
   DocumentReference,
   onSnapshot,
@@ -11,6 +11,8 @@ import {
 } from 'firebase/firestore';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
+import { FirebaseContext } from '@/firebase/provider';
+import { AdminAccessContext } from '@/firebase/admin-access-context';
 
 /** Utility type to add an 'id' field to a given type T. */
 type WithId<T> = T & { id: string };
@@ -25,25 +27,52 @@ export interface UseDocResult<T> {
   error: FirestoreError | Error | null; // Error object, or null.
 }
 
+const PUBLIC_SYSTEM_CONFIG_PATHS = new Set([
+  'system_config/global',
+  'system_config/website',
+  'system_config/seo',
+  'system_config/social',
+]);
+
 /**
  * React hook to subscribe to a single Firestore document in real-time.
  */
 export function useDoc<T = any>(
-  memoizedDocRef: DocumentReference<DocumentData> | null | undefined,
+  memoizedDocRef: DocumentReference<DocumentData> | null | undefined
 ): UseDocResult<T> {
   type StateDataType = WithId<T> | null;
+
+  const firebaseCtx = useContext(FirebaseContext);
+  const adminAccess = useContext(AdminAccessContext);
+  const authUser = firebaseCtx?.user ?? null;
+  const isAuthLoading = firebaseCtx?.isUserLoading ?? false;
 
   const [data, setData] = useState<StateDataType>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<FirestoreError | Error | null>(null);
-  const isMounted = useRef(true);
+
+  const docPath = memoizedDocRef?.path || '';
+  const isPublicDoc = PUBLIC_SYSTEM_CONFIG_PATHS.has(docPath);
+  const isOwnAdminCheckDoc = Boolean(authUser?.uid && docPath === `admins/${authUser.uid}`);
+  const isBlockedByAdminGate =
+    adminAccess.isInsideAdminConsole &&
+    !adminAccess.canReadAdminFirestore &&
+    !isPublicDoc &&
+    !isOwnAdminCheckDoc;
 
   useEffect(() => {
-    isMounted.current = true;
-    
-    if (!memoizedDocRef) {
+    let active = true;
+
+    if (!memoizedDocRef || isBlockedByAdminGate) {
       setData(null);
       setIsLoading(false);
+      setError(null);
+      return;
+    }
+
+    if (!isPublicDoc && (isAuthLoading || !authUser)) {
+      setData(null);
+      setIsLoading(isAuthLoading);
       setError(null);
       return;
     }
@@ -51,53 +80,61 @@ export function useDoc<T = any>(
     setIsLoading(true);
     setError(null);
 
+    let unsubscribe: (() => void) | null = null;
     try {
-        const unsubscribe = onSnapshot(
-          memoizedDocRef,
-          (snapshot: DocumentSnapshot<DocumentData>) => {
-            if (!isMounted.current) return;
-            
-            if (snapshot.exists()) {
-              setData({ ...(snapshot.data() as T), id: snapshot.id });
-            } else {
-              setData(null);
-            }
-            setError(null);
-            setIsLoading(false);
-          },
-          (error: FirestoreError) => {
-            if (!isMounted.current) return;
-            console.error("Firestore useDoc snapshot error:", error);
+      unsubscribe = onSnapshot(
+        memoizedDocRef,
+        (snapshot: DocumentSnapshot<DocumentData>) => {
+          if (!active) return;
 
-            if (error.code === 'permission-denied') {
-              const contextualError = new FirestorePermissionError({
-                operation: 'get',
-                path: memoizedDocRef.path,
-              });
-              setError(contextualError);
-              setData(null);
-              setIsLoading(false);
-              errorEmitter.emit('permission-error', contextualError);
-              return;
-            }
+          if (snapshot.exists()) {
+            setData({ ...(snapshot.data() as T), id: snapshot.id });
+          } else {
+            setData(null);
+          }
+          setError(null);
+          setIsLoading(false);
+        },
+        (snapshotError: FirestoreError) => {
+          if (!active) return;
 
-            setError(error);
+          if (snapshotError.code === 'permission-denied') {
+            const contextualError = new FirestorePermissionError({
+              operation: 'get',
+              path: memoizedDocRef.path,
+            });
+            setError(contextualError);
             setData(null);
             setIsLoading(false);
+            errorEmitter.emit('permission-error', contextualError);
+            return;
           }
-        );
 
-        return () => {
-          isMounted.current = false;
-          unsubscribe();
-        };
+          console.error('Firestore useDoc snapshot error:', snapshotError);
+          setError(snapshotError);
+          setData(null);
+          setIsLoading(false);
+        }
+      );
     } catch (e: any) {
-        console.error("Firestore Doc Listener Init Fault:", e);
+      if (active) {
+        console.error('Firestore Doc Listener Init Fault:', e);
         setError(e);
         setIsLoading(false);
-        return () => { isMounted.current = false; };
+      }
     }
-  }, [memoizedDocRef]);
+
+    return () => {
+      active = false;
+      if (unsubscribe) {
+        try {
+          unsubscribe();
+        } catch {
+          // Ignore teardown errors if Firestore stream already terminated
+        }
+      }
+    };
+  }, [memoizedDocRef, isPublicDoc, isAuthLoading, authUser?.uid, isBlockedByAdminGate]);
 
   return { data, isLoading, error };
 }

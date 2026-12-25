@@ -195,6 +195,7 @@ export interface VendorSyncClientPayload {
 export interface VendorSyncClientResult {
   success: boolean;
   localSynced?: boolean;
+  builtInPortalSynced?: boolean;
   externalSynced?: boolean;
   status?: string;
   referralId?: string;
@@ -231,6 +232,7 @@ export async function syncVendorProfileClient(
     return {
       success: Boolean(res.ok && data.success),
       localSynced: Boolean(data.localSynced),
+      builtInPortalSynced: Boolean(data.builtInPortalSynced),
       externalSynced: Boolean(data.externalSynced),
       status: data.status,
       referralId: data.referralId,
@@ -269,6 +271,7 @@ export interface HomepageReferralConnectResult {
   agentName?: string;
   externalVendorId?: string;
   jobPortalSynced?: boolean;
+  builtInPortalSynced?: boolean;
   externalSynced?: boolean;
   localSynced?: boolean;
   syncMethod?: string;
@@ -304,7 +307,7 @@ export async function connectHomepageReferralClient(
       }),
     });
     const data = await res.json().catch(() => ({ success: false, error: 'Connection failed.' }));
-    const syncedRemote = Boolean(data.jobPortalSynced ?? data.externalSynced);
+    const syncedRemote = Boolean(data.jobPortalSynced ?? data.builtInPortalSynced ?? data.externalSynced);
     return {
       success: Boolean(res.ok && data.success),
       referralId: data.referralId || cleanCode,
@@ -312,7 +315,8 @@ export async function connectHomepageReferralClient(
       agentName: data.agentName,
       externalVendorId: data.externalVendorId,
       jobPortalSynced: syncedRemote,
-      externalSynced: syncedRemote,
+      builtInPortalSynced: Boolean(data.builtInPortalSynced),
+      externalSynced: Boolean(data.externalSynced),
       localSynced: Boolean(data.localSynced),
       syncMethod: data.syncMethod,
       message: data.message,

@@ -16,7 +16,6 @@ import {
   CalendarCheck,
   Binary,
   Store,
-  Briefcase,
   Megaphone,
   ShoppingBag,
   Users,
@@ -100,7 +99,6 @@ export const VENDOR_FEATURE_CATEGORIES: FeatureCategoryDef[] = [
       { key: 'Promotion Hub', title: 'Promotion Hub', desc: 'Offers, banners & campaigns', icon: Megaphone },
       { key: 'Multi Social Media Post', title: 'Multi Social Post', desc: 'Cross-platform social posts', icon: Share2 },
       { key: 'Chat', title: 'Vendor Chat', desc: 'Direct client messaging', icon: MessageSquare },
-      { key: 'Job House', title: 'Job Portal', desc: 'Hiring & local jobs board', icon: Briefcase },
     ],
   },
 ];

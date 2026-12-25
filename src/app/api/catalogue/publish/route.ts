@@ -4,6 +4,7 @@ import {
   readServerCatalogueSnapshot,
   writeServerCatalogueSnapshot,
 } from '@/lib/server/live-catalogue-cache';
+import { upsertExportVendors } from '@/lib/server/vendor-feed-store';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -106,6 +107,9 @@ export async function POST(request: Request) {
         { status: 413 }
       );
     }
+
+    // Keep the External Vendor Export API store updated automatically
+    upsertExportVendors([cleanPayload]);
 
     return NextResponse.json({
       ok: true,

@@ -12,7 +12,6 @@ import { signOut } from 'firebase/auth';
 import { useRouter } from 'next/navigation';
 import {
   LayoutGrid,
-  Briefcase,
   CalendarCheck,
   UserCog,
   Calendar,
@@ -81,7 +80,6 @@ const OTHER_NAV_ITEMS: NavEntry[] = [
   { target: 'Profile', displayLabel: 'CHANGE PASSWORD', icon: KeyRound, iconColor: 'text-rose-500' },
   { target: 'PRO version', displayLabel: 'UPGRADE PLAN', icon: Star, iconColor: 'text-amber-500' },
   { target: 'Business Hub', displayLabel: 'ALL MODULES', icon: LayoutGrid, iconColor: 'text-slate-600' },
-  { target: 'Job House', displayLabel: 'JOB PORTAL', icon: Briefcase, iconColor: 'text-amber-500' },
 ];
 
 export default function ControlsSidebar({ activeItem, setActiveItem }: ControlsSidebarProps) {

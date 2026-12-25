@@ -54,7 +54,6 @@ const VALID_APP_PAGES = [
   'AI Visual Counter',
   'Daily Report',
   'Finance',
-  'Job House',
   'Diary / Notes',
   'Tasks',
   'Reminders',
@@ -79,7 +78,6 @@ const DEFAULT_MODULE_NAMES: Record<string, string> = {
   design: 'AI Poster & Design Studio Assistant',
   ocr: 'Bill & Receipt Scanner (OCR)',
   counter: 'AI Visual Counter Assistant',
-  jobhouse: 'Job House & Hiring Assistant',
   todo: 'Tasks, Notes & Reminders Manager',
   finance: 'Finance & Profit Ledger Analyst',
 };

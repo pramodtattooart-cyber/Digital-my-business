@@ -1,115 +1,226 @@
-
 'use client';
 
-import React from 'react';
-import { 
-    Card, 
-} from '@/components/ui/card';
-import { 
-    Table, 
-    TableBody, 
-    TableCell, 
-    TableHead, 
-    TableHeader, 
-    TableRow 
+import React, { useMemo, useState } from 'react';
+import { useCollection, useFirebase, useMemoFirebase } from '@/firebase';
+import { collection, limit, orderBy, query } from 'firebase/firestore';
+import { Card } from '@/components/ui/card';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
 } from '@/components/ui/table';
-import { 
-    History, 
-    User, 
-    Store, 
-    Download,
-    Search
-} from 'lucide-react';
+import { History, User, Store, Download, Search, Loader2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
 
-// Mock logs
-const auditLogs = [
-    { id: '1', admin: 'Super Admin', action: 'SUSPEND_VENDOR', target: 'Pramod Tattoo Studio', date: '2026-05-12', time: '14:24:05', status: 'CRITICAL', desc: 'Protocol violation detected.' },
-    { id: '2', admin: 'Support Admin 01', action: 'PLAN_UPGRADE', target: 'Ink Master Hub', date: '2026-05-12', time: '12:10:32', status: 'INFO', desc: 'Moved to Yearly Elite.' },
-    { id: '3', admin: 'Super Admin', action: 'FEATURE_LOCK', target: 'Global Matrix', date: '2026-05-11', time: '18:55:12', status: 'WARN', desc: 'Locked Social Module for all nodes.' },
-    { id: '4', admin: 'Finance Admin', action: 'PAYMENT_VERIFIED', target: 'TR-982736', date: '2026-05-11', time: '11:20:44', status: 'SUCCESS', desc: 'Settlement confirmed.' },
-    { id: '5', admin: 'System', action: 'AUTO_BACKUP', target: 'Vault Alpha', date: '2026-05-11', time: '04:00:00', status: 'INFO', desc: 'Cloud sync successful.' },
-];
-
 export function ActivityLogs() {
-    return (
-        <div className="space-y-10 animate-in fade-in duration-700 pb-32">
-            <div className="flex flex-col md:flex-row items-center justify-between gap-8 border-b-2 border-slate-100 pb-10">
-                <div className="flex items-center gap-6">
-                    <div className="p-5 bg-slate-900 rounded-3xl shadow-xl transform rotate-[-3deg] border-2 border-black/10"><History className="w-12 h-12 text-white" /></div>
-                    <div className="text-left text-black">
-                        <h2 className="text-3xl sm:text-5xl font-black italic uppercase tracking-tighter text-slate-900 leading-none">Audit Trail</h2>
-                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-3">Immutable System Action Matrix</p>
-                    </div>
-                </div>
-                <div className="flex gap-4 w-full md:w-auto">
-                    <div className="relative flex-1 md:w-80 group">
-                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 group-focus-within:text-slate-900 transition-colors" />
-                        <Input 
-                            placeholder="Filter by admin or node..." 
-                            className="h-16 pl-12 bg-white border-2 border-slate-100 rounded-2xl font-bold text-xs uppercase"
-                        />
-                    </div>
-                    <Button variant="outline" className="h-16 px-8 border-2 border-slate-100 bg-white font-black uppercase text-[10px] tracking-widest rounded-2xl shadow-sm"><Download className="mr-2 w-5 h-5 text-blue-500" /> EXPORT LOGS</Button>
-                </div>
-            </div>
+  const { firestore, areServicesAvailable } = useFirebase();
+  const [search, setSearch] = useState('');
 
-            <Card className="border-slate-200 shadow-sm rounded-[3rem] overflow-hidden bg-white border-b-[20px]">
-                <ScrollArea orientation="horizontal" className="w-full">
-                    <Table className="min-w-[1100px]">
-                        <TableHeader className="bg-slate-50 border-b-2 border-slate-100">
-                            <TableRow className="hover:bg-transparent">
-                                <TableHead className="px-10 py-8 font-black uppercase text-[10px] tracking-widest text-slate-500">TIMESTAMP</TableHead>
-                                <TableHead className="font-black uppercase text-[10px] tracking-widest text-slate-500">ADMIN IDENTITY</TableHead>
-                                <TableHead className="font-black uppercase text-[10px] tracking-widest text-gray-500">ACTION NODE</TableHead>
-                                <TableHead className="font-black uppercase text-[10px] tracking-widest text-slate-500">TARGET SIGNAL</TableHead>
-                                <TableHead className="text-right px-10 font-black uppercase text-[10px] tracking-widest text-slate-500">SECURITY STATUS</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {auditLogs.map((log) => (
-                                <TableRow key={log.id} className="border-b border-slate-50 hover:bg-slate-50/50 transition-colors group">
-                                    <TableCell className="px-10 py-8">
-                                        <div className="flex flex-col gap-1 text-left">
-                                            <span className="text-[11px] font-black text-slate-900 italic leading-none">{log.date}</span>
-                                            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest leading-none mt-1">{log.time}</span>
-                                        </div>
-                                    </TableCell>
-                                    <TableCell>
-                                        <div className="flex items-center gap-3">
-                                            <div className="p-2 bg-blue-50 text-blue-600 rounded-lg group-hover:rotate-12 transition-transform"><User className="w-4 h-4" /></div>
-                                            <span className="text-[10px] font-black uppercase italic text-slate-900">{log.admin}</span>
-                                        </div>
-                                    </TableCell>
-                                    <TableCell>
-                                        <Badge variant="outline" className="border-slate-100 bg-white text-slate-500 font-black text-[8px] px-3 uppercase tracking-tighter shadow-sm">{log.action}</Badge>
-                                    </TableCell>
-                                    <TableCell>
-                                        <div className="flex items-center gap-3 text-left">
-                                            <Store className="w-4 h-4 text-slate-300" />
-                                            <span className="text-[10px] font-bold text-slate-600 uppercase italic truncate max-w-[150px]">{log.target}</span>
-                                        </div>
-                                    </TableCell>
-                                    <TableCell className="px-10 text-right">
-                                        <Badge className={cn(
-                                            "px-4 py-1 border-none font-black text-[8px] uppercase shadow-md",
-                                            log.status === 'CRITICAL' ? 'bg-red-600' : (log.status === 'SUCCESS' ? 'bg-emerald-600' : 'bg-blue-600')
-                                        )}>{log.status}</Badge>
-                                    </TableCell>
-                                </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
-                </ScrollArea>
-            </Card>
+  const auditRef = useMemoFirebase(() => {
+    if (!firestore || !areServicesAvailable) return null;
+    return query(collection(firestore, 'api_audit_logs'), orderBy('createdAt', 'desc'), limit(100));
+  }, [firestore, areServicesAvailable]);
 
-            <div className="text-center opacity-30 pt-10">
-                <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.8em] italic">SUPREME AUDIT TRAIL • VERIFIED NODES ONLY</p>
-            </div>
-        </div>
+  const sessionsRef = useMemoFirebase(() => {
+    if (!firestore || !areServicesAvailable) return null;
+    return query(collection(firestore, 'admin_sessions'), orderBy('timestamp', 'desc'), limit(50));
+  }, [firestore, areServicesAvailable]);
+
+  const { data: auditDocs, isLoading: isAuditLoading } = useCollection<any>(auditRef);
+  const { data: sessionDocs, isLoading: isSessionLoading } = useCollection<any>(sessionsRef);
+
+  const combinedLogs = useMemo(() => {
+    const toMs = (v: any) => {
+      if (!v) return 0;
+      if (typeof v?.toDate === 'function') return v.toDate().getTime();
+      const parsed = Date.parse(String(v));
+      return Number.isNaN(parsed) ? 0 : parsed;
+    };
+
+    const audits = (auditDocs || []).map((d: any) => {
+      const ms = toMs(d.createdAt || d.timestamp);
+      const dt = ms ? new Date(ms) : null;
+      return {
+        id: `audit-${d.id}`,
+        admin: d.adminName || d.adminEmail || 'Super Admin',
+        action: d.action || 'ADMIN_ACTION',
+        target: d.target || 'System',
+        status: d.status || 'SUCCESS',
+        ms,
+        dateStr: dt ? dt.toLocaleDateString('en-IN') : '—',
+        timeStr: dt ? dt.toLocaleTimeString('en-IN') : '',
+      };
+    });
+
+    const sessions = (sessionDocs || []).map((d: any) => {
+      const ms = toMs(d.timestamp || d.createdAt);
+      const dt = ms ? new Date(ms) : null;
+      return {
+        id: `session-${d.id}`,
+        admin: d.adminName || d.adminEmail || 'Super Admin',
+        action: d.action || 'ADMIN_CONSOLE_OPEN',
+        target: d.adminEmail || 'Admin Console',
+        status: 'INFO',
+        ms,
+        dateStr: dt ? dt.toLocaleDateString('en-IN') : '—',
+        timeStr: dt ? dt.toLocaleTimeString('en-IN') : '',
+      };
+    });
+
+    return [...audits, ...sessions].sort((a, b) => b.ms - a.ms);
+  }, [auditDocs, sessionDocs]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return combinedLogs;
+    return combinedLogs.filter(
+      (l) =>
+        l.admin.toLowerCase().includes(q) ||
+        l.action.toLowerCase().includes(q) ||
+        l.target.toLowerCase().includes(q) ||
+        l.status.toLowerCase().includes(q)
     );
+  }, [combinedLogs, search]);
+
+  const handleExportCsv = () => {
+    const headers = ['Date', 'Time', 'Admin', 'Action', 'Target', 'Status'];
+    const escapeCell = (v: string) => `"${String(v || '').replace(/"/g, '""')}"`;
+    const rows = filtered.map((l) =>
+      [l.dateStr, l.timeStr, l.admin, l.action, l.target, l.status].map(escapeCell).join(',')
+    );
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `admin-audit-logs-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const isLoading = isAuditLoading && isSessionLoading;
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-300 pb-20 text-left">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border pb-5">
+        <div className="flex items-center gap-4">
+          <div className="p-3.5 bg-gradient-to-br from-slate-800 to-slate-900 rounded-2xl shadow-lg">
+            <History className="w-7 h-7 text-white" />
+          </div>
+          <div>
+            <h2 className="text-2xl font-black uppercase tracking-tight text-foreground leading-none">
+              Live Audit Trail
+            </h2>
+            <p className="text-xs font-semibold text-muted-foreground mt-1">
+              Real-time Firestore action &amp; session logs ({combinedLogs.length} events recorded)
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2.5 w-full md:w-auto">
+          <div className="relative flex-1 md:w-72">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Filter by admin, action, target..."
+              className="h-10 pl-10 bg-background border-border rounded-xl text-xs font-semibold"
+            />
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleExportCsv}
+            disabled={filtered.length === 0}
+            className="h-10 px-4 rounded-xl font-bold text-xs shrink-0"
+          >
+            <Download className="mr-1.5 w-4 h-4 text-sky-600" /> Export CSV
+          </Button>
+        </div>
+      </div>
+
+      <Card className="bg-card border-2 border-border rounded-2xl overflow-hidden shadow-md">
+        <ScrollArea orientation="horizontal" className="w-full">
+          <Table className="min-w-[760px]">
+            <TableHeader className="bg-muted/60">
+              <TableRow className="border-b border-border hover:bg-transparent">
+                <TableHead className="px-5 py-3.5 font-black uppercase text-[11px] text-muted-foreground">Timestamp</TableHead>
+                <TableHead className="font-black uppercase text-[11px] text-muted-foreground">Admin</TableHead>
+                <TableHead className="font-black uppercase text-[11px] text-muted-foreground">Action</TableHead>
+                <TableHead className="font-black uppercase text-[11px] text-muted-foreground">Target</TableHead>
+                <TableHead className="text-right px-5 font-black uppercase text-[11px] text-muted-foreground">Status</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {isLoading ? (
+                <TableRow>
+                  <TableCell colSpan={5} className="h-36 text-center">
+                    <Loader2 className="animate-spin mx-auto w-7 h-7 text-sky-600" />
+                  </TableCell>
+                </TableRow>
+              ) : filtered.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={5} className="h-36 text-center text-xs font-semibold text-muted-foreground">
+                    No audit events logged yet. Every Admin action (product edits, order updates, broadcasts, settings) logs here live.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                filtered.map((log) => (
+                  <TableRow key={log.id} className="border-b border-border hover:bg-accent/40 transition-colors">
+                    <TableCell className="px-5 py-3.5">
+                      <div className="flex flex-col leading-tight">
+                        <span className="text-xs font-bold text-foreground">{log.dateStr}</span>
+                        <span className="text-[10px] font-mono text-muted-foreground">{log.timeStr}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <div className="p-1.5 bg-sky-500/10 text-sky-600 rounded-lg">
+                          <User className="w-3.5 h-3.5" />
+                        </div>
+                        <span className="text-xs font-bold text-foreground">{log.admin}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="outline" className="font-mono text-[10px] font-bold">
+                        {log.action}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2 max-w-[260px]">
+                        <Store className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                        <span className="text-xs font-semibold text-foreground truncate">{log.target}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell className="px-5 text-right">
+                      <Badge
+                        className={cn(
+                          'px-2.5 py-0.5 border-none font-bold text-[10px] uppercase text-white',
+                          log.status === 'CRITICAL'
+                            ? 'bg-rose-600'
+                            : log.status === 'WARN'
+                            ? 'bg-amber-600'
+                            : log.status === 'SUCCESS'
+                            ? 'bg-emerald-600'
+                            : 'bg-sky-600'
+                        )}
+                      >
+                        {log.status}
+                      </Badge>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </ScrollArea>
+      </Card>
+    </div>
+  );
 }

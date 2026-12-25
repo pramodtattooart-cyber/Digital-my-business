@@ -1,0 +1,1266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PRAMOD TATTOO STUDIO — Ultra-Advanced Pro Invoice Designer</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 10 Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Cinzel:wght@600;700;800&family=DM+Serif+Display&family=Inter:wght@400;500;600;700;800&family=Lora:wght@400;600;700&family=Montserrat:wght@400;500;600;700;800&family=Oswald:wght@500;600;700&family=Playfair+Display:wght@600;700;800&family=Poppins:wght@400;500;600;700;800&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --primary: #1e242b;
+      --accent: #b8913a;
+      --paper: #fbf9f3;
+      --soft: #f5efe0;
+      --text: #1e242b;
+      --muted: #5a626b;
+      --border-col: #b8913a;
+      --border-w: 2px;
+      --radius: 14px;
+      --font-body: 'Inter', sans-serif;
+      --font-title: 'Cinzel', serif;
+      --title-size: 28px;
+      --body-size: 13px;
+      --wm-opacity: 0.06;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background: #e5e7eb;
+      color: #0f172a;
+      margin: 0;
+      overflow-x: hidden;
+    }
+
+    /* Invoice Sheet Container */
+    .invoice-sheet {
+      width: 100%;
+      max-width: 820px;
+      margin: 0 auto;
+      background-color: var(--paper);
+      color: var(--text);
+      font-family: var(--font-body);
+      font-size: var(--body-size);
+      border-radius: var(--radius);
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 22px 55px rgba(15, 23, 42, 0.16);
+      transition: all 0.25s ease;
+    }
+
+    .inv-title {
+      font-family: var(--font-title);
+      font-size: var(--title-size);
+      line-height: 1.15;
+    }
+
+    /* Paper Textures */
+    .tex-plain { background-image: none; }
+    .tex-grain {
+      background-image: radial-gradient(rgba(120, 113, 108, 0.12) 1px, transparent 0);
+      background-size: 14px 14px;
+    }
+    .tex-linen {
+      background-image:
+        repeating-linear-gradient(0deg, rgba(120,113,108,0.04) 0px, rgba(120,113,108,0.04) 1px, transparent 1px, transparent 6px),
+        repeating-linear-gradient(90deg, rgba(120,113,108,0.04) 0px, rgba(120,113,108,0.04) 1px, transparent 1px, transparent 6px);
+    }
+    .tex-grid {
+      background-image:
+        linear-gradient(to right, rgba(100,116,139,0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(100,116,139,0.08) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+
+    /* 10 Decorative Border Styles */
+    .bdr-none { border: none !important; }
+    .bdr-solid { border: var(--border-w) solid var(--border-col) !important; }
+    .bdr-double { border: calc(var(--border-w) + 3px) double var(--border-col) !important; }
+    .bdr-gold-frame {
+      border: calc(var(--border-w) + 1px) solid var(--border-col) !important;
+      outline: 2px solid var(--border-col);
+      outline-offset: -9px;
+    }
+    .bdr-corners {
+      border: var(--border-w) solid var(--border-col) !important;
+      box-shadow: inset 0 0 0 6px var(--paper), inset 0 0 0 7px var(--border-col);
+    }
+    .bdr-dashed { border: var(--border-w) dashed var(--border-col) !important; }
+    .bdr-dotted { border: calc(var(--border-w) + 1px) dotted var(--border-col) !important; }
+    .bdr-accent-left {
+      border: 1px solid rgba(0,0,0,0.08) !important;
+      border-left: calc(var(--border-w) + 8px) solid var(--border-col) !important;
+    }
+    .bdr-3d {
+      border: var(--border-w) solid #111827 !important;
+      box-shadow: 9px 9px 0px var(--border-col), 9px 9px 0px 2px #111827 !important;
+    }
+    .bdr-glow {
+      border: calc(var(--border-w) + 2px) solid var(--border-col) !important;
+      box-shadow: 0 0 0 4px rgba(184,145,58,0.18), 0 18px 45px rgba(184,145,58,0.28) !important;
+    }
+
+    /* Corner Ornaments */
+    .corner-svg {
+      position: absolute;
+      width: 30px;
+      height: 30px;
+      color: var(--border-col);
+      pointer-events: none;
+      z-index: 4;
+      display: none;
+    }
+    .show-corners .corner-svg { display: block; }
+    .c-tl { top: 8px; left: 8px; }
+    .c-tr { top: 8px; right: 8px; transform: scaleX(-1); }
+    .c-bl { bottom: 8px; left: 8px; transform: scaleY(-1); }
+    .c-br { bottom: 8px; right: 8px; transform: scale(-1,-1); }
+
+    /* 10 Switchable Template Modifiers */
+    .tpl-ivory-gold { }
+    .tpl-midnight { --paper: #111827; --soft: #1f2937; --text: #f9fafb; --muted: #9ca3af; }
+    .tpl-emerald { --paper: #f0fdf4; --soft: #dcfce7; --text: #064e3b; --muted: #047857; }
+    .tpl-rosegold { --paper: #fff1f2; --soft: #ffe4e6; --text: #4c0519; --muted: #881337; }
+    .tpl-modern-split .inv-top-stripe { height: 10px; background: linear-gradient(90deg, var(--primary) 50%, var(--accent) 50%); }
+    .tpl-classic-legal .inv-header-box { border-bottom: 3px double var(--border-col); }
+    .tpl-brutalist .inv-card { border: 2px solid #0f172a !important; box-shadow: 4px 4px 0 #0f172a; }
+    .tpl-corporate .inv-header-box { background: var(--primary); color: #ffffff !important; border-radius: 10px; padding: 18px; }
+    .tpl-corporate .inv-header-box .inv-muted-txt { color: rgba(255,255,255,0.82) !important; }
+    .tpl-corporate .inv-header-box .inv-meta-box { background: rgba(255,255,255,0.12) !important; border-color: rgba(255,255,255,0.3) !important; color: #fff !important; }
+    .tpl-artistic .inv-title { letter-spacing: 0.08em; font-style: italic; }
+    .tpl-thermal { max-width: 440px !important; font-family: 'Courier New', monospace !important; }
+
+    /* 3D / Foil Gold Header Toggle */
+    .hdr-foil .inv-title {
+      background: linear-gradient(120deg, #8c6218 0%, #f3d27a 40%, #b8860b 65%, #f9e4a0 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 1px 1px rgba(0,0,0,0.2));
+    }
+
+    /* Watermark */
+    .watermark-layer {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 1;
+    }
+    .watermark-text {
+      font-family: var(--font-title);
+      font-size: 46px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent);
+      opacity: var(--wm-opacity);
+      transform: rotate(-28deg);
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    /* Realistic Rotated Status Stamp Overlay */
+    .status-stamp {
+      position: absolute;
+      top: 165px;
+      right: 34px;
+      transform: rotate(-16deg);
+      border: 4px double #059669;
+      color: #059669;
+      padding: 4px 16px;
+      font-family: 'Oswald', sans-serif;
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      border-radius: 8px;
+      opacity: 0.28;
+      pointer-events: none;
+      z-index: 3;
+      text-transform: uppercase;
+    }
+    .status-stamp.st-partial { border-color: #d97706; color: #d97706; }
+    .status-stamp.st-unpaid { border-color: #dc2626; color: #dc2626; }
+
+    .inv-content { position: relative; z-index: 2; }
+    .inv-card { background: var(--soft); border: 1px solid rgba(0,0,0,0.1); }
+    .inv-muted-txt { color: var(--muted); }
+    .inv-accent-txt { color: var(--accent); }
+
+    /* Print Styling (Crisp A4) */
+    @media print {
+      @page { size: A4 portrait; margin: 10mm; }
+      body { background: #fff !important; }
+      .no-print { display: none !important; }
+      .invoice-sheet {
+        max-width: 100% !important;
+        box-shadow: none !important;
+        margin: 0 !important;
+      }
+      * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOP ACTION BAR -->
+  <header class="no-print sticky top-0 z-30 bg-slate-950 text-white border-b border-amber-500/30 shadow-lg">
+    <div class="max-w-7xl mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-amber-500 text-slate-950 flex items-center justify-center font-black text-sm">P</div>
+        <div>
+          <div class="text-xs sm:text-sm font-extrabold tracking-wide text-amber-300 leading-tight">PRAMOD TATTOO STUDIO</div>
+          <div class="text-[10px] text-slate-400">Ultra-Advanced Pro Invoice Designer</div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <button id="btnOpenSettings" type="button" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition cursor-pointer">
+          Studio Settings
+        </button>
+        <button id="btnOpenEdit" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold border border-slate-600 transition cursor-pointer">
+          Edit Bill
+        </button>
+        <button id="btnOpenSignPad" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold border border-slate-600 transition cursor-pointer">
+          Sign Pad
+        </button>
+        <button id="btnWhatsApp" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition cursor-pointer">
+          WhatsApp Share
+        </button>
+        <button id="btnPrint" type="button" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition cursor-pointer">
+          Print / PDF
+        </button>
+        <button id="btnReset" type="button" class="px-2.5 py-1.5 rounded-lg bg-rose-900/70 hover:bg-rose-700 text-rose-100 text-xs font-bold transition cursor-pointer">
+          Reset
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN PREVIEW AREA -->
+  <main class="flex-1 px-3 sm:px-6 py-6 sm:py-8">
+    <article id="invoiceSheet" class="invoice-sheet tpl-ivory-gold bdr-gold-frame tex-grain show-corners">
+      <!-- Corner Ornaments -->
+      <svg class="corner-svg c-tl" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 18V4a2 2 0 012-2h14"/><circle cx="7" cy="7" r="2" fill="currentColor"/></svg>
+      <svg class="corner-svg c-tr" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 18V4a2 2 0 012-2h14"/><circle cx="7" cy="7" r="2" fill="currentColor"/></svg>
+      <svg class="corner-svg c-bl" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 18V4a2 2 0 012-2h14"/><circle cx="7" cy="7" r="2" fill="currentColor"/></svg>
+      <svg class="corner-svg c-br" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M2 18V4a2 2 0 012-2h14"/><circle cx="7" cy="7" r="2" fill="currentColor"/></svg>
+
+      <!-- Watermark Layer -->
+      <div id="watermarkLayer" class="watermark-layer">
+        <div id="dispWatermark" class="watermark-text">PRAMOD TATTOO STUDIO</div>
+      </div>
+
+      <!-- Rotated Status Stamp -->
+      <div id="statusStampOverlay" class="status-stamp">PAID</div>
+
+      <!-- Top Color Accent Stripe -->
+      <div class="inv-top-stripe h-2 w-full" style="background: linear-gradient(90deg, var(--primary), var(--accent), var(--primary));"></div>
+
+      <!-- INVOICE BODY -->
+      <div class="inv-content p-5 sm:p-8 space-y-5">
+
+        <!-- HEADER -->
+        <div id="headerBox" class="inv-header-box flex flex-col md:flex-row md:items-start justify-between gap-4 pb-5 border-b border-current/15">
+          <div class="flex flex-col sm:flex-row sm:items-center gap-4">
+            <!-- Logo -->
+            <div class="w-20 h-20 shrink-0 flex items-center justify-center rounded-xl overflow-hidden">
+              <img id="customLogoImg" alt="Logo" class="hidden w-full h-full object-contain" />
+              <svg id="defaultLogoSvg" viewBox="0 0 120 120" class="w-full h-full">
+                <circle cx="60" cy="60" r="54" fill="none" stroke="var(--accent)" stroke-width="3"/>
+                <circle cx="60" cy="60" r="46" fill="none" stroke="var(--accent)" stroke-width="1.2" stroke-dasharray="4 3"/>
+                <g transform="translate(60,60) rotate(-32) translate(-60,-60)">
+                  <path d="M36 42 L80 42 L80 62 L58 62 L58 76 L46 76 L46 54 L36 54 Z" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/>
+                  <rect x="44" y="45" width="12" height="14" rx="2" fill="var(--accent)" stroke="currentColor" stroke-width="1.4"/>
+                  <rect x="61" y="45" width="12" height="14" rx="2" fill="var(--accent)" stroke="currentColor" stroke-width="1.4"/>
+                  <rect x="48" y="76" width="8" height="20" rx="2" fill="currentColor"/>
+                  <polygon points="49,96 55,96 52,108" fill="var(--accent)"/>
+                </g>
+              </svg>
+            </div>
+            <div>
+              <h1 id="dispBusinessName" class="inv-title font-extrabold tracking-wide inv-accent-txt">PRAMOD TATTOO STUDIO</h1>
+              <p id="dispTagline" class="text-[11px] font-bold tracking-[0.2em] uppercase opacity-85 mt-0.5">ART • PASSION • PRECISION</p>
+              <p class="text-xs inv-muted-txt mt-1"><span id="dispAddress">Bhuleshwar, Mumbai</span> • <span id="dispPhone">+91 91089 96282</span></p>
+              <p class="text-xs inv-muted-txt">Email: <span id="dispEmail">contact@pramodtattoostudio.com</span> • GSTIN: <span id="dispGstin" class="font-semibold">Registered</span></p>
+            </div>
+          </div>
+
+          <div class="flex flex-col md:items-end gap-2 shrink-0">
+            <div class="font-extrabold tracking-widest text-2xl sm:text-3xl opacity-90" style="font-family: var(--font-title);">INVOICE</div>
+            <div class="inv-meta-box inv-card rounded-xl px-4 py-2.5 min-w-[205px]">
+              <div class="text-[10px] uppercase tracking-wider font-bold inv-muted-txt">Invoice No.</div>
+              <div id="dispInvoiceNo" class="text-base sm:text-lg font-extrabold tracking-tight">#BILL-920959</div>
+              <div class="flex items-center justify-between gap-2 mt-2 pt-2 border-t border-current/15">
+                <div>
+                  <div class="text-[9px] uppercase font-bold inv-muted-txt">Date</div>
+                  <div id="dispDateMeta" class="text-xs font-bold">23 Dec 2026</div>
+                </div>
+                <span id="dispStatusBadge" class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-600 text-white">PAID</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CLIENT & ARTIST INFO -->
+        <div class="inv-card rounded-xl p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="sm:border-r border-current/15 sm:pr-4">
+            <div class="text-[10px] uppercase tracking-widest font-bold inv-muted-txt">Billed To</div>
+            <div id="dispClientName" class="text-base sm:text-lg font-extrabold mt-0.5">PINTU</div>
+            <div class="text-xs inv-muted-txt mt-0.5">Phone: <span id="dispClientPhone" class="font-semibold text-current">+91 76228 06060</span></div>
+            <div class="text-xs inv-muted-txt">Address: <span id="dispClientAddress" class="font-medium text-current">Bhuleshwar Market, Mumbai</span></div>
+          </div>
+          <div class="grid grid-cols-2 gap-3 content-center">
+            <div>
+              <div class="text-[10px] uppercase tracking-widest font-bold inv-muted-txt">Invoice Date</div>
+              <div id="dispDate" class="text-sm font-bold mt-0.5">23 Dec 2026</div>
+            </div>
+            <div>
+              <div class="text-[10px] uppercase tracking-widest font-bold inv-muted-txt">Artist / Operator</div>
+              <div id="dispArtist" class="text-sm font-extrabold inv-accent-txt mt-0.5">GAUTAM</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- LINE ITEMS TABLE -->
+        <div class="overflow-x-auto rounded-xl border border-current/15">
+          <table class="w-full text-left border-collapse">
+            <thead id="tableHead"></thead>
+            <tbody id="tableBody"></tbody>
+          </table>
+        </div>
+
+        <!-- NOTES & TOTALS -->
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+          <!-- Aftercare / Terms Notes -->
+          <div class="md:col-span-7 inv-card rounded-xl p-4 space-y-2">
+            <h3 id="dispNotesTitle" class="text-xs font-extrabold uppercase tracking-wider border-b border-current/15 pb-1.5">
+              AFTERCARE INSTRUCTIONS & TERMS
+            </h3>
+            <div id="dispNotesBody" class="text-[11.5px] leading-relaxed inv-muted-txt whitespace-pre-line"></div>
+          </div>
+
+          <!-- Totals Summary -->
+          <div class="md:col-span-5 space-y-3">
+            <div class="inv-card rounded-xl p-4 space-y-2">
+              <div class="flex justify-between">
+                <span id="lblSub" class="inv-muted-txt font-medium">SUBTOTAL:</span>
+                <span id="dispSubtotal" class="font-bold tabular-nums">₹1,500.00</span>
+              </div>
+              <div class="flex justify-between">
+                <span id="lblDisc" class="inv-muted-txt font-medium">DISCOUNT:</span>
+                <span id="dispDiscount" class="font-semibold text-rose-600 tabular-nums">₹0.00</span>
+              </div>
+              <div id="gstRow" class="hidden flex justify-between text-xs border-t border-dashed border-current/20 pt-1">
+                <span class="inv-muted-txt">GST (<span id="dispGstPct">18</span>%):</span>
+                <span id="dispGstAmt" class="font-semibold tabular-nums">₹0.00</span>
+              </div>
+              <div class="flex justify-between items-center border-t-2 border-current/20 pt-2">
+                <span id="lblGrand" class="font-extrabold uppercase tracking-wide">GRAND TOTAL:</span>
+                <span id="dispGrandTotal" class="text-lg sm:text-xl font-extrabold text-emerald-700 tabular-nums">₹1,500.00</span>
+              </div>
+              <div class="flex justify-between pt-0.5">
+                <span id="lblAdv" class="inv-muted-txt font-medium">ADVANCE PAID:</span>
+                <span id="dispAdvance" class="font-bold tabular-nums">₹1,500.00</span>
+              </div>
+              <div class="flex justify-between items-center rounded-lg px-3 py-2 bg-black/5 border border-current/15">
+                <span id="lblBal" class="text-xs font-extrabold uppercase">BALANCE DUE:</span>
+                <span id="dispBalance" class="text-base sm:text-lg font-extrabold tabular-nums">₹0.00</span>
+              </div>
+            </div>
+
+            <!-- UPI QR Box -->
+            <div id="upiQrBox" class="hidden inv-card rounded-xl p-3 flex items-center gap-3">
+              <div class="w-14 h-14 bg-white p-1 rounded border shrink-0">
+                <svg viewBox="0 0 100 100" class="w-full h-full">
+                  <rect width="100" height="100" fill="#fff"/>
+                  <rect x="6" y="6" width="26" height="26" fill="none" stroke="#111" stroke-width="6"/><rect x="14" y="14" width="10" height="10" fill="#111"/>
+                  <rect x="68" y="6" width="26" height="26" fill="none" stroke="#111" stroke-width="6"/><rect x="76" y="14" width="10" height="10" fill="#111"/>
+                  <rect x="6" y="68" width="26" height="26" fill="none" stroke="#111" stroke-width="6"/><rect x="14" y="76" width="10" height="10" fill="#111"/>
+                  <rect x="42" y="10" width="8" height="14" fill="#111"/><rect x="54" y="20" width="8" height="8" fill="#111"/>
+                  <rect x="10" y="42" width="14" height="8" fill="#111"/><rect x="42" y="44" width="18" height="12" fill="#111"/>
+                  <rect x="66" y="42" width="10" height="16" fill="#111"/><rect x="80" y="48" width="12" height="8" fill="#111"/>
+                  <rect x="42" y="66" width="12" height="10" fill="#111"/><rect x="64" y="68" width="10" height="12" fill="#111"/>
+                  <rect x="80" y="72" width="12" height="12" fill="#111"/><rect x="42" y="82" width="16" height="10" fill="#111"/>
+                </svg>
+              </div>
+              <div>
+                <div class="text-[10px] font-extrabold uppercase inv-accent-txt">Scan to Pay (UPI)</div>
+                <div id="dispUpiId" class="text-xs font-bold break-all">pramodtattoo@okaxis</div>
+                <div class="text-[10px] inv-muted-txt">GPay • PhonePe • Paytm • BHIM</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SIGNATURE & STAMP -->
+        <div class="pt-4 border-t border-current/15 grid grid-cols-1 sm:grid-cols-2 gap-6 items-end">
+          <div>
+            <div class="text-[10px] font-extrabold uppercase tracking-widest mb-1.5">Authorised Signatory</div>
+            <div class="h-16 flex items-center">
+              <svg id="defaultSigSvg" viewBox="0 0 260 80" class="h-14 w-auto">
+                <path d="M18 56 C36 18, 60 12, 56 36 C52 58, 30 62, 42 42 C50 28, 72 26, 76 44 C82 58, 88 26, 98 40 C106 50, 114 34, 124 44 C136 56, 148 22, 160 44 C170 58, 190 32, 226 26"
+                      fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M28 64 Q120 52 224 48" fill="none" stroke="currentColor" stroke-width="1.4" opacity="0.6"/>
+              </svg>
+              <img id="customSigImg" alt="Signature" class="hidden h-14 w-auto object-contain" />
+            </div>
+          </div>
+
+          <div class="flex flex-col sm:items-end">
+            <div class="text-[10px] font-extrabold uppercase tracking-widest mb-1 sm:pr-3">Authorised Stamp</div>
+            <img id="customStampImg" alt="Custom Stamp" class="hidden w-24 h-24 object-contain" />
+            <div id="autoStampWrap" class="transform -rotate-6">
+              <svg viewBox="0 0 160 160" class="w-24 h-24">
+                <defs>
+                  <path id="stTop" d="M 28,80 A 52,52 0 1,1 132,80" />
+                  <path id="stBot" d="M 134,80 A 54,54 0 1,1 26,80" />
+                </defs>
+                <circle cx="80" cy="80" r="70" fill="none" stroke="#2d429e" stroke-width="3" opacity="0.88"/>
+                <circle cx="80" cy="80" r="64" fill="none" stroke="#2d429e" stroke-width="1.2" opacity="0.85"/>
+                <circle cx="80" cy="80" r="42" fill="none" stroke="#2d429e" stroke-width="1.5" opacity="0.85"/>
+                <text fill="#2d429e" font-size="10.2" font-weight="800" letter-spacing="1.2">
+                  <textPath id="stampTopTxt" href="#stTop" startOffset="50%" text-anchor="middle">PRAMOD TATTOO STUDIO</textPath>
+                </text>
+                <text fill="#2d429e" font-size="9.5" font-weight="700" letter-spacing="1">
+                  <textPath href="#stBot" startOffset="50%" text-anchor="middle">• MUMBAI • AUTHORISED</textPath>
+                </text>
+                <text x="80" y="76" text-anchor="middle" fill="#2d429e" font-size="9.5" font-weight="800">BHULESHWAR</text>
+                <line x1="48" y1="81" x2="112" y2="81" stroke="#2d429e" stroke-width="1.2"/>
+                <text x="80" y="95" text-anchor="middle" fill="#2d429e" font-size="9.5" font-weight="800" letter-spacing="1.2">APPROVED</text>
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <footer class="pt-3 border-t border-current/15 text-center text-[11px] inv-muted-txt">
+          Thank you for choosing <span id="dispFooterName" class="font-bold text-current">PRAMOD TATTOO STUDIO</span>!
+          • Generated with Pro Invoice Designer
+        </footer>
+      </div>
+    </article>
+  </main>
+
+  <!-- STUDIO SETTINGS DRAWER -->
+  <div id="settingsBackdrop" class="no-print fixed inset-0 bg-black/50 z-40 hidden"></div>
+  <aside id="settingsDrawer" class="no-print fixed top-0 right-0 h-full w-full max-w-md bg-white z-50 shadow-2xl transform translate-x-full transition-transform duration-300 flex flex-col">
+    <div class="px-4 py-3 bg-slate-950 text-white flex items-center justify-between">
+      <div>
+        <h2 class="text-sm font-extrabold text-amber-300">STUDIO SETTINGS</h2>
+        <p class="text-[10px] text-slate-400">10 Templates • 24 Colors • 10 Borders • Fonts</p>
+      </div>
+      <button id="btnCloseSettings" type="button" class="text-slate-300 hover:text-white text-2xl leading-none cursor-pointer">&times;</button>
+    </div>
+
+    <div class="bg-slate-100 border-b px-2 py-2 grid grid-cols-5 gap-1 text-[10px] font-bold">
+      <button type="button" data-stab="designs" class="stab-btn py-1.5 rounded bg-slate-900 text-white cursor-pointer">Designs</button>
+      <button type="button" data-stab="colors" class="stab-btn py-1.5 rounded text-slate-700 hover:bg-slate-200 cursor-pointer">Colors</button>
+      <button type="button" data-stab="borders" class="stab-btn py-1.5 rounded text-slate-700 hover:bg-slate-200 cursor-pointer">Borders</button>
+      <button type="button" data-stab="presets" class="stab-btn py-1.5 rounded text-slate-700 hover:bg-slate-200 cursor-pointer">Presets</button>
+      <button type="button" data-stab="cols" class="stab-btn py-1.5 rounded text-slate-700 hover:bg-slate-200 cursor-pointer">Cols/Brand</button>
+    </div>
+
+    <div class="flex-1 overflow-y-auto p-4 space-y-4">
+      <!-- Designs Tab -->
+      <div id="stab-designs" class="stab-panel space-y-4">
+        <div>
+          <h3 class="text-xs font-extrabold uppercase text-slate-700 mb-2">10 Design Templates</h3>
+          <div id="templateGrid" class="grid grid-cols-2 gap-2"></div>
+        </div>
+        <div class="pt-3 border-t space-y-2.5">
+          <h3 class="text-xs font-extrabold uppercase text-slate-700">Fonts & Sizing</h3>
+          <select id="inFont" class="w-full px-3 py-2 text-xs border rounded-lg bg-white"></select>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="text-[11px] font-semibold">Title Size: <span id="lblTitleSize">28px</span>
+              <input id="inTitleSize" type="range" min="18" max="42" value="28" class="w-full accent-amber-600" />
+            </label>
+            <label class="text-[11px] font-semibold">Body Size: <span id="lblBodySize">13px</span>
+              <input id="inBodySize" type="range" min="10" max="17" value="13" class="w-full accent-amber-600" />
+            </label>
+          </div>
+          <label class="flex items-center justify-between p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-xs font-bold cursor-pointer">
+            <span>3D / Foil Gold Header Style</span>
+            <input id="inFoilHeader" type="checkbox" class="w-4 h-4 accent-amber-600" />
+          </label>
+        </div>
+        <div class="pt-3 border-t space-y-2">
+          <h3 class="text-xs font-extrabold uppercase text-slate-700">Background Watermark</h3>
+          <input id="inWmText" type="text" value="PRAMOD TATTOO STUDIO" class="w-full px-3 py-1.5 text-xs border rounded-lg" />
+          <label class="text-[11px] font-semibold">Opacity: <span id="lblWmOp">6%</span>
+            <input id="inWmOp" type="range" min="0" max="20" value="6" class="w-full accent-amber-600" />
+          </label>
+          <label class="flex items-center justify-between text-xs font-semibold pt-1 cursor-pointer">
+            <span>Show Rotated Status Stamp</span>
+            <input id="inShowStatusStamp" type="checkbox" class="w-4 h-4 accent-amber-600" checked />
+          </label>
+        </div>
+      </div>
+
+      <!-- Colors Tab -->
+      <div id="stab-colors" class="stab-panel hidden space-y-4">
+        <div>
+          <h3 class="text-xs font-extrabold uppercase text-slate-700 mb-2">24 Preset Color Themes</h3>
+          <div id="colorGrid" class="grid grid-cols-6 gap-2"></div>
+        </div>
+        <div class="pt-3 border-t space-y-2">
+          <h3 class="text-xs font-extrabold uppercase text-slate-700">3 Custom Color Pickers</h3>
+          <div class="grid grid-cols-3 gap-2">
+            <label class="text-[10px] font-bold flex flex-col gap-1 p-2 border rounded-lg bg-slate-50">Primary
+              <input id="inColPrimary" type="color" value="#1e242b" class="w-full h-7 cursor-pointer" />
+            </label>
+            <label class="text-[10px] font-bold flex flex-col gap-1 p-2 border rounded-lg bg-slate-50">Accent/Gold
+              <input id="inColAccent" type="color" value="#b8913a" class="w-full h-7 cursor-pointer" />
+            </label>
+            <label class="text-[10px] font-bold flex flex-col gap-1 p-2 border rounded-lg bg-slate-50">Paper Bg
+              <input id="inColPaper" type="color" value="#fbf9f3" class="w-full h-7 cursor-pointer" />
+            </label>
+          </div>
+        </div>
+        <div class="pt-3 border-t">
+          <h3 class="text-xs font-extrabold uppercase text-slate-700 mb-2">Paper Texture Overlay</h3>
+          <select id="inTexture" class="w-full px-3 py-2 text-xs border rounded-lg bg-white">
+            <option value="tex-plain">Plain Smooth</option>
+            <option value="tex-grain" selected>Subtle Grain</option>
+            <option value="tex-linen">Linen Paper</option>
+            <option value="tex-grid">Subtle Grid</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Borders Tab -->
+      <div id="stab-borders" class="stab-panel hidden space-y-4">
+        <div>
+          <h3 class="text-xs font-extrabold uppercase text-slate-700 mb-2">10 Decorative Border Styles</h3>
+          <div id="borderGrid" class="grid grid-cols-2 gap-2"></div>
+        </div>
+        <div class="pt-3 border-t space-y-3">
+          <label class="block text-xs font-semibold">Border Thickness: <span id="lblBdrW">2px</span>
+            <input id="inBdrW" type="range" min="1" max="8" value="2" class="w-full accent-amber-600" />
+          </label>
+          <label class="block text-xs font-semibold">Border Radius: <span id="lblRadius">14px</span>
+            <input id="inRadius" type="range" min="0" max="28" step="2" value="14" class="w-full accent-amber-600" />
+          </label>
+          <label class="flex items-center justify-between text-xs font-semibold p-2 border rounded-lg bg-slate-50">
+            <span>Custom Border Color</span>
+            <input id="inBdrCol" type="color" value="#b8913a" class="w-10 h-7 cursor-pointer" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Business Presets Tab -->
+      <div id="stab-presets" class="stab-panel hidden space-y-2">
+        <h3 class="text-xs font-extrabold uppercase text-slate-700 mb-2">10 One-Click Business Presets</h3>
+        <div id="presetGrid" class="grid grid-cols-1 gap-2"></div>
+      </div>
+
+      <!-- Columns & Branding Uploads Tab -->
+      <div id="stab-cols" class="stab-panel hidden space-y-4">
+        <div class="space-y-2">
+          <h3 class="text-xs font-extrabold uppercase text-slate-700">Toggle Optional Billing Columns</h3>
+          <div id="colToggleGrid" class="grid grid-cols-2 gap-2 text-xs"></div>
+        </div>
+        <div class="pt-3 border-t space-y-2">
+          <h3 class="text-xs font-extrabold uppercase text-slate-700">Customize Labels</h3>
+          <div id="labelEditorGrid" class="grid grid-cols-2 gap-2"></div>
+        </div>
+        <div class="pt-3 border-t space-y-3">
+          <h3 class="text-xs font-extrabold uppercase text-slate-700">Upload Logo / Stamp / Signature</h3>
+          <div class="space-y-1">
+            <label class="text-[11px] font-bold">Custom Logo</label>
+            <input id="fileLogo" type="file" accept="image/*" class="block w-full text-xs" />
+          </div>
+          <div class="space-y-1">
+            <label class="text-[11px] font-bold">Custom Stamp</label>
+            <input id="fileStamp" type="file" accept="image/*" class="block w-full text-xs" />
+          </div>
+          <div class="space-y-1">
+            <label class="text-[11px] font-bold">Custom Signature</label>
+            <input id="fileSig" type="file" accept="image/*" class="block w-full text-xs" />
+          </div>
+        </div>
+        <div class="pt-3 border-t flex gap-2">
+          <button id="btnExportJson" type="button" class="flex-1 py-2 rounded-lg bg-slate-900 text-white text-xs font-bold cursor-pointer">Save JSON</button>
+          <label class="flex-1 py-2 rounded-lg bg-amber-500 text-slate-950 text-xs font-bold text-center cursor-pointer">
+            Load JSON
+            <input id="fileImportJson" type="file" accept="application/json" class="hidden" />
+          </label>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- EDIT BILL DRAWER -->
+  <div id="editBackdrop" class="no-print fixed inset-0 bg-black/50 z-40 hidden"></div>
+  <aside id="editDrawer" class="no-print fixed top-0 left-0 h-full w-full max-w-md bg-white z-50 shadow-2xl transform -translate-x-full transition-transform duration-300 flex flex-col">
+    <div class="px-4 py-3 bg-slate-950 text-white flex items-center justify-between">
+      <h2 class="text-sm font-extrabold text-amber-300">EDIT BILL DETAILS</h2>
+      <button id="btnCloseEdit" type="button" class="text-slate-300 hover:text-white text-2xl leading-none cursor-pointer">&times;</button>
+    </div>
+    <div class="flex-1 overflow-y-auto p-4 space-y-4">
+      <div class="space-y-2">
+        <h3 class="text-xs font-extrabold uppercase text-amber-700 border-b pb-1">Business Info</h3>
+        <input id="edBizName" type="text" placeholder="Business Name" class="w-full px-3 py-1.5 text-xs border rounded-lg" />
+        <input id="edTagline" type="text" placeholder="Tagline" class="w-full px-3 py-1.5 text-xs border rounded-lg" />
+        <div class="grid grid-cols-2 gap-2">
+          <input id="edPhone" type="text" placeholder="Phone" class="px-3 py-1.5 text-xs border rounded-lg" />
+          <input id="edEmail" type="text" placeholder="Email" class="px-3 py-1.5 text-xs border rounded-lg" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <input id="edAddress" type="text" placeholder="Address" class="px-3 py-1.5 text-xs border rounded-lg" />
+          <input id="edGstin" type="text" placeholder="GSTIN" class="px-3 py-1.5 text-xs border rounded-lg" />
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        <h3 class="text-xs font-extrabold uppercase text-amber-700 border-b pb-1">Invoice & Client</h3>
+        <div class="grid grid-cols-2 gap-2">
+          <input id="edInvNo" type="text" placeholder="Invoice No" class="px-3 py-1.5 text-xs border rounded-lg" />
+          <input id="edDate" type="text" placeholder="Date" class="px-3 py-1.5 text-xs border rounded-lg" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <input id="edClientName" type="text" placeholder="Client Name" class="px-3 py-1.5 text-xs border rounded-lg" />
+          <input id="edClientPhone" type="text" placeholder="Client Phone" class="px-3 py-1.5 text-xs border rounded-lg" />
+        </div>
+        <input id="edClientAddr" type="text" placeholder="Client Address" class="w-full px-3 py-1.5 text-xs border rounded-lg" />
+        <div class="grid grid-cols-2 gap-2">
+          <input id="edArtist" type="text" placeholder="Artist / Operator" class="px-3 py-1.5 text-xs border rounded-lg" />
+          <select id="edStatus" class="px-3 py-1.5 text-xs border rounded-lg bg-white">
+            <option value="AUTO">Status: Auto</option>
+            <option value="PAID">PAID</option>
+            <option value="PARTIAL">PARTIAL</option>
+            <option value="UNPAID">UNPAID</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        <div class="flex items-center justify-between border-b pb-1">
+          <h3 class="text-xs font-extrabold uppercase text-amber-700">Line Items</h3>
+          <button id="btnAddItem" type="button" class="px-2.5 py-1 rounded bg-slate-900 text-white text-[11px] font-bold cursor-pointer">+ Add Item</button>
+        </div>
+        <div id="itemsEditor" class="space-y-2"></div>
+      </div>
+
+      <div class="space-y-2">
+        <h3 class="text-xs font-extrabold uppercase text-amber-700 border-b pb-1">Payment & Tax</h3>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="text-[11px] font-semibold">Discount (₹)
+            <input id="edDiscount" type="number" min="0" step="0.01" class="w-full px-2.5 py-1.5 text-xs border rounded-lg" />
+          </label>
+          <label class="text-[11px] font-semibold">Advance Paid (₹)
+            <input id="edAdvance" type="number" min="0" step="0.01" class="w-full px-2.5 py-1.5 text-xs border rounded-lg" />
+          </label>
+        </div>
+        <div class="grid grid-cols-2 gap-2 items-center pt-1">
+          <label class="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+            <input id="edGstOn" type="checkbox" class="w-4 h-4 accent-amber-600" /> Apply GST %
+          </label>
+          <input id="edGstPct" type="number" min="0" max="28" value="18" class="px-2.5 py-1.5 text-xs border rounded-lg" />
+        </div>
+        <label class="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+          <input id="edQrOn" type="checkbox" class="w-4 h-4 accent-amber-600" /> Show UPI QR Code
+        </label>
+        <input id="edUpiId" type="text" placeholder="UPI ID" class="w-full px-3 py-1.5 text-xs border rounded-lg" />
+      </div>
+
+      <div class="space-y-2">
+        <h3 class="text-xs font-extrabold uppercase text-amber-700 border-b pb-1">Aftercare / Terms Notes</h3>
+        <input id="edNotesTitle" type="text" class="w-full px-3 py-1.5 text-xs border rounded-lg font-bold" />
+        <textarea id="edNotesBody" rows="6" class="w-full px-3 py-2 text-xs border rounded-lg"></textarea>
+      </div>
+    </div>
+  </aside>
+
+  <!-- SIGNATURE PAD MODAL -->
+  <div id="sigModal" class="no-print fixed inset-0 bg-black/65 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+      <div class="px-4 py-3 bg-slate-950 text-white flex items-center justify-between">
+        <h3 class="text-sm font-bold text-amber-300">Draw Live Signature</h3>
+        <button id="btnCloseSig" type="button" class="text-slate-300 hover:text-white text-2xl leading-none cursor-pointer">&times;</button>
+      </div>
+      <div class="p-4 space-y-3">
+        <div class="border-2 border-dashed border-slate-300 rounded-xl bg-slate-50 overflow-hidden">
+          <canvas id="sigCanvas" class="w-full h-44 block touch-none"></canvas>
+        </div>
+        <div class="flex justify-between">
+          <button id="btnClearSig" type="button" class="px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer">Clear</button>
+          <button id="btnApplySig" type="button" class="px-4 py-1.5 rounded-lg bg-slate-950 text-white text-xs font-bold cursor-pointer">Apply Signature</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="no-print fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden bg-slate-950 text-amber-300 text-xs font-bold px-4 py-2 rounded-full shadow-xl border border-amber-500/40"></div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'pramod_tattoo_inv_v2';
+
+      const TEMPLATES = [
+        { id: 'tpl-ivory-gold', name: '1. Ivory Gold Luxury' },
+        { id: 'tpl-midnight', name: '2. Midnight Noir' },
+        { id: 'tpl-emerald', name: '3. Royal Emerald' },
+        { id: 'tpl-rosegold', name: '4. Rose Gold Minimal' },
+        { id: 'tpl-modern-split', name: '5. Modern Split' },
+        { id: 'tpl-classic-legal', name: '6. Classic Legal' },
+        { id: 'tpl-brutalist', name: '7. Bold Brutalist' },
+        { id: 'tpl-corporate', name: '8. Corporate Blue' },
+        { id: 'tpl-artistic', name: '9. Artistic Studio' },
+        { id: 'tpl-thermal', name: '10. Compact Thermal' }
+      ];
+
+      const BORDERS = [
+        { id: 'bdr-none', name: '1. None' },
+        { id: 'bdr-solid', name: '2. Clean Solid' },
+        { id: 'bdr-double', name: '3. Double Line' },
+        { id: 'bdr-gold-frame', name: '4. Gold Frame' },
+        { id: 'bdr-corners', name: '5. Corner Ornaments' },
+        { id: 'bdr-dashed', name: '6. Dashed Modern' },
+        { id: 'bdr-dotted', name: '7. Dotted Vintage' },
+        { id: 'bdr-accent-left', name: '8. Thick Accent Left' },
+        { id: 'bdr-3d', name: '9. 3D Shadow Box' },
+        { id: 'bdr-glow', name: '10. Royal Scallop/Glow' }
+      ];
+
+      const COLORS = [
+        { n: 'Ivory Gold', p: '#1e242b', a: '#b8913a', bg: '#fbf9f3' },
+        { n: 'Sky Pink Gold', p: '#0284c7', a: '#db2777', bg: '#fdf2f8' },
+        { n: 'Emerald Gold', p: '#064e3b', a: '#d4af37', bg: '#f0fdf4' },
+        { n: 'Rose Gold', p: '#4c0519', a: '#c08484', bg: '#fff1f2' },
+        { n: 'Midnight Gold', p: '#f8fafc', a: '#f59e0b', bg: '#0f172a' },
+        { n: 'Ocean Blue', p: '#0c4a6e', a: '#0284c7', bg: '#f0f9ff' },
+        { n: 'Crimson Velvet', p: '#7f1d1d', a: '#dc2626', bg: '#fef2f2' },
+        { n: 'Royal Purple', p: '#3b0764', a: '#9333ea', bg: '#faf5ff' },
+        { n: 'Slate Minimal', p: '#0f172a', a: '#475569', bg: '#f8fafc' },
+        { n: 'Teal Luxe', p: '#134e4a', a: '#0d9488', bg: '#f0fdfa' },
+        { n: 'Copper Bronze', p: '#431407', a: '#ea580c', bg: '#fff7ed' },
+        { n: 'Forest Pine', p: '#14532d', a: '#16a34a', bg: '#f0fdf4' },
+        { n: 'Indigo Pro', p: '#1e1b4b', a: '#4f46e5', bg: '#eef2ff' },
+        { n: 'Plum Elegance', p: '#500724', a: '#be185d', bg: '#fdf2f8' },
+        { n: 'Charcoal Gold', p: '#18181b', a: '#ca8a04', bg: '#fafafa' },
+        { n: 'Amber Cream', p: '#451a03', a: '#d97706', bg: '#fffbeb' },
+        { n: 'Cyan Tech', p: '#164e63', a: '#06b6d4', bg: '#ecfeff' },
+        { n: 'Navy Steel', p: '#172554', a: '#2563eb', bg: '#eff6ff' },
+        { n: 'Burgundy', p: '#450a0a', a: '#991b1b', bg: '#fff5f5' },
+        { n: 'Olive Studio', p: '#365314', a: '#65a30d', bg: '#f7fee7' },
+        { n: 'Graphite', p: '#27272a', a: '#71717a', bg: '#f4f4f5' },
+        { n: 'Sapphire', p: '#1e3a8a', a: '#3b82f6', bg: '#eff6ff' },
+        { n: 'Sunset Coral', p: '#7c2d12', a: '#f97316', bg: '#fff7ed' },
+        { n: 'Ruby Noir', p: '#881337', a: '#f43f5e', bg: '#fff1f2' }
+      ];
+
+      const FONTS = ['Inter', 'Poppins', 'Montserrat', 'Playfair Display', 'Cinzel', 'Oswald', 'Bebas Neue', 'Roboto', 'Lora', 'DM Serif Display'];
+
+      const PRESETS = [
+        { name: 'Tattoo Studio', biz: 'PRAMOD TATTOO STUDIO', tag: 'ART • PASSION • PRECISION', notesTitle: 'AFTERCARE INSTRUCTIONS & TERMS', notes: 'TATTOO AFTERCARE:\n• Tattoo ko clean aur dry rakhein.\n• Artist ki recommended aftercare cream lagayein.\n• 2–3 weeks tak swimming, direct sunlight aur excessive sweating avoid karein.\n• Tattoo ko scratch ya peel na karein.\n\nTATTOO REMOVAL AFTERCARE:\n• Area ko clean aur dry rakhein.\n• Doctor/technician ki recommended ointment use karein.\n• Direct sunlight aur tanning avoid karein.\n• Blisters/scabs ko na chhedein.' },
+        { name: 'Mehndi Arts', biz: 'SHREE MEHNDI ARTS', tag: 'BRIDAL • TRADITIONAL • DESIGNER', notesTitle: 'MEHNDI CARE INSTRUCTIONS', notes: '• Remove dry mehndi after 6–8 hours.\n• Apply clove steam and balm for darker stain.\n• Avoid soap water for 24 hours.' },
+        { name: 'Salon / Spa', biz: 'GLOW LUXURY SALON & SPA', tag: 'HAIR • SKIN • MAKEUP', notesTitle: 'SERVICE NOTES', notes: '• Thank you for visiting! Follow aftercare serum guidelines.\n• Appointment rescheduling requires 12 hours notice.' },
+        { name: 'Digital Agency', biz: 'PIXELCRAFT DIGITAL', tag: 'DESIGN • CODE • MARKETING', notesTitle: 'PROJECT TERMS', notes: '• 50% advance to initiate milestone.\n• Source files released upon final settlement.' },
+        { name: 'Retail Shop', biz: 'STAR FASHION STORE', tag: 'PREMIUM APPAREL & LIFESTYLE', notesTitle: 'EXCHANGE POLICY', notes: '• Exchange valid within 7 days with original tag & invoice.\n• No cash refunds on sale items.' },
+        { name: 'Restaurant / Cafe', biz: 'CAFE AROMA BISTRO', tag: 'FRESH COFFEE & ARTISAN FOOD', notesTitle: 'THANK YOU FOR DINING', notes: '• Prices inclusive of applicable charges.\n• Visit again soon!' },
+        { name: 'Electronics / Repair', biz: 'TECHFIX SERVICE HUB', tag: 'MOBILE • LAPTOP • GADGETS', notesTitle: 'WARRANTY TERMS', notes: '• 30 days service warranty on replaced parts only.\n• No warranty for liquid/physical damage.' },
+        { name: 'Freelancer', biz: 'ALEX CREATIVE STUDIO', tag: 'UI/UX • BRANDING • CONSULTING', notesTitle: 'PAYMENT TERMS', notes: '• Please pay within 7 business days via UPI/Bank Transfer.' },
+        { name: 'Medical / Clinic', biz: 'CAREPLUS CLINIC', tag: 'HEALTH • WELLNESS • DIAGNOSTICS', notesTitle: 'PATIENT NOTES', notes: '• Follow prescribed dosage strictly.\n• Keep this receipt for insurance claims.' },
+        { name: 'Event Planner', biz: 'ROYAL EVENTS INDIA', tag: 'WEDDINGS • CORPORATE • DECOR', notesTitle: 'BOOKING TERMS', notes: '• Booking advance is non-refundable.\n• Final balance due 3 days before event.' }
+      ];
+
+      const DEFAULT_STATE = {
+        template: 'tpl-ivory-gold',
+        border: 'bdr-gold-frame',
+        borderW: 2,
+        radius: 14,
+        borderCol: '#b8913a',
+        primaryCol: '#1e242b',
+        accentCol: '#b8913a',
+        paperCol: '#fbf9f3',
+        texture: 'tex-grain',
+        font: 'Inter',
+        titleSize: 28,
+        bodySize: 13,
+        foilHeader: false,
+        wmText: 'PRAMOD TATTOO STUDIO',
+        wmOp: 6,
+        showStatusStamp: true,
+        bizName: 'PRAMOD TATTOO STUDIO',
+        tagline: 'ART • PASSION • PRECISION',
+        phone: '+91 91089 96282',
+        email: 'contact@pramodtattoostudio.com',
+        address: 'Bhuleshwar, Mumbai',
+        gstin: 'Registered',
+        invNo: '#BILL-920959',
+        date: '23 Dec 2026',
+        clientName: 'PINTU',
+        clientPhone: '+91 76228 06060',
+        clientAddr: 'Bhuleshwar Market, Mumbai',
+        artist: 'GAUTAM',
+        status: 'PAID',
+        items: [
+          { desc: 'SMALL TATTOO', hsn: '9997', sku: 'TAT-01', size: '2x2 in', unit: 'pcs', qty: 3, rate: 500, discPct: 0, taxPct: 0 }
+        ],
+        discount: 0,
+        advance: 1500,
+        gstOn: false,
+        gstPct: 18,
+        qrOn: false,
+        upiId: 'pramodtattoo@okaxis',
+        notesTitle: 'AFTERCARE INSTRUCTIONS & TERMS',
+        notesBody: PRESETS[0].notes,
+        cols: { sr: true, hsn: false, sku: false, size: false, unit: false, discPct: false, taxPct: false },
+        labels: {
+          desc: 'DESCRIPTION', qty: 'QTY', rate: 'RATE', total: 'TOTAL',
+          sub: 'SUBTOTAL:', disc: 'DISCOUNT:', grand: 'GRAND TOTAL:', adv: 'ADVANCE PAID:', bal: 'BALANCE DUE:'
+        },
+        logoData: '',
+        stampData: '',
+        sigData: ''
+      };
+
+      let state = loadState();
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) return Object.assign({}, DEFAULT_STATE, JSON.parse(raw));
+        } catch (e) {}
+        return JSON.parse(JSON.stringify(DEFAULT_STATE));
+      }
+
+      function saveState() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        clearTimeout(window._tTimer);
+        window._tTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+      }
+
+      function fmtINR(n) {
+        const v = Number(n) || 0;
+        return '₹' + v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      }
+
+      function calcTotals() {
+        let subtotal = 0;
+        state.items.forEach(it => {
+          const base = (Number(it.qty) || 0) * (Number(it.rate) || 0);
+          const afterDisc = base * (1 - (Number(it.discPct) || 0) / 100);
+          const afterTax = afterDisc * (1 + (state.cols.taxPct ? (Number(it.taxPct) || 0) : 0) / 100);
+          subtotal += afterTax;
+        });
+        const disc = Math.min(Number(state.discount) || 0, subtotal);
+        const taxable = Math.max(0, subtotal - disc);
+        const gstAmt = state.gstOn ? taxable * ((Number(state.gstPct) || 0) / 100) : 0;
+        const grand = taxable + gstAmt;
+        const adv = Number(state.advance) || 0;
+        const bal = Math.max(0, grand - adv);
+        let st = state.status;
+        if (st === 'AUTO') {
+          st = bal <= 0.009 && grand > 0 ? 'PAID' : adv > 0 ? 'PARTIAL' : 'UNPAID';
+        }
+        return { subtotal, disc, gstAmt, grand, adv, bal, status: st };
+      }
+
+      function renderInvoice() {
+        const sheet = document.getElementById('invoiceSheet');
+        TEMPLATES.forEach(t => sheet.classList.remove(t.id));
+        sheet.classList.add(state.template);
+        BORDERS.forEach(b => sheet.classList.remove(b.id));
+        sheet.classList.add(state.border);
+        sheet.classList.toggle('show-corners', state.border === 'bdr-corners');
+        ['tex-plain','tex-grain','tex-linen','tex-grid'].forEach(tx => sheet.classList.remove(tx));
+        sheet.classList.add(state.texture);
+        sheet.classList.toggle('hdr-foil', !!state.foilHeader);
+
+        const r = document.documentElement.style;
+        r.setProperty('--primary', state.primaryCol);
+        r.setProperty('--accent', state.accentCol);
+        r.setProperty('--paper', state.paperCol);
+        r.setProperty('--border-col', state.borderCol);
+        r.setProperty('--border-w', state.borderW + 'px');
+        r.setProperty('--radius', state.radius + 'px');
+        r.setProperty('--font-body', `'${state.font}', sans-serif`);
+        r.setProperty('--title-size', state.titleSize + 'px');
+        r.setProperty('--body-size', state.bodySize + 'px');
+        r.setProperty('--wm-opacity', (state.wmOp / 100).toFixed(2));
+
+        document.getElementById('dispWatermark').textContent = state.wmText || state.bizName;
+        document.getElementById('watermarkLayer').style.display = state.wmOp > 0 ? 'flex' : 'none';
+
+        document.getElementById('dispBusinessName').textContent = state.bizName;
+        document.getElementById('dispFooterName').textContent = state.bizName;
+        document.getElementById('stampTopTxt').textContent = state.bizName.toUpperCase();
+        document.getElementById('dispTagline').textContent = state.tagline;
+        document.getElementById('dispAddress').textContent = state.address;
+        document.getElementById('dispPhone').textContent = state.phone;
+        document.getElementById('dispEmail').textContent = state.email;
+        document.getElementById('dispGstin').textContent = state.gstin;
+        document.getElementById('dispInvoiceNo').textContent = state.invNo;
+        document.getElementById('dispDate').textContent = state.date;
+        document.getElementById('dispDateMeta').textContent = state.date;
+        document.getElementById('dispClientName').textContent = state.clientName;
+        document.getElementById('dispClientPhone').textContent = state.clientPhone;
+        document.getElementById('dispClientAddress').textContent = state.clientAddr;
+        document.getElementById('dispArtist').textContent = state.artist;
+        document.getElementById('dispNotesTitle').textContent = state.notesTitle;
+        document.getElementById('dispNotesBody').textContent = state.notesBody;
+        document.getElementById('dispUpiId').textContent = state.upiId;
+
+        // Labels
+        document.getElementById('lblSub').textContent = state.labels.sub;
+        document.getElementById('lblDisc').textContent = state.labels.disc;
+        document.getElementById('lblGrand').textContent = state.labels.grand;
+        document.getElementById('lblAdv').textContent = state.labels.adv;
+        document.getElementById('lblBal').textContent = state.labels.bal;
+
+        // Table Header
+        const thStyle = 'padding:10px 12px;font-size:11px;font-weight:800;letter-spacing:.05em;background:var(--primary);color:#fff;';
+        let th = '<tr>';
+        if (state.cols.sr) th += `<th style="${thStyle}">SR.</th>`;
+        th += `<th style="${thStyle}">${state.labels.desc}</th>`;
+        if (state.cols.hsn) th += `<th style="${thStyle}">HSN/SAC</th>`;
+        if (state.cols.sku) th += `<th style="${thStyle}">SKU</th>`;
+        if (state.cols.size) th += `<th style="${thStyle}">SIZE</th>`;
+        if (state.cols.unit) th += `<th style="${thStyle}">UNIT</th>`;
+        th += `<th style="${thStyle};text-align:center;">${state.labels.qty}</th>`;
+        th += `<th style="${thStyle};text-align:right;">${state.labels.rate}</th>`;
+        if (state.cols.discPct) th += `<th style="${thStyle};text-align:right;">DISC%</th>`;
+        if (state.cols.taxPct) th += `<th style="${thStyle};text-align:right;">TAX%</th>`;
+        th += `<th style="${thStyle};text-align:right;">${state.labels.total}</th></tr>`;
+        document.getElementById('tableHead').innerHTML = th;
+
+        // Table Body
+        let tb = '';
+        state.items.forEach((it, idx) => {
+          const base = (Number(it.qty) || 0) * (Number(it.rate) || 0);
+          const lineTotal = base * (1 - (Number(it.discPct) || 0) / 100) * (1 + (state.cols.taxPct ? (Number(it.taxPct) || 0) : 0) / 100);
+          tb += `<tr class="border-t border-current/10">`;
+          if (state.cols.sr) tb += `<td class="px-3 py-2.5 text-xs font-semibold inv-muted-txt">${String(idx + 1).padStart(2, '0')}</td>`;
+          tb += `<td class="px-3 py-2.5 font-bold">${it.desc || ''}</td>`;
+          if (state.cols.hsn) tb += `<td class="px-3 py-2.5 text-xs">${it.hsn || ''}</td>`;
+          if (state.cols.sku) tb += `<td class="px-3 py-2.5 text-xs">${it.sku || ''}</td>`;
+          if (state.cols.size) tb += `<td class="px-3 py-2.5 text-xs">${it.size || ''}</td>`;
+          if (state.cols.unit) tb += `<td class="px-3 py-2.5 text-xs">${it.unit || ''}</td>`;
+          tb += `<td class="px-3 py-2.5 text-center font-semibold">${it.qty}</td>`;
+          tb += `<td class="px-3 py-2.5 text-right tabular-nums">${fmtINR(it.rate)}</td>`;
+          if (state.cols.discPct) tb += `<td class="px-3 py-2.5 text-right">${it.discPct || 0}%</td>`;
+          if (state.cols.taxPct) tb += `<td class="px-3 py-2.5 text-right">${it.taxPct || 0}%</td>`;
+          tb += `<td class="px-3 py-2.5 text-right font-extrabold tabular-nums">${fmtINR(lineTotal)}</td></tr>`;
+        });
+        document.getElementById('tableBody').innerHTML = tb;
+
+        // Totals
+        const t = calcTotals();
+        document.getElementById('dispSubtotal').textContent = fmtINR(t.subtotal);
+        document.getElementById('dispDiscount').textContent = fmtINR(t.disc);
+        document.getElementById('gstRow').classList.toggle('hidden', !state.gstOn);
+        document.getElementById('dispGstPct').textContent = state.gstPct;
+        document.getElementById('dispGstAmt').textContent = fmtINR(t.gstAmt);
+        document.getElementById('dispGrandTotal').textContent = fmtINR(t.grand);
+        document.getElementById('dispAdvance').textContent = fmtINR(t.adv);
+        document.getElementById('dispBalance').textContent = fmtINR(t.bal);
+
+        const badge = document.getElementById('dispStatusBadge');
+        badge.textContent = t.status;
+        badge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-extrabold text-white ' +
+          (t.status === 'PAID' ? 'bg-emerald-600' : t.status === 'PARTIAL' ? 'bg-amber-500' : 'bg-rose-600');
+
+        const sStamp = document.getElementById('statusStampOverlay');
+        sStamp.textContent = t.status;
+        sStamp.style.display = state.showStatusStamp ? 'block' : 'none';
+        sStamp.className = 'status-stamp ' + (t.status === 'PARTIAL' ? 'st-partial' : t.status === 'UNPAID' ? 'st-unpaid' : '');
+
+        document.getElementById('upiQrBox').classList.toggle('hidden', !state.qrOn);
+
+        // Branding images
+        document.getElementById('customLogoImg').classList.toggle('hidden', !state.logoData);
+        document.getElementById('defaultLogoSvg').classList.toggle('hidden', !!state.logoData);
+        if (state.logoData) document.getElementById('customLogoImg').src = state.logoData;
+
+        document.getElementById('customStampImg').classList.toggle('hidden', !state.stampData);
+        document.getElementById('autoStampWrap').classList.toggle('hidden', !!state.stampData);
+        if (state.stampData) document.getElementById('customStampImg').src = state.stampData;
+
+        document.getElementById('customSigImg').classList.toggle('hidden', !state.sigData);
+        document.getElementById('defaultSigSvg').classList.toggle('hidden', !!state.sigData);
+        if (state.sigData) document.getElementById('customSigImg').src = state.sigData;
+
+        saveState();
+      }
+
+      function buildSettingsUI() {
+        // Templates
+        const tg = document.getElementById('templateGrid');
+        tg.innerHTML = TEMPLATES.map(t => `<button type="button" data-tpl="${t.id}" class="tpl-btn text-left px-2.5 py-2 rounded-lg border text-[11px] font-bold cursor-pointer ${state.template === t.id ? 'bg-slate-900 text-amber-300 border-slate-900' : 'bg-slate-50 text-slate-700'}">${t.name}</button>`).join('');
+        tg.querySelectorAll('.tpl-btn').forEach(b => b.onclick = () => { state.template = b.dataset.tpl; buildSettingsUI(); renderInvoice(); });
+
+        // Borders
+        const bg = document.getElementById('borderGrid');
+        bg.innerHTML = BORDERS.map(b => `<button type="button" data-bdr="${b.id}" class="bdr-btn text-left px-2.5 py-2 rounded-lg border text-[11px] font-bold cursor-pointer ${state.border === b.id ? 'bg-slate-900 text-amber-300 border-slate-900' : 'bg-slate-50 text-slate-700'}">${b.name}</button>`).join('');
+        bg.querySelectorAll('.bdr-btn').forEach(b => b.onclick = () => { state.border = b.dataset.bdr; buildSettingsUI(); renderInvoice(); });
+
+        // 24 Colors
+        const cg = document.getElementById('colorGrid');
+        cg.innerHTML = COLORS.map((c, i) => `<button type="button" data-ci="${i}" title="${c.n}" class="h-8 rounded-lg border-2 cursor-pointer transition hover:scale-105" style="background:linear-gradient(135deg,${c.p} 50%,${c.a} 50%);border-color:${c.bg};"></button>`).join('');
+        cg.querySelectorAll('button').forEach(b => b.onclick = () => {
+          const c = COLORS[Number(b.dataset.ci)];
+          state.primaryCol = c.p; state.accentCol = c.a; state.paperCol = c.bg; state.borderCol = c.a;
+          document.getElementById('inColPrimary').value = c.p;
+          document.getElementById('inColAccent').value = c.a;
+          document.getElementById('inColPaper').value = c.bg;
+          document.getElementById('inBdrCol').value = c.a;
+          renderInvoice();
+        });
+
+        // Fonts
+        const fSel = document.getElementById('inFont');
+        fSel.innerHTML = FONTS.map(f => `<option value="${f}" ${state.font === f ? 'selected' : ''}>${f}</option>`).join('');
+
+        // Presets
+        const pg = document.getElementById('presetGrid');
+        pg.innerHTML = PRESETS.map((p, i) => `<button type="button" data-pi="${i}" class="text-left px-3 py-2 rounded-lg border bg-slate-50 hover:bg-amber-50 hover:border-amber-400 text-xs font-bold cursor-pointer">${i + 1}. ${p.name}</button>`).join('');
+        pg.querySelectorAll('button').forEach(b => b.onclick = () => {
+          const p = PRESETS[Number(b.dataset.pi)];
+          state.bizName = p.biz; state.tagline = p.tag; state.notesTitle = p.notesTitle; state.notesBody = p.notes; state.wmText = p.biz;
+          syncInputs(); renderInvoice(); showToast('Preset applied: ' + p.name);
+        });
+
+        // Column Toggles
+        const colNames = { sr: 'SR No.', hsn: 'HSN/SAC', sku: 'SKU', size: 'Size', unit: 'Unit', discPct: 'Discount %', taxPct: 'Tax/GST %' };
+        const ctg = document.getElementById('colToggleGrid');
+        ctg.innerHTML = Object.keys(colNames).map(k => `<label class="flex items-center gap-2 p-2 border rounded-lg bg-slate-50 cursor-pointer"><input type="checkbox" data-col="${k}" ${state.cols[k] ? 'checked' : ''} class="accent-amber-600" /> ${colNames[k]}</label>`).join('');
+        ctg.querySelectorAll('input').forEach(inp => inp.onchange = () => { state.cols[inp.dataset.col] = inp.checked; renderInvoice(); });
+
+        // Label Customizer
+        const leg = document.getElementById('labelEditorGrid');
+        leg.innerHTML = Object.keys(state.labels).map(k => `<input type="text" data-lbl="${k}" value="${state.labels[k]}" class="px-2 py-1 text-xs border rounded" />`).join('');
+        leg.querySelectorAll('input').forEach(inp => inp.oninput = () => { state.labels[inp.dataset.lbl] = inp.value; renderInvoice(); });
+      }
+
+      function renderItemsEditor() {
+        const box = document.getElementById('itemsEditor');
+        box.innerHTML = state.items.map((it, idx) => `
+          <div class="p-2.5 border rounded-lg bg-slate-50 space-y-1.5">
+            <div class="flex gap-2">
+              <input type="text" data-i="${idx}" data-f="desc" value="${it.desc}" placeholder="Description" class="flex-1 px-2 py-1 text-xs border rounded bg-white" />
+              <button type="button" data-del="${idx}" class="text-rose-600 font-bold text-xs px-2 cursor-pointer">✕</button>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5">
+              <input type="number" data-i="${idx}" data-f="qty" value="${it.qty}" placeholder="Qty" class="px-2 py-1 text-xs border rounded bg-white" />
+              <input type="number" data-i="${idx}" data-f="rate" value="${it.rate}" placeholder="Rate" class="px-2 py-1 text-xs border rounded bg-white" />
+              <input type="text" data-i="${idx}" data-f="hsn" value="${it.hsn || ''}" placeholder="HSN" class="px-2 py-1 text-xs border rounded bg-white" />
+            </div>
+          </div>
+        `).join('');
+        box.querySelectorAll('input').forEach(inp => inp.oninput = () => {
+          const i = Number(inp.dataset.i);
+          state.items[i][inp.dataset.f] = inp.type === 'number' ? Number(inp.value) : inp.value;
+          renderInvoice();
+        });
+        box.querySelectorAll('button[data-del]').forEach(btn => btn.onclick = () => {
+          state.items.splice(Number(btn.dataset.del), 1);
+          renderItemsEditor(); renderInvoice();
+        });
+      }
+
+      function syncInputs() {
+        document.getElementById('inTitleSize').value = state.titleSize;
+        document.getElementById('lblTitleSize').textContent = state.titleSize + 'px';
+        document.getElementById('inBodySize').value = state.bodySize;
+        document.getElementById('lblBodySize').textContent = state.bodySize + 'px';
+        document.getElementById('inFoilHeader').checked = state.foilHeader;
+        document.getElementById('inWmText').value = state.wmText;
+        document.getElementById('inWmOp').value = state.wmOp;
+        document.getElementById('lblWmOp').textContent = state.wmOp + '%';
+        document.getElementById('inShowStatusStamp').checked = state.showStatusStamp;
+        document.getElementById('inColPrimary').value = state.primaryCol;
+        document.getElementById('inColAccent').value = state.accentCol;
+        document.getElementById('inColPaper').value = state.paperCol;
+        document.getElementById('inTexture').value = state.texture;
+        document.getElementById('inBdrW').value = state.borderW;
+        document.getElementById('lblBdrW').textContent = state.borderW + 'px';
+        document.getElementById('inRadius').value = state.radius;
+        document.getElementById('lblRadius').textContent = state.radius + 'px';
+        document.getElementById('inBdrCol').value = state.borderCol;
+
+        document.getElementById('edBizName').value = state.bizName;
+        document.getElementById('edTagline').value = state.tagline;
+        document.getElementById('edPhone').value = state.phone;
+        document.getElementById('edEmail').value = state.email;
+        document.getElementById('edAddress').value = state.address;
+        document.getElementById('edGstin').value = state.gstin;
+        document.getElementById('edInvNo').value = state.invNo;
+        document.getElementById('edDate').value = state.date;
+        document.getElementById('edClientName').value = state.clientName;
+        document.getElementById('edClientPhone').value = state.clientPhone;
+        document.getElementById('edClientAddr').value = state.clientAddr;
+        document.getElementById('edArtist').value = state.artist;
+        document.getElementById('edStatus').value = state.status;
+        document.getElementById('edDiscount').value = state.discount;
+        document.getElementById('edAdvance').value = state.advance;
+        document.getElementById('edGstOn').checked = state.gstOn;
+        document.getElementById('edGstPct').value = state.gstPct;
+        document.getElementById('edQrOn').checked = state.qrOn;
+        document.getElementById('edUpiId').value = state.upiId;
+        document.getElementById('edNotesTitle').value = state.notesTitle;
+        document.getElementById('edNotesBody').value = state.notesBody;
+      }
+
+      // Drawers
+      const sDrawer = document.getElementById('settingsDrawer');
+      const sBack = document.getElementById('settingsBackdrop');
+      const eDrawer = document.getElementById('editDrawer');
+      const eBack = document.getElementById('editBackdrop');
+
+      const toggleSettings = (open) => {
+        sDrawer.classList.toggle('translate-x-full', !open);
+        sBack.classList.toggle('hidden', !open);
+      };
+      const toggleEdit = (open) => {
+        eDrawer.classList.toggle('-translate-x-full', !open);
+        eBack.classList.toggle('hidden', !open);
+      };
+
+      document.getElementById('btnOpenSettings').onclick = () => toggleSettings(true);
+      document.getElementById('btnCloseSettings').onclick = () => toggleSettings(false);
+      sBack.onclick = () => toggleSettings(false);
+
+      document.getElementById('btnOpenEdit').onclick = () => { renderItemsEditor(); toggleEdit(true); };
+      document.getElementById('btnCloseEdit').onclick = () => toggleEdit(false);
+      eBack.onclick = () => toggleEdit(false);
+
+      // Tabs
+      document.querySelectorAll('.stab-btn').forEach(btn => btn.onclick = () => {
+        document.querySelectorAll('.stab-btn').forEach(b => b.className = 'stab-btn py-1.5 rounded text-slate-700 hover:bg-slate-200 cursor-pointer');
+        btn.className = 'stab-btn py-1.5 rounded bg-slate-900 text-white cursor-pointer';
+        document.querySelectorAll('.stab-panel').forEach(p => p.classList.add('hidden'));
+        document.getElementById('stab-' + btn.dataset.stab).classList.remove('hidden');
+      });
+
+      // Live bindings
+      document.getElementById('inFont').onchange = e => { state.font = e.target.value; renderInvoice(); };
+      document.getElementById('inTitleSize').oninput = e => { state.titleSize = Number(e.target.value); document.getElementById('lblTitleSize').textContent = state.titleSize + 'px'; renderInvoice(); };
+      document.getElementById('inBodySize').oninput = e => { state.bodySize = Number(e.target.value); document.getElementById('lblBodySize').textContent = state.bodySize + 'px'; renderInvoice(); };
+      document.getElementById('inFoilHeader').onchange = e => { state.foilHeader = e.target.checked; renderInvoice(); };
+      document.getElementById('inWmText').oninput = e => { state.wmText = e.target.value; renderInvoice(); };
+      document.getElementById('inWmOp').oninput = e => { state.wmOp = Number(e.target.value); document.getElementById('lblWmOp').textContent = state.wmOp + '%'; renderInvoice(); };
+      document.getElementById('inShowStatusStamp').onchange = e => { state.showStatusStamp = e.target.checked; renderInvoice(); };
+      document.getElementById('inColPrimary').oninput = e => { state.primaryCol = e.target.value; renderInvoice(); };
+      document.getElementById('inColAccent').oninput = e => { state.accentCol = e.target.value; renderInvoice(); };
+      document.getElementById('inColPaper').oninput = e => { state.paperCol = e.target.value; renderInvoice(); };
+      document.getElementById('inTexture').onchange = e => { state.texture = e.target.value; renderInvoice(); };
+      document.getElementById('inBdrW').oninput = e => { state.borderW = Number(e.target.value); document.getElementById('lblBdrW').textContent = state.borderW + 'px'; renderInvoice(); };
+      document.getElementById('inRadius').oninput = e => { state.radius = Number(e.target.value); document.getElementById('lblRadius').textContent = state.radius + 'px'; renderInvoice(); };
+      document.getElementById('inBdrCol').oninput = e => { state.borderCol = e.target.value; renderInvoice(); };
+
+      const bindEd = (id, key, num) => {
+        document.getElementById(id).oninput = e => { state[key] = num ? Number(e.target.value) : e.target.value; renderInvoice(); };
+      };
+      bindEd('edBizName','bizName'); bindEd('edTagline','tagline'); bindEd('edPhone','phone');
+      bindEd('edEmail','email'); bindEd('edAddress','address'); bindEd('edGstin','gstin');
+      bindEd('edInvNo','invNo'); bindEd('edDate','date'); bindEd('edClientName','clientName');
+      bindEd('edClientPhone','clientPhone'); bindEd('edClientAddr','clientAddr'); bindEd('edArtist','artist');
+      bindEd('edDiscount','discount',true); bindEd('edAdvance','advance',true); bindEd('edGstPct','gstPct',true);
+      bindEd('edUpiId','upiId'); bindEd('edNotesTitle','notesTitle'); bindEd('edNotesBody','notesBody');
+      document.getElementById('edStatus').onchange = e => { state.status = e.target.value; renderInvoice(); };
+      document.getElementById('edGstOn').onchange = e => { state.gstOn = e.target.checked; renderInvoice(); };
+      document.getElementById('edQrOn').onchange = e => { state.qrOn = e.target.checked; renderInvoice(); };
+      document.getElementById('btnAddItem').onclick = () => { state.items.push({ desc: 'NEW SERVICE', qty: 1, rate: 500, hsn: '', discPct: 0, taxPct: 0 }); renderItemsEditor(); renderInvoice(); };
+
+      // Image Uploads
+      const bindFile = (id, key) => {
+        document.getElementById(id).onchange = e => {
+          const f = e.target.files[0]; if (!f) return;
+          try {
+            const reader = new FileReader();
+            reader.onload = ev => { state[key] = ev.target.result; renderInvoice(); showToast('Image uploaded!'); };
+            reader.readAsDataURL(f);
+          } catch (err) { showToast('Upload failed'); }
+        };
+      };
+      bindFile('fileLogo','logoData'); bindFile('fileStamp','stampData'); bindFile('fileSig','sigData');
+
+      // JSON Export / Import
+      document.getElementById('btnExportJson').onclick = () => {
+        try {
+          const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `invoice-${state.invNo.replace('#','')}.json`;
+          a.click();
+          showToast('JSON saved!');
+        } catch (e) {}
+      };
+      document.getElementById('fileImportJson').onchange = e => {
+        const f = e.target.files[0]; if (!f) return;
+        try {
+          const r = new FileReader();
+          r.onload = ev => { state = Object.assign({}, DEFAULT_STATE, JSON.parse(ev.target.result)); buildSettingsUI(); syncInputs(); renderInvoice(); showToast('JSON loaded!'); };
+          r.readAsText(f);
+        } catch (err) { showToast('Invalid JSON'); }
+      };
+
+      // Signature Pad
+      const sigModal = document.getElementById('sigModal');
+      const sigCanvas = document.getElementById('sigCanvas');
+      let drawing = false;
+      function setupCanvas() {
+        try {
+          const rect = sigCanvas.getBoundingClientRect();
+          sigCanvas.width = rect.width || 380;
+          sigCanvas.height = rect.height || 176;
+          const ctx = sigCanvas.getContext('2d');
+          ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+        } catch (e) {}
+      }
+      const getPos = e => {
+        const r = sigCanvas.getBoundingClientRect();
+        const pt = e.touches ? e.touches[0] : e;
+        return { x: pt.clientX - r.left, y: pt.clientY - r.top };
+      };
+      sigCanvas.addEventListener('mousedown', e => { drawing = true; const p = getPos(e); const ctx = sigCanvas.getContext('2d'); ctx.beginPath(); ctx.moveTo(p.x, p.y); });
+      sigCanvas.addEventListener('mousemove', e => { if (!drawing) return; const p = getPos(e); const ctx = sigCanvas.getContext('2d'); ctx.lineTo(p.x, p.y); ctx.stroke(); });
+      window.addEventListener('mouseup', () => drawing = false);
+      sigCanvas.addEventListener('touchstart', e => { e.preventDefault(); drawing = true; const p = getPos(e); const ctx = sigCanvas.getContext('2d'); ctx.beginPath(); ctx.moveTo(p.x, p.y); });
+      sigCanvas.addEventListener('touchmove', e => { e.preventDefault(); if (!drawing) return; const p = getPos(e); const ctx = sigCanvas.getContext('2d'); ctx.lineTo(p.x, p.y); ctx.stroke(); });
+      window.addEventListener('touchend', () => drawing = false);
+
+      document.getElementById('btnOpenSignPad').onclick = () => { sigModal.classList.remove('hidden'); sigModal.classList.add('flex'); setTimeout(setupCanvas, 50); };
+      document.getElementById('btnCloseSig').onclick = () => { sigModal.classList.add('hidden'); sigModal.classList.remove('flex'); };
+      document.getElementById('btnClearSig').onclick = () => { try { sigCanvas.getContext('2d').clearRect(0, 0, sigCanvas.width, sigCanvas.height); } catch (e) {} };
+      document.getElementById('btnApplySig').onclick = () => {
+        try { state.sigData = sigCanvas.toDataURL('image/png'); renderInvoice(); sigModal.classList.add('hidden'); sigModal.classList.remove('flex'); showToast('Signature applied!'); } catch (e) {}
+      };
+
+      // Actions
+      document.getElementById('btnPrint').onclick = () => { try { window.print(); } catch (e) {} };
+      document.getElementById('btnWhatsApp').onclick = () => {
+        const t = calcTotals();
+        const msg = `*${state.bizName}*\nInvoice: ${state.invNo}\nDate: ${state.date}\nClient: ${state.clientName}\nGrand Total: ${fmtINR(t.grand)}\nPaid: ${fmtINR(t.adv)}\nBalance: ${fmtINR(t.bal)}\nStatus: ${t.status}\nThank you!`;
+        window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank');
+      };
+      document.getElementById('btnReset').onclick = () => {
+        try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+        state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+        buildSettingsUI(); syncInputs(); renderInvoice(); showToast('Reset to default bill!');
+      };
+
+      // Init
+      buildSettingsUI();
+      syncInputs();
+      renderInvoice();
+    })();
+  </script>
+</body>
+</html>

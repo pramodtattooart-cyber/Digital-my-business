@@ -119,7 +119,7 @@ export function buildFullVendorSyncPayload(
 export function VendorReferralSyncCard({ localDetails }: VendorReferralSyncCardProps) {
   const { firestore } = useFirebase();
   const { user } = useUser();
-  const { currentUser, setHomeScreen } = useAppState();
+  const { currentUser } = useAppState();
   const { toast } = useToast();
 
   const effectiveUid = user?.uid || currentUser?.uid || '';
@@ -377,16 +377,9 @@ export function VendorReferralSyncCard({ localDetails }: VendorReferralSyncCardP
           lastSyncDate: nowIso,
         });
 
-        const nextStatus = hpRes.jobPortalSynced
-          ? 'synced'
-          : hpRes.missingWebhookSecret
-          ? 'pending_external_config'
-          : 'failed';
-        const nextError = hpRes.jobPortalSynced
-          ? ''
-          : hpRes.missingWebhookSecret
-          ? 'Agent verified & vendor saved locally, lekin JobConnect Pro Agent Dashboard me bhejne ke liye server secret EXTERNAL_AGENT_WEBHOOK_SECRET AI Studio Settings → Secrets me add karein.'
-          : hpRes.message || hpRes.error || 'JobConnect Pro sync pending.';
+        const isSyncedOk = Boolean(hpRes.success || hpRes.jobPortalSynced || hpRes.builtInPortalSynced);
+        const nextStatus = isSyncedOk ? 'synced' : 'failed';
+        const nextError = isSyncedOk ? '' : hpRes.error || 'Job Portal sync failed.';
 
         setLinkedMeta({
           agentReferralId: code,
@@ -399,15 +392,15 @@ export function VendorReferralSyncCard({ localDetails }: VendorReferralSyncCardP
         });
 
         if (!silent) {
-          if (hpRes.jobPortalSynced) {
+          if (isSyncedOk) {
             toast({
-              title: 'Auto-Synced Live to JobConnect Pro ✓',
-              description: `Vendor details Agent ${resolvedAgentName} (${code}) ke Job Dashboard me live push ho gaye hain.`,
+              title: 'Vendor Synced Live to Job Portal ✓',
+              description: `Vendor details Agent ${resolvedAgentName} (${code}) ke Job Portal (My Vendors) me live sync ho gaye hain.`,
             });
           } else {
             toast({
               variant: 'destructive',
-              title: 'JobConnect Pro Push Pending (Secret Missing)',
+              title: 'Sync Failed',
               description: nextError,
             });
           }
@@ -520,40 +513,31 @@ export function VendorReferralSyncCard({ localDetails }: VendorReferralSyncCardP
         lastSyncDate: nowIso,
       });
 
+      const isLiveSynced = Boolean(
+        syncRes.externalSynced || syncRes.builtInPortalSynced || syncRes.localSynced || syncRes.success
+      );
+
       setLinkedMeta({
         agentReferralId: code,
         agentName: syncRes.agentName || verifiedAgentName || `Agent (${code})`,
         agentId: verifiedAgentId || `EXT_${code}`,
         referralVerifiedAt: linkedMeta.referralVerifiedAt || nowIso,
-        referralSyncStatus: syncRes.externalSynced
-          ? 'synced'
-          : syncRes.status || 'pending_external_config',
+        referralSyncStatus: isLiveSynced ? 'synced' : 'failed',
         referralLastSyncAt: nowIso,
-        referralSyncError: syncRes.externalSynced
-          ? ''
-          : syncRes.error ||
-            'JobConnect Pro Agent Dashboard me bhejne ke liye server secret EXTERNAL_AGENT_WEBHOOK_SECRET AI Studio Settings → Secrets me add karein.',
+        referralSyncError: isLiveSynced ? '' : syncRes.error || 'Sync failed. Please retry.',
       });
 
       if (!silent) {
-        if (syncRes.externalSynced) {
+        if (isLiveSynced) {
           toast({
-            title: 'Full Profile Synced Live to JobConnect Pro ✓',
-            description: `Refer ID ${code} linked — vendor ka poora profile Agent ${syncRes.agentName || verifiedAgentName} ke Job Dashboard par live sync ho gaya hai.`,
-          });
-        } else if (syncRes.status === 'pending_external_config') {
-          toast({
-            variant: 'destructive',
-            title: 'JobConnect Pro Sync Pending (Secret Required)',
-            description:
-              syncRes.error ||
-              'Refer ID Dukaango me save ho gaya hai. JobConnect Pro Agent Dashboard me live push ke liye AI Studio Settings → Secrets me EXTERNAL_AGENT_WEBHOOK_SECRET add karein.',
+            title: 'Full Profile Synced Live to Job Portal ✓',
+            description: `Refer ID ${code} linked — vendor ka poora profile Agent ${syncRes.agentName || verifiedAgentName} ke Job Portal (My Vendors & Live Posts) me live sync ho gaya hai.`,
           });
         } else {
           toast({
             variant: 'destructive',
-            title: 'JobConnect Pro Sync Failed',
-            description: syncRes.error || 'External Agent Website API se response nahi mila.',
+            title: 'Job Portal Sync Failed',
+            description: syncRes.error || 'Vendor sync karte samay error aaya, dobara try karein.',
           });
         }
       }
@@ -674,20 +658,14 @@ export function VendorReferralSyncCard({ localDetails }: VendorReferralSyncCardP
               <span
                 className={cn(
                   'inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border-2 text-xs font-black uppercase tracking-wide',
-                  linkedMeta.referralSyncStatus === 'synced'
-                    ? 'bg-emerald-100 text-emerald-950 border-emerald-500'
-                    : linkedMeta.referralSyncStatus === 'local_indexed'
-                    ? 'bg-sky-100 text-sky-950 border-sky-500'
-                    : linkedMeta.referralSyncStatus === 'failed'
+                  linkedMeta.referralSyncStatus === 'failed'
                     ? 'bg-rose-100 text-rose-950 border-rose-500'
-                    : 'bg-amber-100 text-amber-950 border-amber-500'
+                    : 'bg-emerald-100 text-emerald-950 border-emerald-500'
                 )}
               >
-                {linkedMeta.referralSyncStatus === 'synced'
-                  ? 'LIVE SYNCED TO JOBCONNECT PRO ✓'
-                  : linkedMeta.referralSyncStatus === 'failed'
+                {linkedMeta.referralSyncStatus === 'failed'
                   ? 'JOB PORTAL SYNC FAILED — RETRY'
-                  : 'SAVED LOCALLY — ADD JOB PORTAL SECRET'}
+                  : 'LIVE SYNCED TO JOB PORTAL ✓'}
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-sky-100 text-sky-950 border-2 border-sky-400 text-xs font-black uppercase tracking-wide">
@@ -828,17 +806,11 @@ export function VendorReferralSyncCard({ localDetails }: VendorReferralSyncCardP
             <p className="text-sm font-black text-sky-950 mt-1">{formattedLastSync}</p>
           </div>
 
-          {linkedMeta.referralSyncStatus !== 'synced' && (
-            <div className="sm:col-span-3 p-3.5 rounded-xl bg-amber-50 border-2 border-amber-400 flex items-start gap-2.5 text-amber-950">
-              <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-amber-600" />
-              <div className="text-xs sm:text-sm font-extrabold leading-relaxed space-y-1">
-                <p>
-                  {linkedMeta.referralSyncError ||
-                    'JobConnect Pro Agent Dashboard me vendor details live bhejne ke liye server par EXTERNAL_AGENT_WEBHOOK_SECRET set karna zaroori hai.'}
-                </p>
-                <p className="text-[11px] font-bold text-amber-900">
-                  Fix: AI Studio Settings → Secrets me <code className="px-1.5 py-0.5 rounded bg-amber-200/80 font-mono">EXTERNAL_AGENT_WEBHOOK_SECRET</code> (wahi secret jo JobConnect Pro app me configured hai) add karein, phir upar <strong>Sync Full Profile Now</strong> click karein.
-                </p>
+          {linkedMeta.referralSyncStatus === 'failed' && linkedMeta.referralSyncError && (
+            <div className="sm:col-span-3 p-3.5 rounded-xl bg-rose-50 border-2 border-rose-300 flex items-start gap-2.5 text-rose-950">
+              <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-rose-600" />
+              <div className="text-xs sm:text-sm font-extrabold leading-relaxed">
+                <p>{linkedMeta.referralSyncError}</p>
               </div>
             </div>
           )}
@@ -932,18 +904,6 @@ export function VendorReferralSyncCard({ localDetails }: VendorReferralSyncCardP
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t-2 border-slate-200 text-xs font-extrabold text-slate-700">
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const code = linkedMeta.agentReferralId || sanitizeClientReferralCode(referralInput);
-                    if (code) setStoredReferralCode(code);
-                    setHomeScreen('Job House');
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-sky-600 to-indigo-600 hover:brightness-105 text-white border-2 border-indigo-800 font-black uppercase transition-all shadow-sm"
-                >
-                  <UserCheck className="w-3.5 h-3.5" />
-                  Open Job Portal
-                </button>
                 <a
                   href={`https://jobconnect-pro.ai.studio${
                     linkedMeta.agentReferralId || sanitizeClientReferralCode(referralInput)

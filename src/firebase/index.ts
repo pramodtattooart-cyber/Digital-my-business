@@ -3,7 +3,13 @@
 import firebaseConfig from '../../firebase-applet-config.json';
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
 import { getAuth, Auth } from 'firebase/auth';
-import { getFirestore, Firestore, doc, getDocFromServer } from 'firebase/firestore';
+import {
+  getFirestore,
+  initializeFirestore,
+  Firestore,
+  doc,
+  getDocFromServer,
+} from 'firebase/firestore';
 import { getStorage, FirebaseStorage } from 'firebase/storage';
 
 export enum OperationType {
@@ -33,6 +39,12 @@ export interface FirestoreErrorInfo {
 }
 
 let connectionTested = false;
+let cachedServices: {
+  firebaseApp: FirebaseApp;
+  auth: Auth;
+  firestore: Firestore;
+  storage: FirebaseStorage;
+} | null = null;
 
 async function testFirestoreConnection(firestore: Firestore, auth: Auth) {
   if (connectionTested) return;
@@ -77,9 +89,25 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+function getOrInitializeFirestore(app: FirebaseApp): Firestore {
+  const databaseId = firebaseConfig.firestoreDatabaseId || '(default)';
+  try {
+    return initializeFirestore(
+      app,
+      {
+        experimentalAutoDetectLongPolling: true,
+      },
+      databaseId
+    );
+  } catch {
+    // Already initialized (e.g. during Fast Refresh) — return existing instance
+    return getFirestore(app, databaseId);
+  }
+}
+
 /**
  * Initializes and returns the Firebase SDK instances.
- * Uses internal singleton management and explicit firestoreDatabaseId from firebase-applet-config.json.
+ * Uses module-level singleton caching and explicit firestoreDatabaseId from firebase-applet-config.json.
  */
 export function initializeFirebase(): {
   firebaseApp: FirebaseApp | null;
@@ -97,25 +125,32 @@ export function initializeFirebase(): {
     };
   }
 
+  if (cachedServices) {
+    return cachedServices;
+  }
+
   const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
   const auth = getAuth(app);
-  const firestore = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  const firestore = getOrInitializeFirestore(app);
   const storage = getStorage(app);
 
-  // Startup connectivity validation (non-blocking)
-  void testFirestoreConnection(firestore, auth);
-
-  return {
+  cachedServices = {
     firebaseApp: app,
     auth,
     firestore,
     storage,
   };
+
+  // Startup connectivity validation (non-blocking)
+  void testFirestoreConnection(firestore, auth);
+
+  return cachedServices;
 }
 
 // Re-export all Firebase modules
 export * from './provider';
 export * from './client-provider';
+export * from './admin-access-context';
 export * from './firestore/use-collection';
 export * from './firestore/use-doc';
 export * from './non-blocking-updates';

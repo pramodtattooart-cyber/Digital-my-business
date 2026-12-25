@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useFirebase } from '@/firebase';
+import { useAdminAccess, useFirebase } from '@/firebase';
 import { doc, onSnapshot, setDoc, serverTimestamp } from 'firebase/firestore';
 import { 
     SearchCode, 
@@ -38,7 +38,8 @@ import { ScrollArea } from '@/components/ui/scroll-area';
  * Universal Neural Connection Management with Activation Webhook support.
  */
 export function ApiControl() {
-    const { firestore } = useFirebase();
+    const { firestore, user, isUserLoading } = useFirebase();
+    const { canReadAdminFirestore } = useAdminAccess();
     const { toast } = useToast();
     const [isSaving, setIsSaving] = useState(false);
     
@@ -58,24 +59,34 @@ export function ApiControl() {
     const [newCustomKey, setNewCustomKey] = useState('');
 
     useEffect(() => {
-        if (!firestore) return;
+        if (!firestore || isUserLoading || !user || !canReadAdminFirestore) return;
+        let active = true;
         const unsub = onSnapshot(doc(firestore, 'system_config', 'apis'), (snap) => {
+            if (!active) return;
             if (snap.exists()) {
                 const data = snap.data();
-                setApis(prev => ({
+                setApis((prev: any) => ({
                     ...prev,
                     ...data,
                     customApis: data.customApis || []
                 }));
             }
         }, (error) => {
-            console.error("API config snapshot error:", error);
+            if (!active || error?.code === 'permission-denied') return;
+            console.warn("API config listener warning:", error?.code || error?.message);
         });
-        return () => unsub();
-    }, [firestore]);
+        return () => {
+            active = false;
+            try {
+                unsub();
+            } catch {
+                // Ignore teardown errors
+            }
+        };
+    }, [firestore, isUserLoading, user?.uid, canReadAdminFirestore]);
 
     const handleSave = async () => {
-        if (!firestore) return;
+        if (!firestore || !canReadAdminFirestore) return;
         setIsSaving(true);
         try {
             await setDoc(doc(firestore, 'system_config', 'apis'), {

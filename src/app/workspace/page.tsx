@@ -8,8 +8,9 @@ import AppHeader from '@/components/app/header';
 import { menuItems } from '@/lib/menu-items';
 import { useAppState } from '@/context/app-state-provider';
 import { useUser, useFirebase, useDoc, useMemoFirebase } from '@/firebase';
+import Link from 'next/link';
 import { doc } from 'firebase/firestore';
-import { Megaphone as LucideMegaphone, X, Loader2, WifiOff } from 'lucide-react';
+import { Megaphone as LucideMegaphone, X, Loader2, WifiOff, Bell, ShieldAlert, ExternalLink } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { captureReferralFromUrl } from '@/lib/referral-client';
@@ -127,7 +128,7 @@ class ModuleErrorBoundary extends Component<
 }
 
 function WorkspaceContent() {
-  const { homeScreen, setHomeScreen, isDataLoaded, isGuestMode, setIsGuestMode } = useAppState();
+  const { homeScreen, setHomeScreen, isDataLoaded, isGuestMode, setIsGuestMode, activeAdminAds } = useAppState();
   const [mounted, setMounted] = useState(false);
   const { user, isUserLoading, userError } = useUser();
   const { firestore } = useFirebase();
@@ -137,6 +138,8 @@ function WorkspaceContent() {
   const screenParam = searchParams?.get('screen');
 
   const [showBanner, setShowBanner] = useState(true);
+  const [dismissedBroadcastId, setDismissedBroadcastId] = useState<string | null>(null);
+  const [dismissedAdId, setDismissedAdId] = useState<string | null>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -194,6 +197,54 @@ function WorkspaceContent() {
     return <LoadingScreen />;
   }
 
+  // Live Admin Emergency Kill-Switch: Maintenance Mode
+  if (globalConfig?.maintenanceMode === true) {
+    return (
+      <div className="flex min-h-screen w-full items-center justify-center theme-page-bg p-6">
+        <Card className="max-w-lg w-full theme-card-3d rounded-[2rem] p-8 text-center space-y-5">
+          <div className="w-16 h-16 rounded-2xl bg-amber-500/15 border-2 border-amber-500/40 flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-8 h-8 text-amber-500" />
+          </div>
+          <div className="space-y-2">
+            <h2 className="text-2xl font-black text-foreground">
+              Dashboard Paused for Maintenance
+            </h2>
+            <p className="text-xs sm:text-sm font-semibold text-muted-foreground leading-relaxed">
+              The platform administrator has temporarily enabled Maintenance Mode. Your vendor data is safe and access will resume shortly.
+            </p>
+          </div>
+          <div className="flex flex-wrap justify-center gap-3">
+            <Button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="h-11 px-6 rounded-xl theme-btn-3d font-extrabold text-xs uppercase"
+            >
+              Retry Now
+            </Button>
+            <Link
+              href="/admin"
+              className="inline-flex items-center justify-center h-11 px-5 rounded-xl theme-btn-3d-soft font-bold text-xs"
+            >
+              Admin Console
+            </Link>
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
+  const latestBroadcast = globalConfig?.latestBroadcast || null;
+  const showBroadcast = Boolean(
+    latestBroadcast?.message &&
+      latestBroadcast.id !== dismissedBroadcastId &&
+      (!latestBroadcast.target ||
+        latestBroadcast.target === 'all' ||
+        latestBroadcast.target === 'vendors' ||
+        latestBroadcast.target === 'users')
+  );
+  const topAdminAd =
+    activeAdminAds.find((ad) => ad.id !== dismissedAdId) || null;
+
   return (
     <SidebarProvider defaultOpen={true}>
       <Sidebar
@@ -209,20 +260,95 @@ function WorkspaceContent() {
 
       <SidebarInset className="theme-page-bg text-foreground overflow-hidden flex flex-col w-full relative">
         <div className="flex flex-col h-screen overflow-hidden w-full relative">
-          {globalConfig?.isGlobalBannerActive && showBanner && (
+          {globalConfig?.isGlobalBannerActive && globalConfig?.globalBannerMessage && showBanner && (
             <div className="theme-banner-bar p-2 flex items-center justify-between px-6 z-[600] shrink-0">
               <div className="flex items-center gap-3 text-left">
                 <LucideMegaphone className="w-4 h-4 shrink-0 text-[#FACC15]" />
-                <p className="text-[10px] font-bold uppercase tracking-wider">
+                <p className="text-[11px] font-bold tracking-wide">
                   {globalConfig.globalBannerMessage}
                 </p>
               </div>
               <button
+                type="button"
                 onClick={() => setShowBanner(false)}
                 className="hover:opacity-75 transition-opacity"
+                aria-label="Dismiss banner"
               >
                 <X className="w-4 h-4" />
               </button>
+            </div>
+          )}
+
+          {showBroadcast && (
+            <div className="bg-gradient-to-r from-[#0284C7] via-[#2563EB] to-[#7C3AED] text-white px-5 py-2 flex items-center justify-between gap-3 z-[590] shrink-0 border-b border-white/15">
+              <div className="flex items-center gap-2.5 min-w-0 text-left">
+                <Bell className="w-4 h-4 text-[#FDE047] shrink-0" />
+                <p className="text-xs font-bold truncate">
+                  <span className="font-black text-[#FEF08A] mr-2">
+                    {latestBroadcast.title || 'Admin Alert'}:
+                  </span>
+                  {latestBroadcast.message}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDismissedBroadcastId(latestBroadcast.id)}
+                className="hover:opacity-75 shrink-0"
+                aria-label="Dismiss alert"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          {(globalConfig?.checkoutActive === false || globalConfig?.bookingActive === false) && (
+            <div className="bg-amber-500/15 border-b border-amber-500/30 text-amber-800 dark:text-amber-200 px-5 py-1.5 text-xs font-bold flex items-center justify-center gap-2 shrink-0">
+              <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {globalConfig?.checkoutActive === false && globalConfig?.bookingActive === false
+                  ? 'Admin Notice: Online checkout and new bookings are currently paused.'
+                  : globalConfig?.checkoutActive === false
+                  ? 'Admin Notice: Online checkout is currently paused by Admin.'
+                  : 'Admin Notice: New bookings are currently paused by Admin.'}
+              </span>
+            </div>
+          )}
+
+          {topAdminAd && (
+            <div className="bg-gradient-to-r from-[#E0F2FE] via-white to-[#F0F9FF] dark:from-[#0F1C33] dark:via-[#13233F] dark:to-[#0F1C33] border-b border-sky-300/70 dark:border-sky-800/70 px-4 py-1.5 flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0 text-left">
+                {topAdminAd.imageUrl && (
+                  <img
+                    src={topAdminAd.imageUrl}
+                    alt={topAdminAd.title || 'Sponsored'}
+                    referrerPolicy="no-referrer"
+                    className="w-8 h-6 rounded object-cover border border-sky-200 shrink-0"
+                  />
+                )}
+                <span className="text-xs font-extrabold text-foreground truncate">
+                  {topAdminAd.title}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {topAdminAd.targetUrl && (
+                  <a
+                    href={topAdminAd.targetUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white text-[11px] font-bold"
+                  >
+                    Open <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setDismissedAdId(topAdminAd.id)}
+                  className="text-muted-foreground hover:text-foreground"
+                  aria-label="Dismiss ad"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           )}
 

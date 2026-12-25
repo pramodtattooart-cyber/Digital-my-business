@@ -31,6 +31,8 @@ import {
   LogOut,
   Loader2,
   WifiOff,
+  Megaphone,
+  ShieldAlert,
 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -211,6 +213,8 @@ function WelcomeHub() {
     isGuestMode,
     setIsGuestMode,
     guestProfile,
+    globalSystemConfig,
+    websiteConfig,
   } = useAppState();
   const { user, userError } = useUser();
   const auth = useAuth();
@@ -278,13 +282,19 @@ function WelcomeHub() {
       };
     }
 
+    const adminSiteTitle =
+      websiteConfig?.heroTitle?.trim() ||
+      websiteConfig?.siteName?.trim() ||
+      globalSystemConfig?.appName?.trim() ||
+      BRAND_NAME;
+
     return {
       isRegistered: false,
       kicker: 'WELCOME TO,',
-      heroTitle: BRAND_NAME,
+      heroTitle: adminSiteTitle,
       personSubline: '',
     };
-  }, [mounted, user, isGuestMode, businessDetails, guestProfile]);
+  }, [mounted, user, isGuestMode, businessDetails, guestProfile, websiteConfig, globalSystemConfig]);
 
   const openWorkspaceModule = (targetScreen?: string) => {
     const screenToOpen = targetScreen || 'Home';
@@ -346,13 +356,76 @@ function WelcomeHub() {
   };
 
   const contactPhone = (mounted && businessDetails?.phone?.trim()) || '9867387327';
+  const liveBrandName =
+    (mounted && (websiteConfig?.siteName?.trim() || globalSystemConfig?.appName?.trim())) ||
+    BRAND_NAME;
+  const liveLogoSrc =
+    (mounted && websiteConfig?.logoUrl?.trim()) || OFFICIAL_BRAND_LOGO;
+  const liveAnnouncement =
+    mounted && websiteConfig?.showAnnouncement && websiteConfig?.announcementText?.trim()
+      ? websiteConfig.announcementText.trim()
+      : mounted && globalSystemConfig?.isGlobalBannerActive && globalSystemConfig?.globalBannerMessage?.trim()
+      ? globalSystemConfig.globalBannerMessage.trim()
+      : '';
+  const liveHeroDesc =
+    mounted && !welcomeIdentity.isRegistered && websiteConfig?.heroDesc?.trim()
+      ? websiteConfig.heroDesc.trim()
+      : '';
+  const liveCtaLabel =
+    mounted && !welcomeIdentity.isRegistered && websiteConfig?.ctaText?.trim()
+      ? websiteConfig.ctaText.trim()
+      : 'Go to Dashboard';
 
   if (mounted && userError && !isGuestMode) {
     return <ErrorScreen error={userError} />;
   }
 
+  // Live Admin Emergency Kill-Switch: Maintenance Mode
+  if (mounted && globalSystemConfig?.maintenanceMode === true) {
+    return (
+      <div className="min-h-screen w-full flex items-center justify-center theme-page-bg p-6">
+        <Card className="max-w-lg w-full theme-card-3d rounded-[2rem] p-8 sm:p-10 text-center space-y-5">
+          <div className="w-16 h-16 rounded-2xl bg-amber-500/15 border-2 border-amber-500/40 flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-8 h-8 text-amber-500" />
+          </div>
+          <div className="space-y-2">
+            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-foreground">
+              Scheduled Maintenance Active
+            </h1>
+            <p className="text-sm font-semibold text-muted-foreground leading-relaxed">
+              {liveBrandName} is currently undergoing a live update from the Admin Console. Please check back shortly.
+            </p>
+          </div>
+          <div className="pt-2 flex flex-wrap justify-center gap-3">
+            <Button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="h-11 px-6 rounded-xl theme-btn-3d font-extrabold text-xs uppercase"
+            >
+              Check Status
+            </Button>
+            <Link
+              href="/admin"
+              className="inline-flex items-center justify-center h-11 px-5 rounded-xl theme-btn-3d-soft font-bold text-xs"
+            >
+              Admin Console
+            </Link>
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen w-full flex flex-col relative overflow-x-hidden theme-page-bg selection:bg-primary/20 selection:text-foreground">
+      {liveAnnouncement && (
+        <div className="relative z-40 w-full theme-banner-bar px-4 py-2 text-center">
+          <p className="inline-flex items-center justify-center gap-2 text-xs font-extrabold tracking-wide">
+            <Megaphone className="w-3.5 h-3.5 text-[#FACC15] shrink-0" />
+            <span>{liveAnnouncement}</span>
+          </p>
+        </div>
+      )}
       {/* Subtle Theme-Synced Ambient Depth */}
       <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
         <div
@@ -385,8 +458,8 @@ function WelcomeHub() {
                 style={{ borderColor: 'var(--brand-border)' }}
               >
                 <Image
-                  src={OFFICIAL_BRAND_LOGO}
-                  alt={BRAND_NAME}
+                  src={liveLogoSrc}
+                  alt={liveBrandName}
                   fill
                   className="object-contain p-0.5"
                   unoptimized
@@ -394,7 +467,7 @@ function WelcomeHub() {
                 />
               </div>
               <span className="font-black text-sm sm:text-xl tracking-tight theme-gradient-text whitespace-nowrap truncate max-w-[130px] sm:max-w-none">
-                {BRAND_NAME}
+                {liveBrandName}
               </span>
             </button>
           </div>
@@ -468,11 +541,17 @@ function WelcomeHub() {
             </p>
           )}
 
-          {/* Warm Hindi Business Tagline — Bolder, Two Lines */}
+          {/* Warm Business Tagline (synced with Admin Website Control when public) */}
           <p className="mt-5 max-w-3xl text-base sm:text-xl md:text-[22px] font-black text-foreground leading-snug tracking-tight">
-            अपने व्यापार को दें डिजिटल शक्ति।
-            <br />
-            बिल बनाएं, हिसाब रखें और ग्राहकों से जुड़ें — सब कुछ एक स्मार्ट प्लेटफॉर्म पर।
+            {liveHeroDesc ? (
+              liveHeroDesc
+            ) : (
+              <>
+                अपने व्यापार को दें डिजिटल शक्ति।
+                <br />
+                बिल बनाएं, हिसाब रखें और ग्राहकों से जुड़ें — सब कुछ एक स्मार्ट प्लेटफॉर्म पर।
+              </>
+            )}
           </p>
 
           {/* Primary CTA: Go to Dashboard */}
@@ -483,7 +562,7 @@ function WelcomeHub() {
               className="group inline-flex items-center justify-center gap-3 h-14 sm:h-[60px] px-9 sm:px-12 rounded-full theme-btn-3d font-black text-base sm:text-lg tracking-wide"
             >
               <LayoutGrid className="w-5 h-5 sm:w-6 sm:h-6 shrink-0 transition-transform group-hover:rotate-6" />
-              <span>Go to Dashboard</span>
+              <span>{liveCtaLabel}</span>
             </button>
           </div>
 

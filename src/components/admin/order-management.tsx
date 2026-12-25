@@ -1,28 +1,21 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useCollection, useFirebase, useMemoFirebase } from '@/firebase';
 import { collection, doc, updateDoc, query, orderBy, limit, serverTimestamp } from 'firebase/firestore';
-import { 
-    Truck, 
-    Search, 
-    Eye, 
-    Loader2, 
-    Package, 
-    Clock, 
-    CheckCircle2, 
-    X,
-    Filter,
-    ArrowUpRight,
-    Smartphone,
-    User,
-    CreditCard,
-    MoreVertical,
-    FileText,
-    History,
-    MapPin
+import {
+  Truck,
+  Search,
+  Loader2,
+  Package,
+  Smartphone,
+  User,
+  MoreVertical,
+  MapPin,
+  Store,
+  RefreshCw,
 } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -32,183 +25,339 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { 
-    DropdownMenu, 
-    DropdownMenuContent, 
-    DropdownMenuItem, 
-    DropdownMenuTrigger,
-    DropdownMenuSeparator
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { logAdminAction } from '@/lib/admin-audit';
+import type { AggregatedOrder } from '@/hooks/use-admin-vendor-data';
 
-const statusColors: any = {
-    pending: 'bg-orange-500',
-    confirmed: 'bg-blue-500',
-    processing: 'bg-purple-500',
-    delivered: 'bg-green-600',
-    cancelled: 'bg-red-600',
-    refunded: 'bg-gray-600'
+const statusColors: Record<string, string> = {
+  paid: 'bg-emerald-600 text-white',
+  pending: 'bg-amber-500 text-white',
+  confirmed: 'bg-sky-600 text-white',
+  processing: 'bg-purple-600 text-white',
+  delivered: 'bg-emerald-700 text-white',
+  unpaid: 'bg-orange-600 text-white',
+  cancelled: 'bg-rose-600 text-white',
+  refunded: 'bg-slate-600 text-white',
 };
 
-export function OrderManagement() {
-    const { firestore } = useFirebase();
-    const { toast } = useToast();
-    const [search, setSearch] = useState('');
-    const [selectedOrder, setSelectedOrder] = useState<any>(null);
-    const [isDetailsOpen, setIsDetailsOpen] = useState(false);
+const ORDER_STATUS_OPTIONS = ['Paid', 'Pending', 'Confirmed', 'Processing', 'Delivered', 'Cancelled', 'Refunded'];
 
-    const ordersRef = useMemoFirebase(() => {
-        if (!firestore) return null;
-        return query(collection(firestore, 'invoices'), orderBy('createdAt', 'desc'), limit(100));
-    }, [firestore]);
+interface OrderManagementProps {
+  orders?: AggregatedOrder[];
+  isAggregating?: boolean;
+  onRefresh?: () => Promise<void> | void;
+}
 
-    const { data: orders, isLoading } = useCollection(ordersRef);
+export function OrderManagement({ orders, isAggregating, onRefresh }: OrderManagementProps) {
+  const { firestore, user } = useFirebase();
+  const { toast } = useToast();
+  const [search, setSearch] = useState('');
+  const [selectedOrder, setSelectedOrder] = useState<any>(null);
+  const [isDetailsOpen, setIsDetailsOpen] = useState(false);
 
-    const handleUpdateStatus = async (id: string, newStatus: string) => {
-        if (!firestore) return;
-        try {
-            await updateDoc(doc(firestore, 'invoices', id), { status: newStatus, updatedAt: serverTimestamp() });
-            toast({ title: "ORDER SIGNAL UPDATED", description: `Node moved to ${newStatus.toUpperCase()} protocol.` });
-        } catch (e) {
-            console.error("Update order status error:", e);
-            toast({ variant: 'destructive', title: "Update Failed" });
-        }
-    };
+  const ordersRef = useMemoFirebase(() => {
+    if (orders !== undefined || !firestore) return null;
+    return query(collection(firestore, 'invoices'), orderBy('createdAt', 'desc'), limit(100));
+  }, [firestore, orders !== undefined]);
 
-    const filtered = orders?.filter(o => 
-        (o.clientName?.toLowerCase() || '').includes(search.toLowerCase()) || 
-        (o.invoiceNo?.toLowerCase() || '').includes(search.toLowerCase())
-    ) || [];
+  const { data: fallbackOrders, isLoading: isFallbackLoading } = useCollection<any>(ordersRef);
 
+  const allOrders = useMemo(() => {
+    if (orders !== undefined) return orders;
+    return (fallbackOrders || []).map((o: any) => ({
+      ...o,
+      _docPath: `invoices/${o.id}`,
+      _vendorName: o.storeName || 'Platform Invoice',
+    }));
+  }, [orders, fallbackOrders]);
+
+  const isLoading = orders !== undefined ? Boolean(isAggregating && allOrders.length === 0) : isFallbackLoading;
+
+  const getOrderDocRef = (order: any) => {
+    if (!firestore) return null;
+    const rawPath: string = order._docPath || `invoices/${order.id}`;
+    const parts = rawPath.split('/').filter(Boolean);
+    if (parts.length === 2) return doc(firestore, parts[0], parts[1]);
+    if (parts.length === 4) return doc(firestore, parts[0], parts[1], parts[2], parts[3]);
+    return doc(firestore, 'invoices', order.id);
+  };
+
+  const handleUpdateStatus = async (order: any, newStatus: string) => {
+    if (!firestore) return;
+    const docRef = getOrderDocRef(order);
+    if (!docRef) return;
+    try {
+      await updateDoc(docRef, {
+        status: newStatus,
+        paymentStatus: newStatus,
+        updatedAt: serverTimestamp(),
+      });
+      await logAdminAction(firestore, {
+        adminName: user?.displayName,
+        adminEmail: user?.email,
+        action: 'ORDER_STATUS_UPDATED',
+        target: `#${order.invoiceNo || order.id} (${order._vendorName || 'Store'}) -> ${newStatus}`,
+        status: 'SUCCESS',
+      });
+      toast({
+        title: 'Order Status Synced Live',
+        description: `Updated #${order.invoiceNo || order.id} to ${newStatus} on Vendor Dashboard.`,
+      });
+      await onRefresh?.();
+    } catch (e: any) {
+      toast({ variant: 'destructive', title: 'Update Failed', description: e?.message || 'Permission denied.' });
+    }
+  };
+
+  const filtered = allOrders.filter((o: any) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
     return (
-        <div className="space-y-8 animate-in fade-in duration-500 pb-20">
-            <div className="flex flex-col md:flex-row items-center justify-between gap-6 border-b-2 border-white/5 pb-8">
-                <div className="flex items-center gap-6 text-left">
-                    <div className="p-4 bg-orange-600 rounded-3xl shadow-xl transform rotate-3 border-2 border-black/10"><Truck className="w-10 h-10 text-white" /></div>
-                    <div>
-                        <h2 className="text-3xl font-black italic uppercase tracking-tighter text-white leading-none">Order Logic Hub</h2>
-                        <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mt-2">Managing Flow Transitions</p>
-                    </div>
-                </div>
-                <div className="relative w-full md:w-96 group">
-                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 group-focus-within:text-orange-500" />
-                    <Input 
-                        placeholder="Search Identity or ID..." 
-                        value={search}
-                        onChange={e => setSearch(e.target.value)}
-                        className="h-14 bg-[#161b22] border-2 border-white/5 pl-12 rounded-2xl font-bold text-xs uppercase"
-                    />
-                </div>
-            </div>
-
-            <Card className="bg-[#161b22] border-4 border-black rounded-[3rem] overflow-hidden shadow-2xl border-b-[20px]">
-                <Table>
-                    <TableHeader className="bg-black/30">
-                        <TableRow className="border-b-2 border-white/5 hover:bg-transparent">
-                            <TableHead className="px-8 py-6 font-black uppercase text-[10px] tracking-widest text-gray-500">MISSION ID</TableHead>
-                            <TableHead className="font-black uppercase text-[10px] tracking-widest text-gray-500">CLIENT NODE</TableHead>
-                            <TableHead className="font-black uppercase text-[10px] tracking-widest text-gray-500">MAGNITUDE (₹)</TableHead>
-                            <TableHead className="font-black uppercase text-[10px] tracking-widest text-gray-500">FLOW STATUS</TableHead>
-                            <TableHead className="text-right px-8 font-black uppercase text-[10px] tracking-widest text-gray-500">ACTIONS</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {isLoading ? (
-                            <TableRow><TableCell colSpan={5} className="h-40 text-center"><Loader2 className="animate-spin mx-auto w-10 h-10 text-orange-500" /></TableCell></TableRow>
-                        ) : filtered.map(order => (
-                            <TableRow key={order.id} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors group">
-                                <TableCell className="px-8 py-8 font-black text-orange-500 italic text-base">#{order.invoiceNo || order.id.slice(0, 8).toUpperCase()}</TableCell>
-                                <TableCell>
-                                    <div className="flex flex-col text-left">
-                                        <span className="text-sm font-black uppercase italic text-white">{order.clientName}</span>
-                                        <span className="text-[10px] font-bold text-gray-500">{order.clientMobile}</span>
-                                    </div>
-                                </TableCell>
-                                <TableCell><span className="text-lg font-black text-white italic">₹{order.totalAmount}</span></TableCell>
-                                <TableCell>
-                                    <Badge className={cn("px-4 py-1 font-black text-[8px] uppercase border-none", statusColors[order.status?.toLowerCase()] || 'bg-gray-600')}>
-                                        {order.status}
-                                    </Badge>
-                                </TableCell>
-                                <TableCell className="px-8 text-right">
-                                    <div className="flex justify-end gap-2">
-                                        <Button onClick={() => { setSelectedOrder(order); setIsDetailsOpen(true); }} size="sm" variant="ghost" className="bg-white/5 rounded-xl h-10 px-4 font-black uppercase text-[8px] text-blue-400">VIEW NODE</Button>
-                                        <DropdownMenu>
-                                            <DropdownMenuTrigger asChild>
-                                                <Button variant="ghost" size="icon" className="h-10 w-10 bg-white/5 rounded-xl text-gray-500 hover:text-white"><MoreVertical className="w-4 h-4" /></Button>
-                                            </DropdownMenuTrigger>
-                                            <DropdownMenuContent align="end" className="bg-[#161b22] border-4 border-black text-white rounded-2xl p-2 w-48">
-                                                {Object.keys(statusColors).map(st => (
-                                                    <DropdownMenuItem key={st} onClick={() => handleUpdateStatus(order.id, st)} className="p-3 font-black uppercase text-[9px] hover:bg-white/5 cursor-pointer rounded-xl">{st}</DropdownMenuItem>
-                                                ))}
-                                            </DropdownMenuContent>
-                                        </DropdownMenu>
-                                    </div>
-                                </TableCell>
-                            </TableRow>
-                        ))}
-                    </TableBody>
-                </Table>
-            </Card>
-
-            <Dialog open={isDetailsOpen} onOpenChange={setIsDetailsOpen}>
-                <DialogContent className="max-w-3xl bg-[#0d1117] border-4 border-black text-white rounded-[3rem] p-0 overflow-hidden shadow-2xl">
-                    <DialogHeader className="p-8 bg-black border-b-8 border-orange-600 flex flex-row items-center justify-between">
-                         <div className="flex items-center gap-4">
-                            <div className="p-3 bg-orange-600 rounded-2xl shadow-xl"><Package className="w-8 h-8" /></div>
-                            <div>
-                                <DialogTitle className="text-2xl font-black italic uppercase tracking-tighter">Order Signal Analysis</DialogTitle>
-                                <DialogDescription className="text-gray-500 font-bold uppercase text-[9px]">ID: {selectedOrder?.id}</DialogDescription>
-                            </div>
-                        </div>
-                    </DialogHeader>
-
-                    <ScrollArea className="max-h-[70vh]">
-                        <div className="p-10 space-y-10 text-left">
-                            <div className="grid grid-cols-2 gap-8">
-                                <div className="space-y-4">
-                                    <Label className="text-[10px] font-black uppercase text-gray-500 tracking-widest ml-1">Customer Profile</Label>
-                                    <div className="p-6 bg-black/40 rounded-[2rem] border-2 border-white/5 space-y-3">
-                                        <div className="flex items-center gap-3"><User className="w-4 h-4 text-blue-500" /><span className="text-sm font-black italic uppercase">{selectedOrder?.clientName}</span></div>
-                                        <div className="flex items-center gap-3"><Smartphone className="w-4 h-4 text-emerald-500" /><span className="text-sm font-black font-mono">{selectedOrder?.clientMobile}</span></div>
-                                        <div className="flex items-center gap-3"><MapPin className="w-4 h-4 text-red-500" /><span className="text-[10px] font-bold text-gray-400 uppercase">{selectedOrder?.clientAddress}</span></div>
-                                    </div>
-                                </div>
-                                <div className="space-y-4">
-                                    <Label className="text-[10px] font-black uppercase text-gray-500 tracking-widest ml-1">Financial Settlement</Label>
-                                    <div className="p-6 bg-black/40 rounded-[2rem] border-2 border-white/5 space-y-3">
-                                        <div className="flex justify-between items-center"><span className="text-[10px] font-black text-gray-500 uppercase">Subtotal</span><span className="text-sm font-black italic">₹{selectedOrder?.subtotal}</span></div>
-                                        <div className="flex justify-between items-center"><span className="text-[10px] font-black text-gray-500 uppercase">Tax Sync</span><span className="text-sm font-black italic">₹{selectedOrder?.taxAmount || 0}</span></div>
-                                        <div className="h-[1px] bg-white/5"></div>
-                                        <div className="flex justify-between items-center"><span className="text-[10px] font-black text-emerald-500 uppercase">Total Load</span><span className="text-2xl font-black italic text-emerald-500">₹{selectedOrder?.totalAmount}</span></div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="space-y-4">
-                                <Label className="text-[10px] font-black uppercase text-gray-500 tracking-widest ml-1">Asset Matrix (Items)</Label>
-                                <div className="space-y-3">
-                                    {selectedOrder?.items?.map((item: any, i: number) => (
-                                        <div key={i} className="p-4 bg-white/5 rounded-2xl flex justify-between items-center border border-white/5">
-                                            <div className="flex items-center gap-4">
-                                                <div className="w-10 h-10 bg-black rounded-lg flex items-center justify-center font-black text-xs text-orange-500 border border-orange-500/20">{i+1}</div>
-                                                <span className="font-black italic uppercase text-xs">{item.description || item.name}</span>
-                                            </div>
-                                            <div className="text-right">
-                                                <span className="text-[10px] font-black text-gray-500 uppercase">{item.qty} UNITS x ₹{item.rate}</span>
-                                                <p className="text-sm font-black text-white italic leading-none mt-1">₹{item.amount}</p>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        </div>
-                    </ScrollArea>
-
-                    <DialogFooter className="p-8 bg-black border-t-2 border-white/5">
-                        <Button variant="ghost" onClick={() => setIsDetailsOpen(false)} className="w-full h-14 bg-white/5 rounded-2xl font-black uppercase text-[10px] text-gray-400">CLOSE LOG</Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-        </div>
+      String(o.clientName || '').toLowerCase().includes(q) ||
+      String(o.invoiceNo || '').toLowerCase().includes(q) ||
+      String(o._vendorName || '').toLowerCase().includes(q) ||
+      String(o.clientMobile || '').toLowerCase().includes(q)
     );
+  });
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-300 pb-20 text-left">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border pb-5">
+        <div className="flex items-center gap-4">
+          <div className="p-3.5 bg-gradient-to-br from-orange-500 to-rose-600 rounded-2xl shadow-lg">
+            <Truck className="w-7 h-7 text-white" />
+          </div>
+          <div>
+            <h2 className="text-2xl font-black uppercase tracking-tight text-foreground leading-none">
+              Live Orders &amp; Invoices
+            </h2>
+            <p className="text-xs font-semibold text-muted-foreground mt-1">
+              Real-time invoices &amp; orders synced from all Vendor Bill Books ({allOrders.length} total)
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2.5 w-full md:w-auto">
+          <div className="relative flex-1 md:w-72">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Input
+              placeholder="Search bill #, customer, vendor..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="h-10 bg-background border-border pl-10 rounded-xl text-xs font-semibold"
+            />
+          </div>
+          {onRefresh && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => onRefresh()}
+              disabled={isAggregating}
+              className="h-10 rounded-xl font-bold text-xs shrink-0"
+            >
+              <RefreshCw className={cn('w-3.5 h-3.5 mr-1.5', isAggregating && 'animate-spin')} />
+              Sync
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <Card className="bg-card border-2 border-border rounded-2xl overflow-hidden shadow-md">
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader className="bg-muted/60">
+              <TableRow className="border-b border-border hover:bg-transparent">
+                <TableHead className="px-5 py-3.5 font-black uppercase text-[11px] text-muted-foreground">Bill / Order ID</TableHead>
+                <TableHead className="font-black uppercase text-[11px] text-muted-foreground">Vendor Store</TableHead>
+                <TableHead className="font-black uppercase text-[11px] text-muted-foreground">Customer</TableHead>
+                <TableHead className="font-black uppercase text-[11px] text-muted-foreground">Amount (₹)</TableHead>
+                <TableHead className="font-black uppercase text-[11px] text-muted-foreground">Status</TableHead>
+                <TableHead className="text-right px-5 font-black uppercase text-[11px] text-muted-foreground">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {isLoading ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="h-36 text-center">
+                    <Loader2 className="animate-spin mx-auto w-7 h-7 text-orange-500" />
+                  </TableCell>
+                </TableRow>
+              ) : filtered.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="h-36 text-center text-xs font-semibold text-muted-foreground">
+                    No invoices or orders recorded yet. Invoices created in Vendor Bill Books appear here live.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                filtered.map((order: any) => (
+                  <TableRow key={order._docPath || order.id} className="border-b border-border hover:bg-accent/40 transition-colors">
+                    <TableCell className="px-5 py-3.5 font-black text-orange-600 dark:text-orange-400 text-xs font-mono">
+                      #{order.invoiceNo || order.id.slice(0, 8).toUpperCase()}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="outline" className="font-bold text-[11px] gap-1.5">
+                        <Store className="w-3 h-3 text-sky-600" />
+                        {order._vendorName || order.storeName || 'Vendor'}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex flex-col">
+                        <span className="text-sm font-extrabold text-foreground">{order.clientName || 'Walk-in Customer'}</span>
+                        <span className="text-[11px] font-semibold text-muted-foreground">{order.clientMobile || '—'}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <span className="text-sm font-black text-foreground">
+                        ₹{Number(order.totalAmount || 0).toLocaleString('en-IN')}
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        className={cn(
+                          'px-2.5 py-0.5 font-bold text-[10px] uppercase border-none',
+                          statusColors[String(order.status || '').toLowerCase()] || 'bg-slate-600 text-white'
+                        )}
+                      >
+                        {order.status || 'Paid'}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="px-5 text-right">
+                      <div className="flex justify-end gap-1.5">
+                        <Button
+                          onClick={() => {
+                            setSelectedOrder(order);
+                            setIsDetailsOpen(true);
+                          }}
+                          size="sm"
+                          variant="outline"
+                          className="h-8 px-3 rounded-lg font-bold text-xs"
+                        >
+                          Details
+                        </Button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg">
+                              <MoreVertical className="w-4 h-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-44">
+                            {ORDER_STATUS_OPTIONS.map((st) => (
+                              <DropdownMenuItem
+                                key={st}
+                                onClick={() => handleUpdateStatus(order, st)}
+                                className="font-bold text-xs cursor-pointer"
+                              >
+                                Mark {st}
+                              </DropdownMenuItem>
+                            ))}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
+      </Card>
+
+      <Dialog open={isDetailsOpen} onOpenChange={setIsDetailsOpen}>
+        <DialogContent className="max-w-2xl bg-card border-2 border-border text-foreground rounded-2xl p-0 overflow-hidden shadow-2xl">
+          <DialogHeader className="p-5 bg-muted/60 border-b border-border">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 bg-orange-600 rounded-xl text-white">
+                <Package className="w-5 h-5" />
+              </div>
+              <div className="text-left">
+                <DialogTitle className="text-lg font-black uppercase">
+                  Invoice #{selectedOrder?.invoiceNo || selectedOrder?.id?.slice(0, 8)}
+                </DialogTitle>
+                <DialogDescription className="text-xs text-muted-foreground">
+                  Store: {selectedOrder?._vendorName || selectedOrder?.storeName || 'Vendor Store'}
+                </DialogDescription>
+              </div>
+            </div>
+          </DialogHeader>
+
+          <ScrollArea className="max-h-[70vh]">
+            <div className="p-6 space-y-5 text-left">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="p-4 bg-muted/50 rounded-xl border border-border space-y-2">
+                  <Label className="text-[11px] font-black uppercase text-muted-foreground">Customer</Label>
+                  <div className="flex items-center gap-2 text-sm font-bold">
+                    <User className="w-4 h-4 text-sky-600" /> {selectedOrder?.clientName || 'Walk-in'}
+                  </div>
+                  <div className="flex items-center gap-2 text-xs font-mono text-muted-foreground">
+                    <Smartphone className="w-3.5 h-3.5 text-emerald-600" /> {selectedOrder?.clientMobile || '—'}
+                  </div>
+                  {selectedOrder?.clientAddress && (
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <MapPin className="w-3.5 h-3.5 text-rose-500" /> {selectedOrder.clientAddress}
+                    </div>
+                  )}
+                </div>
+
+                <div className="p-4 bg-muted/50 rounded-xl border border-border space-y-2">
+                  <Label className="text-[11px] font-black uppercase text-muted-foreground">Settlement</Label>
+                  <div className="flex justify-between text-xs font-semibold">
+                    <span className="text-muted-foreground">Subtotal</span>
+                    <span>₹{Number(selectedOrder?.subtotal || 0).toLocaleString('en-IN')}</span>
+                  </div>
+                  <div className="flex justify-between text-xs font-semibold">
+                    <span className="text-muted-foreground">Tax</span>
+                    <span>₹{Number(selectedOrder?.taxAmount || 0).toLocaleString('en-IN')}</span>
+                  </div>
+                  <div className="flex justify-between text-base font-black text-emerald-600 border-t border-border pt-2">
+                    <span>Total</span>
+                    <span>₹{Number(selectedOrder?.totalAmount || 0).toLocaleString('en-IN')}</span>
+                  </div>
+                </div>
+              </div>
+
+              {Array.isArray(selectedOrder?.items) && selectedOrder.items.length > 0 && (
+                <div className="space-y-2">
+                  <Label className="text-[11px] font-black uppercase text-muted-foreground">Line Items</Label>
+                  <div className="space-y-2">
+                    {selectedOrder.items.map((item: any, i: number) => (
+                      <div
+                        key={i}
+                        className="p-3 bg-muted/40 rounded-xl flex justify-between items-center border border-border"
+                      >
+                        <div className="flex items-center gap-3">
+                          <span className="w-7 h-7 rounded-lg bg-orange-600/10 text-orange-600 font-black text-xs flex items-center justify-center">
+                            {i + 1}
+                          </span>
+                          <span className="font-bold text-xs">{item.description || item.name || 'Item'}</span>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-[11px] text-muted-foreground">
+                            {item.qty || 1} × ₹{Number(item.rate || item.price || 0).toLocaleString('en-IN')}
+                          </span>
+                          <p className="text-xs font-black">
+                            ₹{Number(item.amount || (item.qty || 1) * (item.rate || item.price || 0)).toLocaleString('en-IN')}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </ScrollArea>
+
+          <DialogFooter className="p-4 bg-muted/50 border-t border-border">
+            <Button variant="outline" onClick={() => setIsDetailsOpen(false)} className="h-9 px-5 text-xs font-bold">
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
 }
