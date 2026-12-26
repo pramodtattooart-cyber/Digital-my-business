@@ -252,16 +252,21 @@ export function validateExternalHttpsUrl(rawUrl: string): { ok: true; url: URL }
 export function verifyInboundApiAuth(
   req: Request
 ): { ok: true; authMode: 'env_api_key' | 'env_webhook_secret' | 'managed_api_key' } | { ok: false; status: number; error: string } {
-  const envApiKey = process.env.REFERRAL_API_KEY?.trim() || '';
+  const envApiKeys = [
+    process.env.DUKAANGO_API_KEY?.trim() || '',
+    process.env.VENDOR_SOURCE_API_KEY?.trim() || '',
+    process.env.VENDOR_FEED_API_KEY?.trim() || '',
+    process.env.REFERRAL_API_KEY?.trim() || '',
+  ].filter(Boolean);
   const envWebhookSecret = process.env.REFERRAL_WEBHOOK_SECRET?.trim() || '';
   const managedHash = getRuntimeBridgeState().config.apiKeyHash || '';
 
-  if (!envApiKey && !envWebhookSecret && !managedHash) {
+  if (envApiKeys.length === 0 && !envWebhookSecret && !managedHash) {
     return {
       ok: false,
       status: 503,
       error:
-        'Vendor API authentication is not configured yet. Generate an API Key in Admin Panel → Vendor API Integration Settings or set REFERRAL_API_KEY / REFERRAL_WEBHOOK_SECRET.',
+        'Vendor API authentication is not configured yet. Generate an API Key in Admin Panel → Vendor API Integration Settings or set DUKAANGO_API_KEY / REFERRAL_API_KEY / REFERRAL_WEBHOOK_SECRET.',
     };
   }
 
@@ -284,8 +289,10 @@ export function verifyInboundApiAuth(
   }
 
   for (const provided of candidates) {
-    if (envApiKey && constantTimeEqual(provided, envApiKey)) {
-      return { ok: true, authMode: 'env_api_key' };
+    for (const secret of envApiKeys) {
+      if (constantTimeEqual(provided, secret)) {
+        return { ok: true, authMode: 'env_api_key' };
+      }
     }
     if (envWebhookSecret && constantTimeEqual(provided, envWebhookSecret)) {
       return { ok: true, authMode: 'env_webhook_secret' };

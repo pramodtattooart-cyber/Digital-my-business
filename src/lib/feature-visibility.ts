@@ -21,7 +21,7 @@ export const SIDEBAR_FEATURE_LIST: FeatureToggleItem[] = [
   { key: 'Service Book', label: 'Services', description: 'Service packages & rates' },
   { key: 'Chat', label: 'Chat', description: 'Customer messages & inbox' },
   { key: 'Digital Album', label: 'Digital Album', description: 'Photo albums & portfolios' },
-  { key: 'Special Design AI Agent', label: 'Special Design AI Agent', description: 'AI design & smart assistant' },
+  { key: 'Special Design AI Agent', label: 'Special Design AI Agent', description: 'Always ON in sidebar for quick AI access', lockedOn: true },
   { key: 'Home', label: 'Overview (Home Hub)', description: 'Main dashboard hub' },
   { key: 'Appointments', label: 'All Bookings', description: 'Appointments & schedule' },
   { key: 'Daily Report', label: 'Reports', description: 'Daily sales & analytics' },
@@ -51,7 +51,7 @@ export function isSidebarFeatureVisible(
   config: FeatureVisibilityConfig | undefined | null,
   target: string
 ): boolean {
-  if (target === 'Settings') return true;
+  if (target === 'Settings' || target === 'Special Design AI Agent') return true;
   if (!config?.sidebar) return true;
   return config.sidebar[target] !== false;
 }

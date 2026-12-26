@@ -13,6 +13,8 @@ import {
   Building2,
   Camera,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   CreditCard,
   ExternalLink,
@@ -293,6 +295,7 @@ export default function SettingsPage() {
   const [promoUrl, setPromoUrl] = useState('');
   const [editingPromoId, setEditingPromoId] = useState<string | null>(null);
   const [isSavingPromo, setIsSavingPromo] = useState(false);
+  const [showAllPromos, setShowAllPromos] = useState(false);
   const [isSavingArtists, setIsSavingArtists] = useState(false);
   const [isSavingVisibility, setIsSavingVisibility] = useState(false);
 
@@ -1174,16 +1177,18 @@ export default function SettingsPage() {
         '[&_button[role=combobox]]:min-h-[42px] [&_button[role=combobox]]:bg-white [&_button[role=combobox]]:text-[#0F172A] [&_button[role=combobox]]:font-extrabold [&_button[role=combobox]]:text-[13.5px]',
         '[&_button[role=combobox]]:border-2 [&_button[role=combobox]]:border-[#64748B] [&_button[role=combobox]]:border-b-[4px] [&_button[role=combobox]]:border-b-[#1E293B] [&_button[role=combobox]]:rounded-xl',
         '[&_button[role=combobox]]:shadow-[0_3px_0_rgba(15,23,42,0.1)]',
-        // Crisp Bold Labels & Readable Helper Copy
+        // Crisp Bold Typography Across Every Feature & Child Component
         '[&_label]:text-[#0F172A] [&_label]:font-black [&_label]:tracking-[0.03em]',
-        '[&_.text-slate-400]:text-slate-700 [&_.text-slate-400]:font-bold',
-        '[&_.text-slate-500]:text-slate-800 [&_.text-slate-500]:font-bold',
-        '[&_.text-slate-600]:text-slate-800 [&_.text-slate-600]:font-bold',
-        // Elevated 3D look on every section card
-        '[&_section]:border-[3px] [&_section]:border-b-[8px] [&_section]:shadow-[0_8px_0_rgba(15,23,42,0.14),0_18px_32px_rgba(15,23,42,0.12),inset_0_2px_0_rgba(255,255,255,0.95)]'
+        '[&_h1]:font-black [&_h2]:font-black [&_h3]:font-black [&_h4]:font-black',
+        '[&_p]:font-bold [&_span]:font-bold [&_a]:font-extrabold [&_li]:font-bold [&_button]:font-black',
+        '[&_.text-slate-400]:text-slate-800 [&_.text-slate-400]:font-bold',
+        '[&_.text-slate-500]:text-slate-900 [&_.text-slate-500]:font-bold',
+        '[&_.text-slate-600]:text-slate-900 [&_.text-slate-600]:font-bold',
+        // Elevated Bold 3D Box Look on Every Separate Feature Card
+        '[&_section]:rounded-[26px] [&_section]:border-[3px] [&_section]:border-b-[10px] [&_section]:shadow-[0_10px_0_rgba(15,23,42,0.18),0_22px_38px_rgba(15,23,42,0.15),inset_0_2px_0_rgba(255,255,255,0.95)]'
       )}
     >
-      <div className="max-w-6xl mx-auto px-3 sm:px-5 lg:px-6 py-4 sm:py-6 space-y-5 sm:space-y-6">
+      <div className="max-w-6xl mx-auto px-3 sm:px-5 lg:px-6 py-4 sm:py-6 space-y-6 sm:space-y-8">
         {/* TOP PAGE HEADER BAR (3D HIT LOOK) */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-b from-white via-[#F4F8FF] to-[#E2EEFF] border-[3px] border-[#1E3A8A] border-b-[8px] border-b-[#0F172A] rounded-[26px] p-4 sm:p-5 shadow-[0_8px_0_#94A3B8,0_18px_32px_rgba(15,23,42,0.18),inset_0_2px_0_rgba(255,255,255,0.95)]">
           <div className="flex items-center gap-3.5 min-w-0">
@@ -1233,322 +1238,10 @@ export default function SettingsPage() {
         </div>
 
         {/* ============================================================
-            A. MASTER CONTROL CENTER
-        ============================================================ */}
-        <section className="bg-gradient-to-b from-white via-[#F6FEF9] to-[#DCFCE7] border-[3px] border-[#059669] border-b-[8px] border-b-[#064E3B] rounded-[26px] shadow-[0_10px_24px_rgba(5,150,105,0.16)] overflow-hidden">
-          <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-start sm:items-center gap-3.5">
-              <div className="h-12 w-12 rounded-2xl bg-gradient-to-b from-[#34D399] to-[#059669] border-2 border-b-[5px] border-[#064E3B] flex items-center justify-center shrink-0 shadow-[0_4px_10px_rgba(5,150,105,0.28)]">
-                <SlidersHorizontal className="h-6 w-6 text-white stroke-[2.6]" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-base sm:text-lg font-black uppercase tracking-tight text-[#0F172A]">
-                    Master Control Center
-                  </h2>
-                  <span className="px-2.5 py-0.5 rounded-lg bg-emerald-200 border-2 border-[#065F46] text-[#064E3B] text-xs font-black uppercase">
-                    {localDetails.onlineRadar?.isLive ? 'SYSTEM LIVE' : 'MAINTENANCE'}
-                  </span>
-                </div>
-                <p className="text-xs sm:text-[13px] text-[#0F172A] font-bold mt-0.5">
-                  Control GST tax engine, delivery rules, store operating hours, Google Business sync &amp; automation protocols.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <Button
-                type="button"
-                onClick={() => setShowMasterControls((v) => !v)}
-                className="h-11 px-5 rounded-xl border-2 border-b-[5px] border-[#0F172A] bg-gradient-to-b from-[#FEF08A] to-[#FACC15] hover:brightness-105 text-[#0F172A] font-black text-xs uppercase tracking-wider shadow-[0_4px_10px_rgba(15,23,42,0.16)] active:translate-y-0.5 active:border-b-2 transition-all"
-              >
-                {showMasterControls ? 'CLOSE SETTINGS' : 'OPEN SETTINGS'}
-                <ArrowRight className={cn('h-4 w-4 ml-1.5 stroke-[2.8] transition-transform', showMasterControls && 'rotate-90')} />
-              </Button>
-            </div>
-          </div>
-
-          {/* 3D Color-Coded Quick Status Strip */}
-          <div className="px-4 sm:px-5 pb-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <button
-              type="button"
-              onClick={() => setHomeScreen('My Catalogue')}
-              className="flex items-center justify-between px-3.5 py-3 rounded-2xl border-2 border-[#2563EB] border-b-[6px] border-b-[#1E3A8A] bg-gradient-to-b from-white to-[#DBEAFE] hover:-translate-y-0.5 active:translate-y-0.5 active:border-b-2 transition-all shadow-[0_4px_10px_rgba(37,99,235,0.14)] text-left"
-            >
-              <div>
-                <p className="text-[11px] font-black uppercase text-[#1E3A8A]">Online Store</p>
-                <p className="text-sm font-black text-[#0F172A]">{localDetails.onlineRadar?.isLive ? 'Active' : 'Paused'}</p>
-              </div>
-              <Globe className="h-5 w-5 text-[#1D4ED8] stroke-[2.6]" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setHomeScreen('My Wallet')}
-              className="flex items-center justify-between px-3.5 py-3 rounded-2xl border-2 border-[#059669] border-b-[6px] border-b-[#064E3B] bg-gradient-to-b from-white to-[#D1FAE5] hover:-translate-y-0.5 active:translate-y-0.5 active:border-b-2 transition-all shadow-[0_4px_10px_rgba(5,150,105,0.14)] text-left"
-            >
-              <div>
-                <p className="text-[11px] font-black uppercase text-[#065F46]">Wallet Balance</p>
-                <p className="text-sm font-black text-[#064E3B]">{formatInr(walletBalance)}</p>
-              </div>
-              <Wallet className="h-5 w-5 text-[#059669] stroke-[2.6]" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setHomeScreen('Staff Management')}
-              className="flex items-center justify-between px-3.5 py-3 rounded-2xl border-2 border-[#0D9488] border-b-[6px] border-b-[#115E59] bg-gradient-to-b from-white to-[#CCFBF1] hover:-translate-y-0.5 active:translate-y-0.5 active:border-b-2 transition-all shadow-[0_4px_10px_rgba(13,148,136,0.14)] text-left"
-            >
-              <div>
-                <p className="text-[11px] font-black uppercase text-[#115E59]">Team Members</p>
-                <p className="text-sm font-black text-[#0F172A]">{staffCount} Active</p>
-              </div>
-              <Users className="h-5 w-5 text-[#0D9488] stroke-[2.6]" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setHomeScreen('Bill Book')}
-              className="flex items-center justify-between px-3.5 py-3 rounded-2xl border-2 border-[#EA580C] border-b-[6px] border-b-[#9A3412] bg-gradient-to-b from-white to-[#FFEDD5] hover:-translate-y-0.5 active:translate-y-0.5 active:border-b-2 transition-all shadow-[0_4px_10px_rgba(234,88,12,0.14)] text-left"
-            >
-              <div>
-                <p className="text-[11px] font-black uppercase text-[#9A3412]">GST / Tax Engine</p>
-                <p className="text-sm font-black text-[#0F172A]">{localDetails.tax?.enabled ? 'GST Active' : 'Standard'}</p>
-              </div>
-              <Receipt className="h-5 w-5 text-[#EA580C] stroke-[2.6]" />
-            </button>
-          </div>
-
-          {/* Collapsible Advanced Settings Matrix (Preserves ALL existing Tax, Delivery, Hours, Master Toggles & Google Sync) */}
-          {showMasterControls && (
-            <div className="border-t-2 border-black bg-slate-50 p-4 sm:p-5 space-y-5">
-              {/* Automation Switches */}
-              <div className="bg-white border-2 border-black rounded-xl p-4">
-                <h3 className="text-xs font-black uppercase tracking-wider text-black mb-3 flex items-center gap-2">
-                  <Zap className="h-4 w-4 text-amber-500" /> Master Automation Matrix
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {[
-                    { key: 'googleImport', label: 'Google Business Import', desc: 'Sync photos, address & reviews' },
-                    { key: 'autoCatalog', label: 'Auto Catalog Sync', desc: 'Push imported items to catalog' },
-                    { key: 'autoWebsite', label: 'Live Public Catalogue', desc: 'Expose storefront automatically' },
-                    { key: 'manualOverride', label: 'Manual Price Override', desc: 'Allow custom edits on bills' },
-                    { key: 'autoPublish', label: 'Instant Auto-Publish', desc: 'Broadcast updates to channels' },
-                  ].map((item) => (
-                    <div key={item.key} className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50">
-                      <div>
-                        <p className="text-xs font-bold text-black">{item.label}</p>
-                        <p className="text-xs sm:text-[13px] text-slate-500">{item.desc}</p>
-                      </div>
-                      <Switch
-                        checked={Boolean(localDetails.masterControls?.[item.key])}
-                        onCheckedChange={(v) => updateField(`masterControls.${item.key}`, v)}
-                      />
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Tax/GST + Delivery Row */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <div className="bg-white border-2 border-black rounded-xl p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-black uppercase tracking-wider text-black flex items-center gap-2">
-                      <Receipt className="h-4 w-4 text-orange-600" /> Tax & GST Configuration
-                    </h3>
-                    <Switch
-                      checked={Boolean(localDetails.tax?.enabled)}
-                      onCheckedChange={(v) => updateField('tax.enabled', v)}
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <Label className="text-xs sm:text-[13px] font-bold uppercase text-slate-600">GSTIN Number</Label>
-                      <Input
-                        value={localDetails.tax?.gstin || ''}
-                        onChange={(e) => updateField('tax.gstin', e.target.value.toUpperCase())}
-                        placeholder="27ABCDE1234F1Z5"
-                        className="mt-1 h-9 border-slate-300 font-extrabold text-xs"
-                      />
-                    </div>
-                    <div className="flex items-end justify-between border border-slate-200 rounded-lg px-3 py-2 bg-slate-50">
-                      <span className="text-xs font-bold text-slate-700">Tax Inclusive</span>
-                      <Switch
-                        checked={Boolean(localDetails.tax?.inclusive)}
-                        onCheckedChange={(v) => updateField('tax.inclusive', v)}
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-xs sm:text-[13px] font-bold uppercase text-slate-600">CGST (%)</Label>
-                      <Input
-                        type="number"
-                        value={localDetails.tax?.cgst ?? 9}
-                        onChange={(e) => updateField('tax.cgst', Number(e.target.value) || 0)}
-                        className="mt-1 h-9 border-slate-300 font-extrabold text-xs"
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-xs sm:text-[13px] font-bold uppercase text-slate-600">SGST (%)</Label>
-                      <Input
-                        type="number"
-                        value={localDetails.tax?.sgst ?? 9}
-                        onChange={(e) => updateField('tax.sgst', Number(e.target.value) || 0)}
-                        className="mt-1 h-9 border-slate-300 font-extrabold text-xs"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bg-white border-2 border-black rounded-xl p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-black uppercase tracking-wider text-black flex items-center gap-2">
-                      <Truck className="h-4 w-4 text-blue-600" /> Delivery & Dispatch Rules
-                    </h3>
-                    <Switch
-                      checked={Boolean(localDetails.deliverySettings?.enabled)}
-                      onCheckedChange={(v) => updateField('deliverySettings.enabled', v)}
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <Label className="text-xs sm:text-[13px] font-bold uppercase text-slate-600">Delivery Charge (₹)</Label>
-                      <Input
-                        type="number"
-                        value={localDetails.deliverySettings?.charge ?? 0}
-                        onChange={(e) => updateField('deliverySettings.charge', Number(e.target.value) || 0)}
-                        className="mt-1 h-9 border-slate-300 font-extrabold text-xs"
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-xs sm:text-[13px] font-bold uppercase text-slate-600">Free Delivery Above (₹)</Label>
-                      <Input
-                        type="number"
-                        value={localDetails.deliverySettings?.freeThreshold ?? 500}
-                        onChange={(e) => updateField('deliverySettings.freeThreshold', Number(e.target.value) || 0)}
-                        className="mt-1 h-9 border-slate-300 font-extrabold text-xs"
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Operating Hours */}
-              <div className="bg-white border-2 border-black rounded-xl p-4">
-                <h3 className="text-xs font-black uppercase tracking-wider text-black mb-3 flex items-center gap-2">
-                  <Clock className="h-4 w-4 text-emerald-600" /> Weekly Operating Hours
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                  {DAYS.map((day) => {
-                    const slot = localDetails.businessHours?.[day] || { isOpen: true, openTime: '09:00', closeTime: '21:00' };
-                    return (
-                      <div key={day} className="p-2.5 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-black text-black">{day.slice(0, 3)}</span>
-                          <Switch
-                            checked={Boolean(slot.isOpen)}
-                            onCheckedChange={(v) => updateField(`businessHours.${day}.isOpen`, v)}
-                          />
-                        </div>
-                        {slot.isOpen ? (
-                          <div className="flex items-center gap-1.5">
-                            <Input
-                              type="time"
-                              value={slot.openTime || '09:00'}
-                              onChange={(e) => updateField(`businessHours.${day}.openTime`, e.target.value)}
-                              className="h-7 px-1.5 text-xs sm:text-[13px] bg-white"
-                            />
-                            <span className="text-xs font-bold text-slate-400">to</span>
-                            <Input
-                              type="time"
-                              value={slot.closeTime || '21:00'}
-                              onChange={(e) => updateField(`businessHours.${day}.closeTime`, e.target.value)}
-                              className="h-7 px-1.5 text-xs sm:text-[13px] bg-white"
-                            />
-                          </div>
-                        ) : (
-                          <p className="text-xs sm:text-[13px] font-bold text-red-500">Closed</p>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Existing Google Business Sync Module */}
-              <div className="bg-white border-2 border-black rounded-xl p-4">
-                <h3 className="text-xs font-black uppercase tracking-wider text-black mb-3 flex items-center gap-2">
-                  <Globe className="h-4 w-4 text-blue-600" /> Google Business Profile & Catalogue Import
-                </h3>
-                <GoogleBusinessSettings />
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* ============================================================
-            A2. AGENT REFER ID & EXTERNAL WEBSITE SYNC (DEDICATED 3D SECTION)
-        ============================================================ */}
-        <section className="bg-gradient-to-b from-white via-[#F9FAFF] to-[#EEF2FF] border-[3px] border-[#818CF8] border-b-[8px] border-b-[#4F46E5] rounded-[26px] shadow-[0_10px_24px_rgba(79,70,229,0.14)] overflow-hidden">
-          <div className="bg-gradient-to-r from-[#4F46E5] via-[#6366F1] to-[#4338CA] text-white px-5 py-4 border-b-[3px] border-[#3730A3] flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-white/15 border-2 border-white/40 flex items-center justify-center shrink-0">
-                <Link2 className="h-6 w-6 text-white stroke-[2.5]" />
-              </div>
-              <div>
-                <h2 className="text-base sm:text-xl font-black uppercase tracking-wide leading-tight">
-                  Agent Refer ID &amp; External Website Sync
-                </h2>
-                <p className="text-xs sm:text-sm text-indigo-100 font-extrabold mt-0.5">
-                  Agent apna Refer ID add karein — is vendor ka full profile live dusre website par sync hoga
-                </p>
-              </div>
-            </div>
-            <span className="px-3 py-1 rounded-xl bg-white/20 border-2 border-white/40 text-xs font-black uppercase tracking-wider">
-              LIVE API BRIDGE
-            </span>
-          </div>
-          <div className="p-5 sm:p-6">
-            <VendorReferralSyncCard localDetails={localDetails} />
-          </div>
-        </section>
-
-        {/* ============================================================
-            A3. VENDOR GOOGLE SEO, NEAR-ME TAGS & SEARCH VISIBILITY (3D SECTION)
-        ============================================================ */}
-        <section className="bg-gradient-to-b from-white via-[#F6FEFA] to-[#ECFDF5] border-[3px] border-[#34D399] border-b-[8px] border-b-[#059669] rounded-[26px] shadow-[0_10px_24px_rgba(5,150,105,0.14)] overflow-hidden">
-          <div className="bg-gradient-to-r from-[#059669] via-[#10B981] to-[#0284C7] text-white px-5 py-4 border-b-[3px] border-[#065F46] flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-white/15 border-2 border-white/40 flex items-center justify-center shrink-0">
-                <Globe className="h-6 w-6 text-white stroke-[2.5]" />
-              </div>
-              <div>
-                <h2 className="text-base sm:text-xl font-black uppercase tracking-wide leading-tight">
-                  Vendor Google SEO &amp; Near-Me Tags Booster
-                </h2>
-                <p className="text-xs sm:text-sm text-emerald-50 font-extrabold mt-0.5">
-                  Google par Business Name &amp; Near-Me search me turant dikhe — Google ke SEO tags automatic import karein
-                </p>
-              </div>
-            </div>
-            <span className="px-3 py-1 rounded-xl bg-white/20 border-2 border-white/40 text-xs font-black uppercase tracking-wider">
-              GOOGLE LOCAL SEO
-            </span>
-          </div>
-          <div className="p-5 sm:p-6">
-            <VendorSeoManager
-              localDetails={localDetails}
-              onPatchDetails={(patch) =>
-                setLocalDetails((prev: any) => ({
-                  ...prev,
-                  ...patch,
-                }))
-              }
-            />
-          </div>
-        </section>
-
-        {/* ============================================================
             B. VISUAL BRANDING (BLUE 3D HIT LOOK)
         ============================================================ */}
-        <section className="bg-gradient-to-b from-white via-[#F9FCFF] to-[#EFF6FF] border-[3px] border-[#60A5FA] border-b-[8px] border-b-[#2563EB] rounded-[26px] shadow-[0_10px_24px_rgba(37,99,235,0.12)] overflow-hidden">
-          <div className="bg-[#2563eb] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex items-center justify-between gap-2">
+        <section className="bg-gradient-to-b from-white via-[#F9FCFF] to-[#EFF6FF] border-[3px] border-[#60A5FA] border-b-[10px] border-b-[#1D4ED8] rounded-[26px] shadow-[0_10px_24px_rgba(37,99,235,0.12)] overflow-hidden">
+          <div className="bg-[#2563eb] text-white px-4 sm:px-5 py-3 border-b-[3px] border-[#0F172A] flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <Palette className="h-5 w-5" />
               <div>
@@ -1719,10 +1412,10 @@ export default function SettingsPage() {
         {/* ============================================================
             C. BUSINESS CORE (ORANGE) + D. IDENTITY & KYC (GREEN)
         ============================================================ */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* C. BUSINESS CORE */}
-          <section className="lg:col-span-7 bg-gradient-to-b from-white via-[#FDFEFF] to-[#F3F7FC] border-[3px] border-[#94A3B8] border-b-[8px] border-b-[#64748B] rounded-[26px] shadow-[0_10px_24px_rgba(15,23,42,0.12)] overflow-hidden flex flex-col">
-            <div className="bg-[#f97316] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex items-center justify-between">
+        <div className="space-y-6 sm:space-y-8">
+          {/* C. BUSINESS CORE (ORANGE 3D BOX) */}
+          <section className="bg-gradient-to-b from-white via-[#FFF9F2] to-[#FFEDD5] border-[3px] border-[#FB923C] border-b-[10px] border-b-[#C2410C] rounded-[26px] shadow-[0_10px_0_rgba(194,65,12,0.18),0_22px_36px_rgba(234,88,12,0.14)] overflow-hidden flex flex-col">
+            <div className="bg-[#f97316] text-white px-4 sm:px-5 py-3 border-b-[3px] border-[#0F172A] flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <Building2 className="h-5 w-5" />
                 <div>
@@ -1863,9 +1556,9 @@ export default function SettingsPage() {
             </div>
           </section>
 
-          {/* D. IDENTITY & KYC */}
-          <section className="lg:col-span-5 bg-gradient-to-b from-white via-[#FDFEFF] to-[#F3F7FC] border-[3px] border-[#94A3B8] border-b-[8px] border-b-[#64748B] rounded-[26px] shadow-[0_10px_24px_rgba(15,23,42,0.12)] overflow-hidden flex flex-col">
-            <div className="bg-[#059669] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex items-center justify-between gap-2">
+          {/* D. IDENTITY & KYC (EMERALD 3D BOX) */}
+          <section className="bg-gradient-to-b from-white via-[#F4FDF9] to-[#D1FAE5] border-[3px] border-[#34D399] border-b-[10px] border-b-[#047857] rounded-[26px] shadow-[0_10px_0_rgba(4,120,87,0.18),0_22px_36px_rgba(5,150,105,0.14)] overflow-hidden flex flex-col">
+            <div className="bg-[#059669] text-white px-4 sm:px-5 py-3 border-b-[3px] border-[#0F172A] flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <ShieldCheck className="h-5 w-5" />
                 <div>
@@ -2006,10 +1699,72 @@ export default function SettingsPage() {
         </div>
 
         {/* ============================================================
+            A2. AGENT REFER ID & EXTERNAL WEBSITE SYNC (DEDICATED 3D SECTION)
+        ============================================================ */}
+        <section className="bg-gradient-to-b from-white via-[#F9FAFF] to-[#EEF2FF] border-[3px] border-[#818CF8] border-b-[10px] border-b-[#3730A3] rounded-[26px] shadow-[0_10px_24px_rgba(79,70,229,0.14)] overflow-hidden">
+          <div className="bg-gradient-to-r from-[#4F46E5] via-[#6366F1] to-[#4338CA] text-white px-5 py-4 border-b-[3px] border-[#3730A3] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-white/15 border-2 border-white/40 flex items-center justify-center shrink-0">
+                <Link2 className="h-6 w-6 text-white stroke-[2.5]" />
+              </div>
+              <div>
+                <h2 className="text-base sm:text-xl font-black uppercase tracking-wide leading-tight">
+                  Agent Refer ID &amp; External Website Sync
+                </h2>
+                <p className="text-xs sm:text-sm text-indigo-100 font-extrabold mt-0.5">
+                  Agent apna Refer ID add karein — is vendor ka full profile live dusre website par sync hoga
+                </p>
+              </div>
+            </div>
+            <span className="px-3 py-1 rounded-xl bg-white/20 border-2 border-white/40 text-xs font-black uppercase tracking-wider">
+              LIVE API BRIDGE
+            </span>
+          </div>
+          <div className="p-5 sm:p-6">
+            <VendorReferralSyncCard localDetails={localDetails} />
+          </div>
+        </section>
+
+        {/* ============================================================
+            A3. VENDOR GOOGLE SEO, NEAR-ME TAGS & SEARCH VISIBILITY (3D SECTION)
+        ============================================================ */}
+        <section className="bg-gradient-to-b from-white via-[#F6FEFA] to-[#ECFDF5] border-[3px] border-[#34D399] border-b-[10px] border-b-[#047857] rounded-[26px] shadow-[0_10px_24px_rgba(5,150,105,0.14)] overflow-hidden">
+          <div className="bg-gradient-to-r from-[#059669] via-[#10B981] to-[#0284C7] text-white px-5 py-4 border-b-[3px] border-[#065F46] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-white/15 border-2 border-white/40 flex items-center justify-center shrink-0">
+                <Globe className="h-6 w-6 text-white stroke-[2.5]" />
+              </div>
+              <div>
+                <h2 className="text-base sm:text-xl font-black uppercase tracking-wide leading-tight">
+                  Vendor Google SEO &amp; Near-Me Tags Booster
+                </h2>
+                <p className="text-xs sm:text-sm text-emerald-50 font-extrabold mt-0.5">
+                  Google par Business Name &amp; Near-Me search me turant dikhe — Google ke SEO tags automatic import karein
+                </p>
+              </div>
+            </div>
+            <span className="px-3 py-1 rounded-xl bg-white/20 border-2 border-white/40 text-xs font-black uppercase tracking-wider">
+              GOOGLE LOCAL SEO
+            </span>
+          </div>
+          <div className="p-5 sm:p-6">
+            <VendorSeoManager
+              localDetails={localDetails}
+              onPatchDetails={(patch) =>
+                setLocalDetails((prev: any) => ({
+                  ...prev,
+                  ...patch,
+                }))
+              }
+            />
+          </div>
+        </section>
+
+        {/* ============================================================
             E. PAYOUT & FEE ENGINE (PURPLE HEADER)
         ============================================================ */}
-        <section className="bg-gradient-to-b from-white via-[#FDFEFF] to-[#F3F7FC] border-[3px] border-[#94A3B8] border-b-[8px] border-b-[#64748B] rounded-[26px] shadow-[0_10px_24px_rgba(15,23,42,0.12)] overflow-hidden">
-          <div className="bg-[#4f46e5] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex flex-wrap items-center justify-between gap-2">
+        <section className="bg-gradient-to-b from-white via-[#F7F6FF] to-[#E0E7FF] border-[3px] border-[#818CF8] border-b-[10px] border-b-[#3730A3] rounded-[26px] shadow-[0_10px_0_rgba(55,48,163,0.18),0_22px_36px_rgba(79,70,229,0.14)] overflow-hidden">
+          <div className="bg-[#4f46e5] text-white px-4 sm:px-5 py-3.5 border-b-[3px] border-[#0F172A] flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <Landmark className="h-5 w-5" />
               <div>
@@ -2210,12 +1965,12 @@ export default function SettingsPage() {
         {/* ============================================================
             F. TEAM WORK MODE + G. DEFAULT BILL NOTES  |  H. ONLINE RADAR
         ============================================================ */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Left Column Stack: F + G */}
-          <div className="lg:col-span-5 space-y-5">
-            {/* F. TEAM WORK MODE (TEAL ACCENT) */}
-            <section className="bg-gradient-to-b from-white via-[#FDFEFF] to-[#F3F7FC] border-[3px] border-[#94A3B8] border-b-[8px] border-b-[#64748B] rounded-[26px] shadow-[0_10px_24px_rgba(15,23,42,0.12)] overflow-hidden">
-              <div className="bg-[#0d9488] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex items-center justify-between">
+        <div className="space-y-6 sm:space-y-8">
+          {/* Stacked Standalone Full-Width Feature Boxes */}
+          <div className="space-y-6 sm:space-y-8">
+            {/* F. TEAM WORK MODE (TEAL 3D BOX) */}
+            <section className="bg-gradient-to-b from-white via-[#F2FDFA] to-[#CCFBF1] border-[3px] border-[#2DD4BF] border-b-[10px] border-b-[#0F766E] rounded-[26px] shadow-[0_10px_0_rgba(15,118,110,0.18),0_22px_36px_rgba(13,148,136,0.14)] overflow-hidden">
+              <div className="bg-[#0d9488] text-white px-4 sm:px-5 py-3 border-b-[3px] border-[#0F172A] flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <Users className="h-5 w-5" />
                   <div>
@@ -2268,9 +2023,9 @@ export default function SettingsPage() {
               </div>
             </section>
 
-            {/* G. DEFAULT BILL NOTES */}
-            <section className="bg-gradient-to-b from-white via-[#FDFEFF] to-[#F3F7FC] border-[3px] border-[#94A3B8] border-b-[8px] border-b-[#64748B] rounded-[26px] shadow-[0_10px_24px_rgba(15,23,42,0.12)] overflow-hidden">
-              <div className="bg-[#0d9488] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex items-center justify-between gap-2">
+            {/* G. DEFAULT BILL NOTES (CYAN 3D BOX) */}
+            <section className="bg-gradient-to-b from-white via-[#F2FCFF] to-[#CFFAFE] border-[3px] border-[#22D3EE] border-b-[10px] border-b-[#0E7490] rounded-[26px] shadow-[0_10px_0_rgba(14,116,144,0.18),0_22px_36px_rgba(6,182,212,0.14)] overflow-hidden">
+              <div className="bg-[#0d9488] text-white px-4 sm:px-5 py-3 border-b-[3px] border-[#0F172A] flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
                   <FileText className="h-5 w-5" />
                   <div>
@@ -2353,9 +2108,9 @@ export default function SettingsPage() {
             />
           </div>
 
-          {/* Right Column: H. ONLINE RADAR (DARK NAVY HEADER) */}
-          <section className="lg:col-span-7 bg-gradient-to-b from-white via-[#FDFEFF] to-[#F3F7FC] border-[3px] border-[#94A3B8] border-b-[8px] border-b-[#64748B] rounded-[26px] shadow-[0_10px_24px_rgba(15,23,42,0.12)] overflow-hidden flex flex-col">
-            <div className="bg-[#0f172a] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex items-center justify-between gap-2">
+          {/* H. ONLINE RADAR (STANDALONE NAVY/BLUE 3D BOX) */}
+          <section className="bg-gradient-to-b from-white via-[#F4F8FF] to-[#DBEAFE] border-[3px] border-[#334155] border-b-[10px] border-b-[#0F172A] rounded-[26px] shadow-[0_10px_0_rgba(15,23,42,0.22),0_22px_38px_rgba(15,23,42,0.16)] overflow-hidden flex flex-col">
+            <div className="bg-[#0f172a] text-white px-4 sm:px-5 py-3 border-b-[3px] border-[#0F172A] flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <Radio className="h-5 w-5 text-emerald-400" />
                 <div>
@@ -2558,8 +2313,8 @@ export default function SettingsPage() {
         {/* ============================================================
             I. MULTI-STORE PROTOCOL (YELLOW HEADER)
         ============================================================ */}
-        <section className="bg-gradient-to-b from-white via-[#FDFEFF] to-[#F3F7FC] border-[3px] border-[#94A3B8] border-b-[8px] border-b-[#64748B] rounded-[26px] shadow-[0_10px_24px_rgba(15,23,42,0.12)] overflow-hidden">
-          <div className="bg-[#facc15] text-black px-4 sm:px-5 py-3 border-b-2 border-black flex items-center justify-between gap-2">
+        <section className="bg-gradient-to-b from-white via-[#FFFDF2] to-[#FEF3C7] border-[3px] border-[#F59E0B] border-b-[10px] border-b-[#B45309] rounded-[26px] shadow-[0_10px_0_rgba(180,83,9,0.18),0_22px_36px_rgba(245,158,11,0.14)] overflow-hidden">
+          <div className="bg-[#facc15] text-black px-4 sm:px-5 py-3.5 border-b-[3px] border-[#0F172A] flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <Store className="h-5 w-5" />
               <div>
@@ -2760,8 +2515,8 @@ export default function SettingsPage() {
         {/* ============================================================
             J. CINEMATIC PROMOS (RED HEADER)
         ============================================================ */}
-        <section className="bg-gradient-to-b from-white via-[#FDFEFF] to-[#F3F7FC] border-[3px] border-[#94A3B8] border-b-[8px] border-b-[#64748B] rounded-[26px] shadow-[0_10px_24px_rgba(15,23,42,0.12)] overflow-hidden">
-          <div className="bg-[#ef4444] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex flex-wrap items-center justify-between gap-2">
+        <section className="bg-gradient-to-b from-white via-[#FFF5F5] to-[#FEE2E2] border-[3px] border-[#F87171] border-b-[10px] border-b-[#B91C1C] rounded-[26px] shadow-[0_10px_0_rgba(185,28,28,0.18),0_22px_36px_rgba(239,68,68,0.14)] overflow-hidden">
+          <div className="bg-[#ef4444] text-white px-4 sm:px-5 py-3.5 border-b-[3px] border-[#0F172A] flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <Film className="h-5 w-5" />
               <div>
@@ -2840,69 +2595,101 @@ export default function SettingsPage() {
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {promosList.map((video) => {
-                  const embedSrc = extractYouTubeEmbedUrl(video.youtubeUrl);
-                  return (
-                    <div key={video.id} className="border-2 border-black rounded-xl overflow-hidden bg-slate-950">
-                      {embedSrc ? (
-                        <div className="aspect-video w-full">
-                          <iframe
-                            src={embedSrc}
-                            title={video.title}
-                            className="w-full h-full border-0"
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                            allowFullScreen
-                          />
-                        </div>
-                      ) : (
-                        <div className="aspect-video flex items-center justify-center text-xs text-slate-400">
-                          Invalid YouTube preview URL
-                        </div>
-                      )}
-                      <div className="bg-white px-3 py-2.5 flex items-center justify-between gap-2 border-t-2 border-black">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <p className="text-xs font-black text-black truncate">{video.title}</p>
-                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-black uppercase shrink-0">
-                              <CheckCircle2 className="h-2.5 w-2.5" /> Saved Live
-                            </span>
-                          </div>
-                          {video.channelName && (
-                            <p className="text-[11px] font-extrabold text-red-700 truncate">
-                              Channel: {video.channelName}
-                            </p>
+              <div className="space-y-3">
+                <button
+                  type="button"
+                  onClick={() => setShowAllPromos((prev) => !prev)}
+                  className="w-full h-12 px-4 rounded-xl border-2 border-[#0F172A] border-b-[5px] bg-gradient-to-b from-[#FEF2F2] via-white to-[#FEE2E2] hover:brightness-95 active:translate-y-0.5 active:border-b-2 transition-all flex items-center justify-between gap-3 text-left shadow-[0_3px_10px_rgba(220,38,38,0.12)]"
+                >
+                  <span className="inline-flex items-center gap-2.5 min-w-0">
+                    <span className="w-8 h-8 rounded-lg bg-[#EF4444] text-white border border-[#7F1D1D] flex items-center justify-center shrink-0">
+                      <Youtube className="h-4 w-4" />
+                    </span>
+                    <span className="text-xs sm:text-sm font-black uppercase tracking-wide text-[#0F172A] truncate">
+                      {showAllPromos
+                        ? `Hide YouTube Videos (${promosList.length})`
+                        : `More View — All YouTube Videos (${promosList.length})`}
+                    </span>
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#EF4444] text-white text-[11px] font-black uppercase shrink-0">
+                    {showAllPromos ? (
+                      <>
+                        Hide <ChevronUp className="h-4 w-4 stroke-[3]" />
+                      </>
+                    ) : (
+                      <>
+                        More View <ChevronDown className="h-4 w-4 stroke-[3]" />
+                      </>
+                    )}
+                  </span>
+                </button>
+
+                {showAllPromos && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+                    {promosList.map((video) => {
+                      const embedSrc = extractYouTubeEmbedUrl(video.youtubeUrl);
+                      return (
+                        <div key={video.id} className="border-2 border-black rounded-xl overflow-hidden bg-slate-950">
+                          {embedSrc ? (
+                            <div className="aspect-video w-full">
+                              <iframe
+                                src={embedSrc}
+                                title={video.title}
+                                className="w-full h-full border-0"
+                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                allowFullScreen
+                              />
+                            </div>
+                          ) : (
+                            <div className="aspect-video flex items-center justify-center text-xs text-slate-400">
+                              Invalid YouTube preview URL
+                            </div>
                           )}
-                          <p className="text-xs text-slate-500 truncate">{video.youtubeUrl}</p>
+                          <div className="bg-white px-3 py-2.5 flex items-center justify-between gap-2 border-t-2 border-black">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <p className="text-xs font-black text-black truncate">{video.title}</p>
+                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-black uppercase shrink-0">
+                                  <CheckCircle2 className="h-2.5 w-2.5" /> Saved Live
+                                </span>
+                              </div>
+                              {video.channelName && (
+                                <p className="text-[11px] font-extrabold text-red-700 truncate">
+                                  Channel: {video.channelName}
+                                </p>
+                              )}
+                              <p className="text-xs text-slate-500 truncate">{video.youtubeUrl}</p>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                disabled={isSavingPromo}
+                                onClick={() => {
+                                  setEditingPromoId(video.id);
+                                  setPromoTitle(video.title);
+                                  setPromoUrl(video.youtubeUrl);
+                                }}
+                                className="h-7 w-7 rounded-lg border border-black bg-slate-100 hover:bg-yellow-300 flex items-center justify-center"
+                                title="Edit Video"
+                              >
+                                <Pencil className="h-3.5 w-3.5 text-black" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isSavingPromo}
+                                onClick={() => void handleRemovePromo(video.id)}
+                                className="h-7 w-7 rounded-lg border border-black bg-red-50 hover:bg-red-500 hover:text-white text-red-700 flex items-center justify-center"
+                                title="Remove Video"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            disabled={isSavingPromo}
-                            onClick={() => {
-                              setEditingPromoId(video.id);
-                              setPromoTitle(video.title);
-                              setPromoUrl(video.youtubeUrl);
-                            }}
-                            className="h-7 w-7 rounded-lg border border-black bg-slate-100 hover:bg-yellow-300 flex items-center justify-center"
-                            title="Edit Video"
-                          >
-                            <Pencil className="h-3.5 w-3.5 text-black" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isSavingPromo}
-                            onClick={() => void handleRemovePromo(video.id)}
-                            className="h-7 w-7 rounded-lg border border-black bg-red-50 hover:bg-red-500 hover:text-white text-red-700 flex items-center justify-center"
-                            title="Remove Video"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -2911,8 +2698,8 @@ export default function SettingsPage() {
         {/* ============================================================
             K. LOCATION PROTOCOL (GREEN BORDERED SECTION)
         ============================================================ */}
-        <section className="bg-gradient-to-b from-white via-[#FAFEFC] to-[#ECFDF5] border-[3px] border-[#34D399] border-b-[8px] border-b-[#059669] rounded-[26px] shadow-[0_10px_24px_rgba(5,150,105,0.14)] overflow-hidden">
-          <div className="bg-[#22c55e] text-black px-4 sm:px-5 py-3 border-b-2 border-black flex flex-wrap items-center justify-between gap-2">
+        <section className="bg-gradient-to-b from-white via-[#FAFEFC] to-[#ECFDF5] border-[3px] border-[#34D399] border-b-[10px] border-b-[#047857] rounded-[26px] shadow-[0_10px_24px_rgba(5,150,105,0.14)] overflow-hidden">
+          <div className="bg-[#22c55e] text-black px-4 sm:px-5 py-3 border-b-[3px] border-[#0F172A] flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <MapPin className="h-5 w-5" />
               <div>
@@ -3012,8 +2799,8 @@ export default function SettingsPage() {
         {/* ============================================================
             L. LEGAL TERMINAL (DARK NAVY HEADER)
         ============================================================ */}
-        <section className="bg-gradient-to-b from-white via-[#FDFEFF] to-[#F3F7FC] border-[3px] border-[#94A3B8] border-b-[8px] border-b-[#64748B] rounded-[26px] shadow-[0_10px_24px_rgba(15,23,42,0.12)] overflow-hidden">
-          <div className="bg-[#0f172a] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex items-center justify-between">
+        <section className="bg-gradient-to-b from-white via-[#F4F8FF] to-[#E2E8F0] border-[3px] border-[#475569] border-b-[10px] border-b-[#0F172A] rounded-[26px] shadow-[0_10px_0_rgba(15,23,42,0.2),0_22px_36px_rgba(30,41,59,0.15)] overflow-hidden">
+          <div className="bg-[#0f172a] text-white px-4 sm:px-5 py-3.5 border-b-[3px] border-[#0F172A] flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <Scale className="h-5 w-5 text-sky-400" />
               <div>
@@ -3070,8 +2857,8 @@ export default function SettingsPage() {
         {/* ============================================================
             M. INVOICING DESIGNER (GREEN BORDER + ORANGE HEADER)
         ============================================================ */}
-        <section className="bg-gradient-to-b from-white via-[#FAFEFC] to-[#ECFDF5] border-[3px] border-[#34D399] border-b-[8px] border-b-[#059669] rounded-[26px] shadow-[0_10px_24px_rgba(5,150,105,0.14)] overflow-hidden">
-          <div className="bg-[#f97316] text-white px-4 sm:px-5 py-3 border-b-2 border-black flex flex-wrap items-center justify-between gap-2">
+        <section className="bg-gradient-to-b from-white via-[#FAFEFC] to-[#ECFDF5] border-[3px] border-[#34D399] border-b-[10px] border-b-[#047857] rounded-[26px] shadow-[0_10px_24px_rgba(5,150,105,0.14)] overflow-hidden">
+          <div className="bg-[#f97316] text-white px-4 sm:px-5 py-3 border-b-[3px] border-[#0F172A] flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <FileSignature className="h-5 w-5" />
               <div>
@@ -3355,7 +3142,7 @@ export default function SettingsPage() {
 
                     {/* Items Table Preview */}
                     <div className="rounded-xl border-2 border-black overflow-hidden shadow-[2px_2px_0px_#000]">
-                      <div className="bg-[#ff5ca8] px-2.5 py-1 flex justify-between text-[9px] font-black uppercase text-black border-b-2 border-black">
+                      <div className="bg-[#ff5ca8] px-2.5 py-1 flex justify-between text-[9px] font-black uppercase text-black border-b-[3px] border-[#0F172A]">
                         <span>DESCRIPTION</span>
                         <span>TOTAL</span>
                       </div>
@@ -3465,6 +3252,256 @@ export default function SettingsPage() {
               </div>
             </div>
           </div>
+        </section>
+
+        {/* ============================================================
+            A. MASTER CONTROL CENTER
+        ============================================================ */}
+        <section className="bg-gradient-to-b from-white via-[#F6FEF9] to-[#DCFCE7] border-[3px] border-[#059669] border-b-[10px] border-b-[#064E3B] rounded-[26px] shadow-[0_10px_24px_rgba(5,150,105,0.16)] overflow-hidden">
+          <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start sm:items-center gap-3.5">
+              <div className="h-12 w-12 rounded-2xl bg-gradient-to-b from-[#34D399] to-[#059669] border-2 border-b-[5px] border-[#064E3B] flex items-center justify-center shrink-0 shadow-[0_4px_10px_rgba(5,150,105,0.28)]">
+                <SlidersHorizontal className="h-6 w-6 text-white stroke-[2.6]" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-base sm:text-lg font-black uppercase tracking-tight text-[#0F172A]">
+                    Master Control Center
+                  </h2>
+                  <span className="px-2.5 py-0.5 rounded-lg bg-emerald-200 border-2 border-[#065F46] text-[#064E3B] text-xs font-black uppercase">
+                    {localDetails.onlineRadar?.isLive ? 'SYSTEM LIVE' : 'MAINTENANCE'}
+                  </span>
+                </div>
+                <p className="text-xs sm:text-[13px] text-[#0F172A] font-bold mt-0.5">
+                  Control GST tax engine, delivery rules, store operating hours, Google Business sync &amp; automation protocols.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                onClick={() => setShowMasterControls((v) => !v)}
+                className="h-11 px-5 rounded-xl border-2 border-b-[5px] border-[#0F172A] bg-gradient-to-b from-[#FEF08A] to-[#FACC15] hover:brightness-105 text-[#0F172A] font-black text-xs uppercase tracking-wider shadow-[0_4px_10px_rgba(15,23,42,0.16)] active:translate-y-0.5 active:border-b-2 transition-all"
+              >
+                {showMasterControls ? 'CLOSE SETTINGS' : 'OPEN SETTINGS'}
+                <ArrowRight className={cn('h-4 w-4 ml-1.5 stroke-[2.8] transition-transform', showMasterControls && 'rotate-90')} />
+              </Button>
+            </div>
+          </div>
+
+          {/* 3D Color-Coded Quick Status Strip */}
+          <div className="px-4 sm:px-5 pb-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <button
+              type="button"
+              onClick={() => setHomeScreen('My Catalogue')}
+              className="flex items-center justify-between px-3.5 py-3 rounded-2xl border-2 border-[#2563EB] border-b-[6px] border-b-[#1E3A8A] bg-gradient-to-b from-white to-[#DBEAFE] hover:-translate-y-0.5 active:translate-y-0.5 active:border-b-2 transition-all shadow-[0_4px_10px_rgba(37,99,235,0.14)] text-left"
+            >
+              <div>
+                <p className="text-[11px] font-black uppercase text-[#1E3A8A]">Online Store</p>
+                <p className="text-sm font-black text-[#0F172A]">{localDetails.onlineRadar?.isLive ? 'Active' : 'Paused'}</p>
+              </div>
+              <Globe className="h-5 w-5 text-[#1D4ED8] stroke-[2.6]" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setHomeScreen('My Wallet')}
+              className="flex items-center justify-between px-3.5 py-3 rounded-2xl border-2 border-[#059669] border-b-[6px] border-b-[#064E3B] bg-gradient-to-b from-white to-[#D1FAE5] hover:-translate-y-0.5 active:translate-y-0.5 active:border-b-2 transition-all shadow-[0_4px_10px_rgba(5,150,105,0.14)] text-left"
+            >
+              <div>
+                <p className="text-[11px] font-black uppercase text-[#065F46]">Wallet Balance</p>
+                <p className="text-sm font-black text-[#064E3B]">{formatInr(walletBalance)}</p>
+              </div>
+              <Wallet className="h-5 w-5 text-[#059669] stroke-[2.6]" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setHomeScreen('Staff Management')}
+              className="flex items-center justify-between px-3.5 py-3 rounded-2xl border-2 border-[#0D9488] border-b-[6px] border-b-[#115E59] bg-gradient-to-b from-white to-[#CCFBF1] hover:-translate-y-0.5 active:translate-y-0.5 active:border-b-2 transition-all shadow-[0_4px_10px_rgba(13,148,136,0.14)] text-left"
+            >
+              <div>
+                <p className="text-[11px] font-black uppercase text-[#115E59]">Team Members</p>
+                <p className="text-sm font-black text-[#0F172A]">{staffCount} Active</p>
+              </div>
+              <Users className="h-5 w-5 text-[#0D9488] stroke-[2.6]" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setHomeScreen('Bill Book')}
+              className="flex items-center justify-between px-3.5 py-3 rounded-2xl border-2 border-[#EA580C] border-b-[6px] border-b-[#9A3412] bg-gradient-to-b from-white to-[#FFEDD5] hover:-translate-y-0.5 active:translate-y-0.5 active:border-b-2 transition-all shadow-[0_4px_10px_rgba(234,88,12,0.14)] text-left"
+            >
+              <div>
+                <p className="text-[11px] font-black uppercase text-[#9A3412]">GST / Tax Engine</p>
+                <p className="text-sm font-black text-[#0F172A]">{localDetails.tax?.enabled ? 'GST Active' : 'Standard'}</p>
+              </div>
+              <Receipt className="h-5 w-5 text-[#EA580C] stroke-[2.6]" />
+            </button>
+          </div>
+
+          {/* Collapsible Advanced Settings Matrix (Preserves ALL existing Tax, Delivery, Hours, Master Toggles & Google Sync) */}
+          {showMasterControls && (
+            <div className="border-t-2 border-black bg-slate-50 p-4 sm:p-5 space-y-5">
+              {/* Automation Switches */}
+              <div className="bg-white border-2 border-black rounded-xl p-4">
+                <h3 className="text-xs font-black uppercase tracking-wider text-black mb-3 flex items-center gap-2">
+                  <Zap className="h-4 w-4 text-amber-500" /> Master Automation Matrix
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {[
+                    { key: 'googleImport', label: 'Google Business Import', desc: 'Sync photos, address & reviews' },
+                    { key: 'autoCatalog', label: 'Auto Catalog Sync', desc: 'Push imported items to catalog' },
+                    { key: 'autoWebsite', label: 'Live Public Catalogue', desc: 'Expose storefront automatically' },
+                    { key: 'manualOverride', label: 'Manual Price Override', desc: 'Allow custom edits on bills' },
+                    { key: 'autoPublish', label: 'Instant Auto-Publish', desc: 'Broadcast updates to channels' },
+                  ].map((item) => (
+                    <div key={item.key} className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50">
+                      <div>
+                        <p className="text-xs font-bold text-black">{item.label}</p>
+                        <p className="text-xs sm:text-[13px] text-slate-500">{item.desc}</p>
+                      </div>
+                      <Switch
+                        checked={Boolean(localDetails.masterControls?.[item.key])}
+                        onCheckedChange={(v) => updateField(`masterControls.${item.key}`, v)}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Tax/GST + Delivery Row */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="bg-white border-2 border-black rounded-xl p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-black flex items-center gap-2">
+                      <Receipt className="h-4 w-4 text-orange-600" /> Tax & GST Configuration
+                    </h3>
+                    <Switch
+                      checked={Boolean(localDetails.tax?.enabled)}
+                      onCheckedChange={(v) => updateField('tax.enabled', v)}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <Label className="text-xs sm:text-[13px] font-bold uppercase text-slate-600">GSTIN Number</Label>
+                      <Input
+                        value={localDetails.tax?.gstin || ''}
+                        onChange={(e) => updateField('tax.gstin', e.target.value.toUpperCase())}
+                        placeholder="27ABCDE1234F1Z5"
+                        className="mt-1 h-9 border-slate-300 font-extrabold text-xs"
+                      />
+                    </div>
+                    <div className="flex items-end justify-between border border-slate-200 rounded-lg px-3 py-2 bg-slate-50">
+                      <span className="text-xs font-bold text-slate-700">Tax Inclusive</span>
+                      <Switch
+                        checked={Boolean(localDetails.tax?.inclusive)}
+                        onCheckedChange={(v) => updateField('tax.inclusive', v)}
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs sm:text-[13px] font-bold uppercase text-slate-600">CGST (%)</Label>
+                      <Input
+                        type="number"
+                        value={localDetails.tax?.cgst ?? 9}
+                        onChange={(e) => updateField('tax.cgst', Number(e.target.value) || 0)}
+                        className="mt-1 h-9 border-slate-300 font-extrabold text-xs"
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs sm:text-[13px] font-bold uppercase text-slate-600">SGST (%)</Label>
+                      <Input
+                        type="number"
+                        value={localDetails.tax?.sgst ?? 9}
+                        onChange={(e) => updateField('tax.sgst', Number(e.target.value) || 0)}
+                        className="mt-1 h-9 border-slate-300 font-extrabold text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-white border-2 border-black rounded-xl p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-black flex items-center gap-2">
+                      <Truck className="h-4 w-4 text-blue-600" /> Delivery & Dispatch Rules
+                    </h3>
+                    <Switch
+                      checked={Boolean(localDetails.deliverySettings?.enabled)}
+                      onCheckedChange={(v) => updateField('deliverySettings.enabled', v)}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <Label className="text-xs sm:text-[13px] font-bold uppercase text-slate-600">Delivery Charge (₹)</Label>
+                      <Input
+                        type="number"
+                        value={localDetails.deliverySettings?.charge ?? 0}
+                        onChange={(e) => updateField('deliverySettings.charge', Number(e.target.value) || 0)}
+                        className="mt-1 h-9 border-slate-300 font-extrabold text-xs"
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs sm:text-[13px] font-bold uppercase text-slate-600">Free Delivery Above (₹)</Label>
+                      <Input
+                        type="number"
+                        value={localDetails.deliverySettings?.freeThreshold ?? 500}
+                        onChange={(e) => updateField('deliverySettings.freeThreshold', Number(e.target.value) || 0)}
+                        className="mt-1 h-9 border-slate-300 font-extrabold text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Operating Hours */}
+              <div className="bg-white border-2 border-black rounded-xl p-4">
+                <h3 className="text-xs font-black uppercase tracking-wider text-black mb-3 flex items-center gap-2">
+                  <Clock className="h-4 w-4 text-emerald-600" /> Weekly Operating Hours
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  {DAYS.map((day) => {
+                    const slot = localDetails.businessHours?.[day] || { isOpen: true, openTime: '09:00', closeTime: '21:00' };
+                    return (
+                      <div key={day} className="p-2.5 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-black text-black">{day.slice(0, 3)}</span>
+                          <Switch
+                            checked={Boolean(slot.isOpen)}
+                            onCheckedChange={(v) => updateField(`businessHours.${day}.isOpen`, v)}
+                          />
+                        </div>
+                        {slot.isOpen ? (
+                          <div className="flex items-center gap-1.5">
+                            <Input
+                              type="time"
+                              value={slot.openTime || '09:00'}
+                              onChange={(e) => updateField(`businessHours.${day}.openTime`, e.target.value)}
+                              className="h-7 px-1.5 text-xs sm:text-[13px] bg-white"
+                            />
+                            <span className="text-xs font-bold text-slate-400">to</span>
+                            <Input
+                              type="time"
+                              value={slot.closeTime || '21:00'}
+                              onChange={(e) => updateField(`businessHours.${day}.closeTime`, e.target.value)}
+                              className="h-7 px-1.5 text-xs sm:text-[13px] bg-white"
+                            />
+                          </div>
+                        ) : (
+                          <p className="text-xs sm:text-[13px] font-bold text-red-500">Closed</p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Existing Google Business Sync Module */}
+              <div className="bg-white border-2 border-black rounded-xl p-4">
+                <h3 className="text-xs font-black uppercase tracking-wider text-black mb-3 flex items-center gap-2">
+                  <Globe className="h-4 w-4 text-blue-600" /> Google Business Profile & Catalogue Import
+                </h3>
+                <GoogleBusinessSettings />
+              </div>
+            </div>
+          )}
         </section>
 
         {/* ============================================================

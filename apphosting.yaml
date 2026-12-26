@@ -8,3 +8,14 @@ runConfig:
   concurrency: 80
   cpu: 1
   memoryMiB: 1024
+
+env:
+  - variable: NEXT_PUBLIC_BASE_URL
+    value: https://proshahouse.com
+  - variable: APP_URL
+    value: https://proshahouse.com
+  - variable: EXTERNAL_SOURCE_WEBSITE
+    value: https://proshahouse.com
+  - variable: EXTERNAL_ALLOWED_ORIGINS
+    value: https://proshahouse.com,https://www.proshahouse.com
+

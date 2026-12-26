@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { InstagramVideoItem } from '@/lib/instagram-utils';
 import { buildInstagramProfileUrl } from '@/lib/instagram-utils';
+import { AUTHORIZED_CUSTOM_DOMAINS } from '@/lib/site-config';
 
 export const IG_STATE_COOKIE_NAME = 'oauth_ig_state_nonce';
 export const IG_SESSION_COOKIE_NAME = 'ig_oauth_session';
@@ -186,7 +187,12 @@ export function getExpectedOrigin(): string {
 export function isAllowedRequestOrigin(originHeader: string | null | undefined): boolean {
   if (!originHeader) return false;
   try {
-    return new URL(originHeader).origin === getExpectedOrigin();
+    const parsedOrigin = new URL(originHeader).origin;
+    if (parsedOrigin === getExpectedOrigin()) return true;
+    const allowedCustom = new Set(
+      AUTHORIZED_CUSTOM_DOMAINS.map((domain) => `https://${domain}`)
+    );
+    return allowedCustom.has(parsedOrigin);
   } catch {
     return false;
   }

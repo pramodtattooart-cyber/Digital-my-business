@@ -160,7 +160,7 @@ export default function ControlsSidebar({ activeItem, setActiveItem }: ControlsS
   return (
     <div className="flex flex-col h-full theme-sidebar-surface text-foreground select-none shadow-[inset_2px_0_0_rgba(255,255,255,0.45),inset_-3px_0_8px_rgba(15,23,42,0.12)]">
       {/* BRAND LOCKUP HEADER - 3D POP-OUT PLATE */}
-      <SidebarHeader className="p-2.5 pb-1 shrink-0 bg-transparent">
+      <SidebarHeader className="p-2.5 pb-2 shrink-0 bg-transparent space-y-2.5">
         <div className="px-3.5 py-3.5 rounded-[20px] theme-card-3d flex items-center justify-between gap-2">
           <button
             type="button"
@@ -214,6 +214,33 @@ export default function ControlsSidebar({ activeItem, setActiveItem }: ControlsS
             </button>
           )}
         </div>
+
+        {/* PINNED BIG THICK 3D PATTI: SPECIAL DESIGN AI AGENT */}
+        <button
+          type="button"
+          onClick={() => handleSelect('Special Design AI Agent')}
+          className={cn(
+            'w-full flex items-center justify-between gap-2.5 px-3.5 py-3.5 rounded-[22px] text-left border-2 border-b-[6px] transition-all duration-150 theme-active-patti',
+            activeItem.label === 'Special Design AI Agent'
+              ? 'ring-2 ring-[#FDE047]/80 active:translate-y-[4px] active:shadow-none'
+              : 'hover:-translate-y-0.5 hover:brightness-105 active:translate-y-[4px] active:shadow-none'
+          )}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-10 h-10 rounded-full border-2 border-[#FDE047] bg-[#0F172A]/35 text-[#FACC15] shadow-[0_3px_0_#1E3A8A] flex items-center justify-center shrink-0">
+              <Bot className="w-5 h-5 stroke-[2.6]" />
+            </span>
+            <div className="min-w-0">
+              <span className="inline-block px-2 py-0.5 rounded-full bg-[#0F172A]/35 text-[#FACC15] text-[8.5px] font-black uppercase tracking-[0.14em] mb-0.5">
+                AI AGENT
+              </span>
+              <span className="block text-[14.5px] font-black uppercase tracking-[0.01em] leading-tight text-white drop-shadow-[0_1px_2px_rgba(15,23,42,0.4)]">
+                SPECIAL DESIGN AI AGENT
+              </span>
+            </div>
+          </div>
+          <ChevronRight className="w-5 h-5 shrink-0 stroke-[3] text-[#FACC15]" />
+        </button>
       </SidebarHeader>
 
       {/* UNIFIED 3D FEATURE PATTI NAVIGATION LIST ON GREY BACKDROP */}
@@ -278,35 +305,6 @@ export default function ControlsSidebar({ activeItem, setActiveItem }: ControlsS
                 </button>
               );
             })}
-
-            {/* SPECIAL THICK 3D PATTI: SPECIAL DESIGN AI AGENT */}
-            {isSidebarFeatureVisible(businessDetails?.featureVisibility, 'Special Design AI Agent') && (
-              <button
-                type="button"
-                onClick={() => handleSelect('Special Design AI Agent')}
-                className={cn(
-                  'w-full flex items-center justify-between gap-2.5 px-3.5 py-4 rounded-[22px] text-left border-2 border-b-[6px] transition-all duration-150 theme-active-patti',
-                  activeItem.label === 'Special Design AI Agent'
-                    ? 'active:translate-y-[4px] active:shadow-none'
-                    : 'hover:-translate-y-1 hover:brightness-105 active:translate-y-[4px] active:shadow-none'
-                )}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-10 h-10 rounded-full border-2 border-[#FDE047] bg-[#0F172A]/35 text-[#FACC15] shadow-[0_3px_0_#1E3A8A] flex items-center justify-center shrink-0">
-                    <Bot className="w-5 h-5 stroke-[2.6]" />
-                  </span>
-                  <div className="min-w-0">
-                    <span className="inline-block px-2 py-0.5 rounded-full bg-[#0F172A]/35 text-[#FACC15] text-[8.5px] font-black uppercase tracking-[0.14em] mb-0.5">
-                      AI AGENT
-                    </span>
-                    <span className="block text-[15.5px] font-black uppercase tracking-[0.01em] leading-tight text-white drop-shadow-[0_1px_2px_rgba(15,23,42,0.4)]">
-                      SPECIAL DESIGN AI AGENT
-                    </span>
-                  </div>
-                </div>
-                <ChevronRight className="w-5 h-5 shrink-0 stroke-[3] text-[#FACC15]" />
-              </button>
-            )}
 
             {OTHER_NAV_ITEMS.filter(
               (entry) =>

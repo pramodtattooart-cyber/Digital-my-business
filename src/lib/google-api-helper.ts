@@ -2,13 +2,14 @@
 'use server';
 
 import { google } from 'googleapis';
+import { PRIMARY_SITE_URL } from '@/lib/site-config';
 
 /**
  * 🔱 SUPREME GOOGLE API MASTER HELPER 🔱
  * Optimized for Full Profile + Service + Review Retrieval.
  */
 
-const REDIRECT_URI = `${process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:9002'}/api/google-business/callback`;
+const REDIRECT_URI = `${(process.env.NEXT_PUBLIC_BASE_URL || PRIMARY_SITE_URL).replace(/\/+$/, '')}/api/google-business/callback`;
 const CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '989219884190-ikctl409su60p7m3lemk8ns5v1c0lnkf.apps.googleusercontent.com';
 const CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET;
 

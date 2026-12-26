@@ -24,6 +24,8 @@ export const dynamic = 'force-dynamic';
 const ALLOWED_JOB_PORTAL_ORIGINS = new Set([
   'https://jobconnect-pro.ai.studio',
   'https://ais-pre-6tw4f3thasmq275huwygg6-251363069032.asia-southeast1.run.app',
+  'https://proshahouse.com',
+  'https://www.proshahouse.com',
 ]);
 
 function getAllowedCorsOrigins(): Set<string> {

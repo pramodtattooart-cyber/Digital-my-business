@@ -409,7 +409,6 @@ export async function POST(req: NextRequest) {
     };
 
     const jpVendorPayload = buildJobPortalVendorSyncPayload(jpInput);
-    const missingEnvVars: string[] = [];
 
     if (!conn.enabled) {
       await recordSyncLog(
@@ -432,7 +431,9 @@ export async function POST(req: NextRequest) {
         token
       ).catch(() => {});
     } else if (!outboundWebhookSecret) {
-      missingEnvVars.push('EXTERNAL_AGENT_WEBHOOK_SECRET');
+      if (!missingEnvVars.includes('EXTERNAL_AGENT_WEBHOOK_SECRET')) {
+        missingEnvVars.push('EXTERNAL_AGENT_WEBHOOK_SECRET');
+      }
       await recordSyncLog(
         {
           eventId,

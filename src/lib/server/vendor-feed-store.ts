@@ -569,6 +569,7 @@ export function verifyVendorFeedApiKey(req: NextRequest): {
   }
 
   const envKeys = [
+    process.env.DUKAANGO_API_KEY?.trim(),
     process.env.VENDOR_SOURCE_API_KEY?.trim(),
     process.env.VENDOR_FEED_API_KEY?.trim(),
     process.env.REFERRAL_API_KEY?.trim(),

@@ -19,7 +19,8 @@ const updateSchema = z.object({
 
 function buildPublicConfigResponse(config: Awaited<ReturnType<typeof getVendorFeedConfig>>) {
   const hasEnvKey = Boolean(
-    process.env.VENDOR_SOURCE_API_KEY?.trim() ||
+    process.env.DUKAANGO_API_KEY?.trim() ||
+      process.env.VENDOR_SOURCE_API_KEY?.trim() ||
       process.env.VENDOR_FEED_API_KEY?.trim() ||
       process.env.REFERRAL_API_KEY?.trim()
   );

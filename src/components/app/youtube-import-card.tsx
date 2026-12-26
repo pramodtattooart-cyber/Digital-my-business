@@ -4,6 +4,8 @@ import React, { useMemo, useState } from 'react';
 import {
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Download,
   ExternalLink,
   Loader2,
@@ -94,6 +96,7 @@ export default function YouTubeImportCard({
   const [results, setResults] = useState<FetchedVideo[]>([]);
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({});
   const [notice, setNotice] = useState('');
+  const [showSavedVideos, setShowSavedVideos] = useState(false);
 
   const inputMode = useMemo(() => detectInputMode(query), [query]);
 
@@ -489,63 +492,85 @@ export default function YouTubeImportCard({
           </div>
         )}
 
-        {/* Currently Live on My Catalogue / Live Shop */}
+        {/* Currently Live on My Catalogue / Live Shop (Collapsed behind More View button) */}
         <div className="pt-2 border-t-2 border-red-200 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[10.5px] font-black uppercase text-[#0F172A]">
-              Live Shop par dikh rahe videos ({savedPromos.length})
-            </p>
+            <button
+              type="button"
+              onClick={() => setShowSavedVideos((prev) => !prev)}
+              className="flex-1 h-10 px-3 rounded-xl border-2 border-[#0F172A] border-b-[4px] bg-white hover:bg-red-50 active:translate-y-0.5 active:border-b-2 transition-all flex items-center justify-between gap-2 text-left cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <Youtube className="w-4 h-4 text-[#DC2626] shrink-0" />
+                <span className="text-[11px] font-black uppercase text-[#0F172A] truncate">
+                  Live Shop Videos ({savedPromos.length})
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase text-[#DC2626] shrink-0">
+                {showSavedVideos ? (
+                  <>
+                    Hide <ChevronUp className="w-3.5 h-3.5 stroke-[3]" />
+                  </>
+                ) : (
+                  <>
+                    More View <ChevronDown className="w-3.5 h-3.5 stroke-[3]" />
+                  </>
+                )}
+              </span>
+            </button>
             <button
               type="button"
               onClick={onOpenLiveShop}
-              className="text-[10px] font-black uppercase text-[#1D4ED8] hover:underline cursor-pointer"
+              className="h-10 px-2.5 rounded-xl border-2 border-[#1D4ED8] bg-blue-50 hover:bg-blue-100 text-[10px] font-black uppercase text-[#1D4ED8] shrink-0 cursor-pointer"
             >
-              Open My Catalogue →
+              Live →
             </button>
           </div>
 
-          {savedPromos.length === 0 ? (
-            <p className="text-[11px] font-bold text-slate-600 bg-white/80 rounded-xl border border-dashed border-red-300 p-2.5 text-center">
-              Abhi koi video imported nahi hai — upar channel name ya video link daal kar Import karein!
-            </p>
-          ) : (
-            <div className="space-y-1.5 max-h-[150px] overflow-y-auto pr-1 custom-scrollbar">
-              {savedPromos.slice(0, 12).map((p) => {
-                const vid = extractYouTubeVideoId(p.youtubeUrl);
-                const thumb =
-                  p.thumbnailUrl || (vid ? `https://i.ytimg.com/vi/${vid}/hqdefault.jpg` : '');
-                return (
-                  <div
-                    key={p.id}
-                    className="flex items-center gap-2 p-1.5 rounded-xl bg-white border border-red-200"
-                  >
-                    {thumb && (
-                      <img
-                        src={thumb}
-                        alt={p.title}
-                        referrerPolicy="no-referrer"
-                        className="w-12 h-8 rounded-md object-cover border border-slate-200 shrink-0"
-                      />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[10.5px] font-black text-[#0F172A] truncate">{p.title}</p>
-                      <p className="text-[9.5px] font-extrabold text-[#B91C1C] truncate">
-                        {p.channelName || 'YouTube Video'}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={isSaving}
-                      onClick={() => void removeSavedVideo(p.id)}
-                      className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 shrink-0 cursor-pointer"
-                      title="Remove from Live Shop"
+          {showSavedVideos && (
+            savedPromos.length === 0 ? (
+              <p className="text-[11px] font-bold text-slate-600 bg-white/80 rounded-xl border border-dashed border-red-300 p-2.5 text-center">
+                Abhi koi video imported nahi hai — upar channel name ya video link daal kar Import karein!
+              </p>
+            ) : (
+              <div className="space-y-1.5 max-h-[260px] overflow-y-auto pr-1 custom-scrollbar">
+                {savedPromos.map((p) => {
+                  const vid = extractYouTubeVideoId(p.youtubeUrl);
+                  const thumb =
+                    p.thumbnailUrl || (vid ? `https://i.ytimg.com/vi/${vid}/hqdefault.jpg` : '');
+                  return (
+                    <div
+                      key={p.id}
+                      className="flex items-center gap-2 p-1.5 rounded-xl bg-white border border-red-200"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
+                      {thumb && (
+                        <img
+                          src={thumb}
+                          alt={p.title}
+                          referrerPolicy="no-referrer"
+                          className="w-12 h-8 rounded-md object-cover border border-slate-200 shrink-0"
+                        />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[10.5px] font-black text-[#0F172A] truncate">{p.title}</p>
+                        <p className="text-[9.5px] font-extrabold text-[#B91C1C] truncate">
+                          {p.channelName || 'YouTube Video'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => void removeSavedVideo(p.id)}
+                        className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 shrink-0 cursor-pointer"
+                        title="Remove from Live Shop"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )
           )}
         </div>
       </div>
