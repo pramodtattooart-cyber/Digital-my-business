@@ -1510,148 +1510,124 @@ export default function LoginPage() {
   const hasActiveSession = Boolean(user || (isGuestMode && guestProfile));
 
   return (
-    <div className="relative min-h-screen w-full overflow-x-hidden bg-[#05184d] bg-[radial-gradient(ellipse_at_top_left,#1646c4_0%,#082067_45%,#030e33_100%)] text-slate-900">
-      {/* Subtle Golden & Blue Ambient Sweeps matching reference */}
+    <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-[#05184d] bg-[radial-gradient(ellipse_at_top_left,#1646c4_0%,#082067_45%,#030e33_100%)] text-slate-900 lg:h-[100dvh] lg:overflow-hidden">
+      {/* Subtle Golden & Blue Ambient Sweeps */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-24 left-[36%] h-72 w-[520px] -rotate-12 rounded-full bg-gradient-to-r from-amber-300/35 via-yellow-400/20 to-transparent blur-2xl"
+        className="pointer-events-none absolute -top-24 left-[36%] h-72 w-[520px] -rotate-12 rounded-full bg-gradient-to-r from-amber-300/30 via-yellow-400/15 to-transparent blur-2xl"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -bottom-24 left-[18%] h-72 w-[480px] -rotate-12 rounded-full bg-gradient-to-r from-amber-400/30 via-yellow-300/15 to-transparent blur-2xl"
+        className="pointer-events-none absolute -bottom-24 left-[18%] h-72 w-[480px] -rotate-12 rounded-full bg-gradient-to-r from-amber-400/25 via-yellow-300/10 to-transparent blur-2xl"
       />
 
-      <div className="relative mx-auto flex min-h-screen max-w-[1380px] flex-col lg:flex-row lg:items-stretch">
-        {/* LEFT BRAND COLUMN */}
-        <aside className="flex flex-col justify-between px-6 py-8 text-white sm:px-10 lg:w-[37%] lg:px-10 lg:py-10">
-          <div className="space-y-7">
+      <div className="relative mx-auto flex min-h-[100dvh] max-w-[1320px] flex-col lg:h-full lg:flex-row lg:items-center">
+        {/* LEFT BRAND COLUMN — compact single header bar on mobile/tablet, crisp fixed column on desktop */}
+        <aside className="flex shrink-0 flex-row items-center justify-between gap-3 px-4 pt-4 pb-2 text-white sm:px-6 lg:h-full lg:w-[33%] lg:flex-col lg:items-stretch lg:justify-between lg:px-8 lg:py-8">
+          <div className="space-y-0 lg:space-y-6">
             {/* Brand Lockup */}
-            <div className="space-y-3">
-              <div className="flex items-center gap-3.5">
-                <DukaanGoBrandMark />
+            <div className="space-y-0 lg:space-y-2.5">
+              <div className="flex items-center gap-2.5 lg:gap-3.5">
+                <div className="scale-75 origin-left sm:scale-90 lg:scale-100 shrink-0 -mr-2 lg:mr-0">
+                  <DukaanGoBrandMark />
+                </div>
                 <div className="leading-none">
-                  <div className="text-2xl font-extrabold italic tracking-tight text-white sm:text-3xl">
+                  <div className="text-lg font-extrabold italic tracking-tight text-white sm:text-xl lg:text-2xl xl:text-3xl">
                     DUKAANGO
                   </div>
-                  <div className="mt-0.5 text-2xl font-extrabold italic tracking-tight text-amber-400 sm:text-3xl">
-                    Digitalize
-                  </div>
-                  <div className="text-2xl font-extrabold italic tracking-tight text-white sm:text-3xl">
-                    Business
+                  <div className="text-[11px] font-bold italic tracking-tight text-amber-300 sm:text-xs lg:mt-0.5 lg:text-2xl xl:text-3xl lg:text-amber-400">
+                    Digitalize Business
                   </div>
                 </div>
               </div>
 
-              <div className="inline-block">
-                <p className="text-base font-medium italic text-sky-100 sm:text-lg">
+              <div className="hidden lg:inline-block">
+                <p className="text-sm font-medium italic text-sky-100 xl:text-base">
                   Grow Your Business Digitally
                 </p>
-                <div className="mt-1.5 h-0.5 w-36 rounded-full bg-gradient-to-r from-amber-400 to-transparent" />
+                <div className="mt-1.5 h-0.5 w-32 rounded-full bg-gradient-to-r from-amber-400 to-transparent" />
               </div>
             </div>
 
-            {/* 6 Clean Golden-Check Feature Highlights */}
-            <ul className="space-y-3 pt-1">
-              {LEFT_FEATURES.map((feat) => (
-                <li key={feat} className="flex items-center gap-3 text-sm font-medium text-blue-50 sm:text-[15px]">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-400 text-[#071d5c] shadow-sm">
-                    <Check className="h-3.5 w-3.5 stroke-[3]" />
+            {/* Feature Highlights — hidden on mobile/tablet so login form fits immediately without scrolling */}
+            <ul className="hidden lg:block lg:space-y-2.5">
+              {LEFT_FEATURES.slice(0, 4).map((feat) => (
+                <li key={feat} className="flex items-center gap-2.5 text-sm font-medium text-blue-50">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-400 text-[#071d5c] shadow-sm">
+                    <Check className="h-3 w-3 stroke-[3]" />
                   </span>
                   <span>{feat}</span>
                 </li>
               ))}
             </ul>
-
-            {/* Clean Storefront & Technology Visual Card (Desktop & Tablet) */}
-            <div className="hidden rounded-2xl border border-white/15 bg-white/[0.07] p-5 backdrop-blur-md sm:block">
-              <div className="flex items-center gap-4">
-                <div className="flex h-16 w-16 shrink-0 flex-col overflow-hidden rounded-xl border border-white/20 bg-white shadow-md">
-                  <div className="flex h-4 w-full">
-                    <span className="flex-1 bg-red-500" />
-                    <span className="flex-1 bg-white" />
-                    <span className="flex-1 bg-red-500" />
-                    <span className="flex-1 bg-white" />
-                    <span className="flex-1 bg-red-500" />
-                  </div>
-                  <div className="flex flex-1 items-center justify-center bg-sky-50 text-[#0b2a7d]">
-                    <Store className="h-7 w-7" />
-                  </div>
-                </div>
-                <div>
-                  <div className="text-sm font-bold text-white">
-                    Your Business, Our Technology
-                  </div>
-                  <p className="mt-1 text-xs leading-relaxed text-sky-100/85">
-                    Billing, Client Book, Live Shop, Wallet &amp; Reports synced in one clean dashboard.
-                  </p>
-                </div>
-              </div>
-            </div>
           </div>
 
-          {/* Bottom Trust Seal */}
-          <div className="mt-8 flex items-center gap-3.5 border-t border-white/10 pt-6">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-2 border-amber-400/80 bg-[#071a52] text-amber-400 shadow-lg">
-              <Lock className="h-5 w-5" />
+          {/* Mobile compact trust pill */}
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/50 bg-[#071a52]/80 px-2.5 py-1 text-[10px] font-bold text-amber-300 shrink-0 lg:hidden">
+            <Lock className="h-3 w-3" />
+            <span>100% Secure</span>
+          </div>
+
+          {/* Desktop Bottom Trust Seal */}
+          <div className="hidden items-center gap-3 border-t border-white/10 pt-5 lg:flex">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 border-amber-400/80 bg-[#071a52] text-amber-400 shadow-lg">
+              <Lock className="h-4 w-4" />
             </div>
             <div>
-              <div className="text-base font-bold leading-tight text-amber-300">
-                100% Secure
+              <div className="text-sm font-bold leading-tight text-amber-300">
+                100% Secure &amp; Reliable
               </div>
-              <div className="text-sm font-semibold text-white/90">&amp; Reliable</div>
+              <div className="text-[11px] font-medium text-sky-100/80">
+                Safe Cloud Business Account
+              </div>
             </div>
           </div>
         </aside>
 
         {/* RIGHT CLEAN WHITE AUTH STUDIO */}
-        <main className="flex flex-1 flex-col justify-center p-4 sm:p-6 lg:py-8 lg:pr-8 lg:pl-2">
-          {/* Top-right Greeting Row */}
-          <div className="mb-3 flex items-center justify-between px-2">
-            <div>
-              {hasActiveSession ? (
-                <button
-                  type="button"
-                  onClick={() => router.push('/workspace')}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-3.5 py-1.5 text-xs font-semibold text-white backdrop-blur transition-colors hover:bg-white/25"
-                >
-                  Open Workspace
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-              ) : null}
-            </div>
-            <div className="text-right">
-              <div className="text-xl font-extrabold italic tracking-tight text-white sm:text-2xl">
+        <main className="flex flex-1 flex-col justify-center px-3 pt-2 pb-5 sm:px-6 sm:pb-6 lg:max-h-[100dvh] lg:overflow-y-auto lg:py-5 lg:pr-8 lg:pl-2">
+          {/* Compact Top Action Row (only shown when active session exists) */}
+          {hasActiveSession ? (
+            <div className="mb-2.5 flex items-center justify-between px-1">
+              <button
+                type="button"
+                onClick={() => router.push('/workspace')}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-3.5 py-1.5 text-xs font-semibold text-white backdrop-blur transition-colors hover:bg-white/25"
+              >
+                Open Workspace
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+              <div className="text-sm font-extrabold italic tracking-tight text-amber-300">
                 Welcome Back!
               </div>
-              <div className="ml-auto mt-0.5 h-1 w-24 rounded-full bg-amber-400" />
             </div>
-          </div>
+          ) : null}
 
           {/* Crisp White Rounded Main Card */}
-          <div className="flex flex-col justify-between rounded-[28px] border border-white/80 bg-white p-5 shadow-[0_24px_70px_rgba(3,14,51,0.45)] sm:p-8 lg:p-9">
+          <div className="flex flex-col justify-between rounded-[24px] border border-white/80 bg-white p-4 shadow-[0_20px_55px_rgba(3,14,51,0.45)] sm:rounded-[26px] sm:p-6 lg:p-7">
             {screenView === 'profile' && hasActiveSession ? (
               /* CLEAN VENDOR PROFILE & WORKSPACE LAUNCH VIEW */
-              <div className="space-y-6">
-                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-5">
-                  <div className="flex items-center gap-4">
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
+                  <div className="flex items-center gap-3.5">
                     {activeVendor.photoURL ? (
                       <img
                         src={activeVendor.photoURL}
                         alt={activeVendor.name}
                         referrerPolicy="no-referrer"
-                        className="h-14 w-14 rounded-2xl border border-slate-200 object-cover"
+                        className="h-12 w-12 sm:h-14 sm:w-14 rounded-2xl border border-slate-200 object-cover"
                       />
                     ) : (
-                      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-600 text-lg font-bold text-white">
+                      <div className="flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-2xl bg-blue-600 text-lg font-bold text-white">
                         {activeVendor.avatar}
                       </div>
                     )}
                     <div>
                       <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
-                        <CheckCircle2 className="h-4 w-4" />
+                        <CheckCircle2 className="h-3.5 w-3.5" />
                         Vendor Account Active
                       </div>
-                      <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">
+                      <h1 className="text-lg font-bold text-slate-900 sm:text-xl">
                         {activeVendor.name}
                       </h1>
                       <p className="text-xs text-slate-500">
@@ -1665,24 +1641,24 @@ export default function LoginPage() {
                   <button
                     type="button"
                     onClick={handleSignOut}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 px-3.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
                   >
-                    <LogOut className="h-4 w-4" />
+                    <LogOut className="h-3.5 w-3.5" />
                     Sign Out
                   </button>
                 </div>
 
                 {/* One-time Referral ID Lock Box */}
-                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
+                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <h2 className="text-sm font-bold text-slate-900">
+                      <h2 className="text-xs sm:text-sm font-bold text-slate-900">
                         Agent Referral ID (Optional · One-Time Lock)
                       </h2>
-                      <p className="mt-0.5 text-xs text-slate-500">
+                      <p className="mt-0.5 text-[11px] text-slate-500">
                         {activeVendor.referralLocked
                           ? 'Your referral ID is permanently linked to your account.'
-                          : 'Have an agent referral code? Link it once below or skip straight to your workspace.'}
+                          : 'Have an agent referral code? Link it once or enter your workspace.'}
                       </p>
                     </div>
                     {activeVendor.referralLocked ? (
@@ -1694,29 +1670,29 @@ export default function LoginPage() {
                   </div>
 
                   {activeVendor.referralLocked ? (
-                    <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900">
+                    <div className="mt-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-emerald-900">
                       Referral Code: <span className="font-mono">{activeVendor.referralId}</span>
                       {activeVendor.referralAgentName ? ` · ${activeVendor.referralAgentName}` : ''}
                     </div>
                   ) : (
-                    <div className="mt-3 flex flex-col gap-2.5 sm:flex-row">
+                    <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
                       <input
                         type="text"
                         value={profileRefInput}
                         onChange={(e) => setProfileRefInput(e.target.value.toUpperCase())}
                         placeholder="Enter Agent Referral ID (e.g. REF-SUP884)"
-                        className="h-11 flex-1 rounded-xl border border-slate-300 bg-white px-4 text-sm font-medium text-slate-900 focus:border-blue-600 focus:outline-none"
+                        className="h-10 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-900 focus:border-blue-600 focus:outline-none"
                       />
                       <button
                         type="button"
                         disabled={isSavingProfileRef || !profileRefInput.trim()}
                         onClick={handleSaveProfileReferral}
-                        className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-semibold text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
+                        className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
                       >
                         {isSavingProfileRef ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
                         ) : (
-                          <Lock className="h-4 w-4" />
+                          <Lock className="h-3.5 w-3.5" />
                         )}
                         Save &amp; Lock
                       </button>
@@ -1725,11 +1701,11 @@ export default function LoginPage() {
                 </div>
 
                 {/* Primary Launch & Google Account Switching CTAs */}
-                <div className="flex flex-col gap-3 sm:flex-row">
+                <div className="flex flex-col gap-2.5 sm:flex-row">
                   <button
                     type="button"
                     onClick={() => router.replace('/workspace')}
-                    className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl theme-btn-3d px-6 text-sm font-bold text-white"
+                    className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl theme-btn-3d px-5 text-sm font-bold text-white"
                   >
                     Enter Business Workspace
                     <ArrowRight className="h-4 w-4" />
@@ -1738,7 +1714,7 @@ export default function LoginPage() {
                     type="button"
                     disabled={isSubmitting}
                     onClick={() => void handleGoogleSignIn()}
-                    className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border-2 border-border bg-white px-4 text-sm font-bold text-slate-800 shadow-sm transition-all hover:border-primary hover:bg-slate-50 disabled:opacity-60"
+                    className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border-2 border-border bg-white px-4 text-xs sm:text-sm font-bold text-slate-800 shadow-sm transition-all hover:border-primary hover:bg-slate-50 disabled:opacity-60"
                   >
                     {isSubmitting && googleAuthStage !== 'idle' ? (
                       <Loader2 className="h-4 w-4 animate-spin text-primary" />
@@ -1750,7 +1726,7 @@ export default function LoginPage() {
                   <button
                     type="button"
                     onClick={() => setScreenView('auth')}
-                    className="inline-flex h-12 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+                    className="inline-flex h-11 items-center justify-center rounded-xl border border-slate-200 px-4 text-xs sm:text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50"
                   >
                     Other Login
                   </button>
@@ -1759,7 +1735,7 @@ export default function LoginPage() {
                 {googleAuthError ? (
                   <div
                     role="alert"
-                    className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900 space-y-2"
+                    className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-900 space-y-1.5"
                   >
                     <div className="flex items-start gap-2">
                       <AlertCircle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
@@ -1769,10 +1745,10 @@ export default function LoginPage() {
                 ) : null}
               </div>
             ) : (
-              /* AUTH SCREEN (EXACT CLEAN REFERENCE LAYOUT) */
-              <div className="space-y-6">
+              /* SOLID COMPACT AUTH SCREEN */
+              <div className="space-y-4 sm:space-y-5">
                 {/* TOP 2-SEGMENT SWITCHER: LOGIN | SIGN UP */}
-                <div className="grid grid-cols-2 rounded-2xl border border-blue-100 bg-blue-50/70 p-1.5">
+                <div className="grid grid-cols-2 rounded-2xl border border-blue-100 bg-blue-50/80 p-1">
                   <button
                     type="button"
                     onClick={() => {
@@ -1780,19 +1756,19 @@ export default function LoginPage() {
                       setSignUpSubView('choose');
                     }}
                     className={cn(
-                      'flex flex-col items-center justify-center rounded-xl px-4 py-3 text-center transition-all',
+                      'flex flex-col items-center justify-center rounded-xl px-3 py-2 sm:py-2.5 text-center transition-all',
                       mainMode === 'login' || mainMode === 'forgot'
                         ? 'bg-gradient-to-r from-blue-600 to-indigo-700 text-white shadow-md shadow-blue-600/25'
                         : 'text-[#0b2360] hover:bg-white/70'
                     )}
                   >
-                    <span className="inline-flex items-center gap-2 text-base font-bold sm:text-lg">
-                      <User className="h-5 w-5" />
+                    <span className="inline-flex items-center gap-1.5 text-sm font-extrabold sm:text-base">
+                      <User className="h-4 w-4" />
                       Login
                     </span>
                     <span
                       className={cn(
-                        'mt-0.5 text-xs font-medium',
+                        'hidden text-[11px] font-medium sm:inline',
                         mainMode === 'login' || mainMode === 'forgot'
                           ? 'text-blue-100'
                           : 'text-slate-600'
@@ -1809,19 +1785,19 @@ export default function LoginPage() {
                       setSignUpSubView('choose');
                     }}
                     className={cn(
-                      'flex flex-col items-center justify-center rounded-xl px-4 py-3 text-center transition-all',
+                      'flex flex-col items-center justify-center rounded-xl px-3 py-2 sm:py-2.5 text-center transition-all',
                       mainMode === 'signup'
                         ? 'bg-gradient-to-r from-blue-600 to-indigo-700 text-white shadow-md shadow-blue-600/25'
                         : 'text-[#0b2360] hover:bg-white/70'
                     )}
                   >
-                    <span className="inline-flex items-center gap-2 text-base font-bold sm:text-lg">
-                      <UserPlus className="h-5 w-5" />
+                    <span className="inline-flex items-center gap-1.5 text-sm font-extrabold sm:text-base">
+                      <UserPlus className="h-4 w-4" />
                       Sign Up
                     </span>
                     <span
                       className={cn(
-                        'mt-0.5 text-xs font-medium',
+                        'hidden text-[11px] font-medium sm:inline',
                         mainMode === 'signup' ? 'text-blue-100' : 'text-slate-600'
                       )}
                     >
@@ -1833,67 +1809,63 @@ export default function LoginPage() {
                 {/* ================= SIGN UP MODE ================= */}
                 {mainMode === 'signup' ? (
                   signUpSubView === 'choose' ? (
-                    <div className="space-y-6">
-                      {/* Centered Section Title with Clean Lines */}
+                    <div className="space-y-4">
+                      {/* Compact Section Title */}
                       <div className="text-center">
-                        <div className="flex items-center justify-center gap-4">
-                          <span className="hidden h-px flex-1 bg-blue-200 sm:block" />
-                          <h1 className="text-2xl font-extrabold tracking-tight text-[#0b1f54] sm:text-3xl">
-                            Create Your Account
-                          </h1>
-                          <span className="hidden h-px flex-1 bg-blue-200 sm:block" />
-                        </div>
-                        <p className="mt-1 text-sm font-medium text-slate-600">
+                        <h1 className="text-xl font-extrabold tracking-tight text-[#0b1f54] sm:text-2xl">
+                          Create Your Account
+                        </h1>
+                        <p className="mt-0.5 text-xs font-medium text-slate-600 sm:text-sm">
                           Choose Your Sign Up Method
                         </p>
                       </div>
 
                       {/* LIVE GOOGLE AUTH PROGRESS BANNER */}
                       {googleAuthStage !== 'idle' ? (
-                        <div className="flex items-center justify-center gap-3 rounded-2xl border-2 border-primary/30 bg-primary/5 px-4 py-3 text-sm font-bold text-primary">
+                        <div className="flex items-center justify-center gap-2.5 rounded-xl border border-primary/30 bg-primary/5 px-3.5 py-2.5 text-xs sm:text-sm font-bold text-primary">
                           <Loader2 className="h-4 w-4 animate-spin shrink-0" />
                           <span>{GOOGLE_AUTH_STAGE_LABELS[googleAuthStage]}</span>
                         </div>
                       ) : null}
 
-                      {/* ACTIONABLE GOOGLE AUTH ERROR BANNER (NO DUMMY FALLBACK) */}
+                      {/* ACTIONABLE GOOGLE AUTH ERROR BANNER */}
                       {googleAuthError ? (
                         <div
                           role="alert"
-                          className="rounded-2xl border-2 border-rose-200 bg-rose-50/90 p-4 text-left space-y-2.5"
+                          className="rounded-xl border border-rose-200 bg-rose-50/95 p-3 text-left space-y-2"
                         >
-                          <div className="flex items-start gap-2.5">
-                            <AlertCircle className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
+                          <div className="flex items-start gap-2">
+                            <AlertCircle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
                             <div className="min-w-0 flex-1">
-                              <p className="text-xs font-extrabold uppercase tracking-wide text-rose-800">
+                              <p className="text-xs font-extrabold text-rose-800">
                                 Google Sign-In Could Not Complete
                               </p>
-                              <p className="mt-1 text-xs font-medium text-rose-900 leading-relaxed">
+                              <p className="mt-0.5 text-[11px] font-medium text-rose-900 leading-relaxed">
                                 {googleAuthError.message}
                               </p>
                               {googleAuthError.unauthorizedHost ? (
-                                <p className="mt-1.5 text-[11px] font-semibold text-rose-700">
-                                  Authorized domain to add:{' '}
-                                  <code className="rounded bg-white px-1.5 py-0.5 font-mono text-rose-900 border border-rose-200">
+                                <p className="mt-1 text-[10.5px] font-semibold text-rose-700">
+                                  Authorized domain:{' '}
+                                  <code className="rounded bg-white px-1 py-0.5 font-mono text-rose-900 border border-rose-200">
                                     {googleAuthError.unauthorizedHost}
                                   </code>
                                 </p>
                               ) : null}
                             </div>
                           </div>
-                          <div className="flex flex-wrap gap-2 pl-7">
+                          <div className="flex flex-wrap gap-2 pl-6">
                             <button
                               type="button"
                               disabled={isSubmitting}
                               onClick={() => void handleGoogleSignIn()}
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-60"
+                              className="inline-flex items-center rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-700 disabled:opacity-60"
                             >
-                              Try Google Sign-In Again
+                              Try Again
                             </button>
                             <button
                               type="button"
                               onClick={() => setGoogleAuthError(null)}
-                              className="inline-flex items-center rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-50"
+                              className="inline-flex items-center rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-rose-800 hover:bg-rose-50"
                             >
                               Dismiss
                             </button>
@@ -1901,71 +1873,77 @@ export default function LoginPage() {
                         </div>
                       ) : null}
 
-                      {/* 3 NEAT SIGN UP METHOD CARDS (BLUE GOOGLE / GREEN MANUAL / PURPLE MOBILE) */}
-                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                        {/* CARD 1: SIGN UP WITH GOOGLE (REAL OFFICIAL GOOGLE OAUTH ACCOUNT CHOOSER) */}
-                        <div className="flex flex-col items-center justify-between rounded-2xl border-2 border-sky-200 bg-gradient-to-b from-sky-50/90 to-blue-50/40 p-5 text-center shadow-sm transition-all hover:border-primary hover:shadow-md">
-                          <div className="flex flex-col items-center">
-                            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white shadow-md ring-1 ring-sky-100">
-                              <OfficialGoogleLogo className="h-10 w-10" />
+                      {/* 3 COMPACT SOLID SIGN UP METHOD CARDS */}
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        {/* CARD 1: GOOGLE */}
+                        <div className="flex flex-row sm:flex-col items-center justify-between gap-3 rounded-2xl border-2 border-sky-200 bg-gradient-to-b from-sky-50/90 to-blue-50/40 p-3.5 sm:p-4 sm:text-center shadow-sm transition-all hover:border-primary hover:shadow-md">
+                          <div className="flex flex-row sm:flex-col items-center gap-3 sm:gap-2 min-w-0">
+                            <div className="flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl bg-white shadow-sm ring-1 ring-sky-100">
+                              <OfficialGoogleLogo className="h-6 w-6 sm:h-7 sm:w-7" />
                             </div>
-                            <h2 className="mt-4 text-lg font-bold leading-snug text-[#0b1f54]">
-                              Sign Up with Google
-                            </h2>
-                            <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                              Select your Gmail account — existing account opens or new account is created automatically
-                            </p>
+                            <div className="min-w-0">
+                              <h2 className="text-sm sm:text-[15px] font-bold leading-snug text-[#0b1f54]">
+                                Google Sign Up
+                              </h2>
+                              <p className="text-[11px] leading-snug text-slate-600">
+                                Instant Gmail login
+                              </p>
+                            </div>
                           </div>
 
-                          <div className="mt-5 w-full">
+                          <div className="shrink-0 sm:mt-3 sm:w-full">
                             <GoogleSignInButton
                               onClick={() => void handleGoogleSignIn()}
                               loading={isSubmitting && googleAuthStage !== 'idle'}
                               stage={googleAuthStage}
                               disabled={isSubmitting}
                               variant="primary"
-                              label="Continue with Google"
-                              className="rounded-xl px-3 py-2.5 text-xs"
+                              label="Google"
+                              className="rounded-xl px-3 py-2 text-xs h-10 sm:w-full"
                             />
                           </div>
                         </div>
 
-                        {/* CARD 2: SIGN UP MANUALLY */}
-                        <div className="flex flex-col items-center justify-between rounded-2xl border border-emerald-200 bg-gradient-to-b from-emerald-50/90 to-green-50/40 p-5 text-center transition-all hover:border-emerald-400 hover:shadow-md">
-                          <div className="flex flex-col items-center">
-                            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-600 text-white shadow-sm">
-                              <User className="h-9 w-9" />
+                        {/* CARD 2: MANUAL */}
+                        <div className="flex flex-row sm:flex-col items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-gradient-to-b from-emerald-50/90 to-green-50/40 p-3.5 sm:p-4 sm:text-center transition-all hover:border-emerald-400 hover:shadow-md">
+                          <div className="flex flex-row sm:flex-col items-center gap-3 sm:gap-2 min-w-0">
+                            <div className="flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white shadow-sm">
+                              <User className="h-5 w-5 sm:h-6 sm:w-6" />
                             </div>
-                            <h2 className="mt-4 text-lg font-bold leading-snug text-[#0b1f54]">
-                              Sign Up Manually
-                            </h2>
-                            <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                              Create account with your details
-                            </p>
+                            <div className="min-w-0">
+                              <h2 className="text-sm sm:text-[15px] font-bold leading-snug text-[#0b1f54]">
+                                Manual Sign Up
+                              </h2>
+                              <p className="text-[11px] leading-snug text-slate-600">
+                                Email &amp; password
+                              </p>
+                            </div>
                           </div>
 
                           <button
                             type="button"
                             onClick={() => setSignUpSubView('manual')}
-                            className="mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-green-700 px-3 text-xs font-bold text-white shadow-sm transition-all hover:brightness-110 whitespace-nowrap"
+                            className="inline-flex h-10 shrink-0 sm:mt-3 sm:w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-green-700 px-3.5 text-xs font-bold text-white shadow-sm transition-all hover:brightness-110 whitespace-nowrap"
                           >
-                            <PenLine className="h-4 w-4" />
-                            Sign Up Manually
+                            <PenLine className="h-3.5 w-3.5" />
+                            <span>Create</span>
                           </button>
                         </div>
 
-                        {/* CARD 3: SIGN UP WITH MOBILE NUMBER */}
-                        <div className="flex flex-col items-center justify-between rounded-2xl border border-purple-200 bg-gradient-to-b from-purple-50/90 to-violet-50/40 p-5 text-center transition-all hover:border-purple-400 hover:shadow-md">
-                          <div className="flex flex-col items-center">
-                            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white text-indigo-700 shadow-sm ring-1 ring-purple-100">
-                              <Smartphone className="h-9 w-9" />
+                        {/* CARD 3: MOBILE OTP */}
+                        <div className="flex flex-row sm:flex-col items-center justify-between gap-3 rounded-2xl border border-purple-200 bg-gradient-to-b from-purple-50/90 to-violet-50/40 p-3.5 sm:p-4 sm:text-center transition-all hover:border-purple-400 hover:shadow-md">
+                          <div className="flex flex-row sm:flex-col items-center gap-3 sm:gap-2 min-w-0">
+                            <div className="flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl bg-white text-indigo-700 shadow-sm ring-1 ring-purple-100">
+                              <Smartphone className="h-5 w-5 sm:h-6 sm:w-6" />
                             </div>
-                            <h2 className="mt-4 text-lg font-bold leading-snug text-[#0b1f54]">
-                              Sign Up with Mobile Number
-                            </h2>
-                            <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                              Get OTP and create account
-                            </p>
+                            <div className="min-w-0">
+                              <h2 className="text-sm sm:text-[15px] font-bold leading-snug text-[#0b1f54]">
+                                Mobile OTP
+                              </h2>
+                              <p className="text-[11px] leading-snug text-slate-600">
+                                Verify phone number
+                              </p>
+                            </div>
                           </div>
 
                           <button
@@ -1975,55 +1953,21 @@ export default function LoginPage() {
                               setOtpInput('');
                               setSignUpSubView('mobile');
                             }}
-                            className="mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-purple-700 px-3 text-xs font-bold text-white shadow-sm transition-all hover:brightness-110 whitespace-nowrap"
+                            className="inline-flex h-10 shrink-0 sm:mt-3 sm:w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-600 to-purple-700 px-3.5 text-xs font-bold text-white shadow-sm transition-all hover:brightness-110 whitespace-nowrap"
                           >
-                            <Smartphone className="h-4 w-4" />
-                            Continue with Mobile
+                            <Smartphone className="h-3.5 w-3.5" />
+                            <span>OTP</span>
                           </button>
                         </div>
-                      </div>
-
-                      {/* OR DIVIDER */}
-                      <div className="flex items-center gap-4">
-                        <span className="h-px flex-1 bg-slate-200" />
-                        <span className="rounded-lg bg-blue-50 px-4 py-1 text-xs font-bold text-[#0b1f54]">
-                          OR
-                        </span>
-                        <span className="h-px flex-1 bg-slate-200" />
-                      </div>
-
-                      {/* ALREADY HAVE AN ACCOUNT STRIP */}
-                      <div className="flex flex-col items-center justify-between gap-3 rounded-2xl border border-blue-100 bg-blue-50/60 px-5 py-3.5 sm:flex-row">
-                        <div className="flex items-center gap-3">
-                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white">
-                            <ShieldCheck className="h-5 w-5" />
-                          </div>
-                          <div>
-                            <div className="text-sm font-bold text-[#0b1f54]">
-                              Already have an account?
-                            </div>
-                            <p className="text-xs text-slate-600">
-                              Login to your account and enjoy all features
-                            </p>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setMainMode('login')}
-                          className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-blue-200 bg-white px-5 text-sm font-bold text-[#0b1f54] shadow-sm transition-colors hover:bg-blue-600 hover:text-white whitespace-nowrap shrink-0"
-                        >
-                          Go to Login
-                          <ChevronRight className="h-4 w-4" />
-                        </button>
                       </div>
                     </div>
                   ) : signUpSubView === 'manual' ? (
                     /* CLEAN MANUAL SIGN UP FORM */
                     <form
                       onSubmit={(e) => handleSignUpSubmit(e, 'manual')}
-                      className="space-y-4"
+                      className="space-y-3"
                     >
-                      <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                      <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                         <button
                           type="button"
                           onClick={() => setSignUpSubView('choose')}
@@ -2037,9 +1981,9 @@ export default function LoginPage() {
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
                         <div>
-                          <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                          <label className="mb-1 block text-xs font-semibold text-slate-700">
                             Business / Owner Name
                           </label>
                           <input
@@ -2048,17 +1992,17 @@ export default function LoginPage() {
                             value={vendorName}
                             onChange={(e) => setVendorName(e.target.value)}
                             placeholder="e.g. Sharma Electronics"
-                            className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                            className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
                           />
                         </div>
                         <div>
-                          <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                          <label className="mb-1 block text-xs font-semibold text-slate-700">
                             Business Category
                           </label>
                           <select
                             value={businessType}
                             onChange={(e) => setBusinessType(e.target.value)}
-                            className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                            className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
                           >
                             {BUSINESS_TYPES.map((t) => (
                               <option key={t} value={t}>
@@ -2069,9 +2013,9 @@ export default function LoginPage() {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
                         <div>
-                          <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                          <label className="mb-1 block text-xs font-semibold text-slate-700">
                             Gmail / Email Address
                           </label>
                           <input
@@ -2080,11 +2024,11 @@ export default function LoginPage() {
                             value={emailInput}
                             onChange={(e) => setEmailInput(e.target.value)}
                             placeholder="yourname@gmail.com"
-                            className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                            className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
                           />
                         </div>
                         <div>
-                          <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                          <label className="mb-1 block text-xs font-semibold text-slate-700">
                             Create Password (6+ chars)
                           </label>
                           <div className="relative">
@@ -2095,7 +2039,7 @@ export default function LoginPage() {
                               value={passwordInput}
                               onChange={(e) => setPasswordInput(e.target.value)}
                               placeholder="Enter strong password"
-                              className="h-11 w-full rounded-xl border border-slate-300 bg-white pl-3.5 pr-10 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                              className="h-10 w-full rounded-xl border border-slate-300 bg-white pl-3 pr-9 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
                             />
                             <button
                               type="button"
@@ -2113,9 +2057,9 @@ export default function LoginPage() {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
                         <div>
-                          <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                          <label className="mb-1 block text-xs font-semibold text-slate-700">
                             Mobile Number (Optional)
                           </label>
                           <input
@@ -2123,11 +2067,11 @@ export default function LoginPage() {
                             value={mobileInput}
                             onChange={(e) => setMobileInput(e.target.value)}
                             placeholder="10-digit mobile number"
-                            className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                            className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
                           />
                         </div>
                         <div>
-                          <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                          <label className="mb-1 block text-xs font-semibold text-slate-700">
                             Agent Referral ID{' '}
                             {referralIdRequired ? (
                               <span className="text-red-600 font-bold">(Required *)</span>
@@ -2142,13 +2086,13 @@ export default function LoginPage() {
                               value={referralInput}
                               onChange={(e) => setReferralInput(e.target.value.toUpperCase())}
                               placeholder="e.g. REF-SUP884"
-                              className="h-11 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 text-sm uppercase text-slate-900 focus:border-blue-600 focus:outline-none"
+                              className="h-10 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm uppercase text-slate-900 focus:border-blue-600 focus:outline-none"
                             />
                             <button
                               type="button"
                               disabled={!referralInput.trim() || isVerifyingReferral}
                               onClick={() => void verifyAgentReferral(referralInput)}
-                              className="h-11 rounded-xl border border-slate-300 bg-slate-50 px-3.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-50"
+                              className="h-10 rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-50"
                             >
                               {isVerifyingReferral ? '...' : 'Verify'}
                             </button>
@@ -2168,7 +2112,7 @@ export default function LoginPage() {
                       <button
                         type="submit"
                         disabled={isSubmitting}
-                        className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-green-700 px-5 text-sm font-bold text-white shadow-md shadow-emerald-600/20 transition-all hover:brightness-110 disabled:opacity-60"
+                        className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-green-700 px-5 text-sm font-bold text-white shadow-md shadow-emerald-600/20 transition-all hover:brightness-110 disabled:opacity-60"
                       >
                         {isSubmitting ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
@@ -2182,9 +2126,9 @@ export default function LoginPage() {
                     /* CLEAN MOBILE OTP SIGN UP FORM */
                     <form
                       onSubmit={(e) => handleSignUpSubmit(e, 'mobile')}
-                      className="space-y-4"
+                      className="space-y-3"
                     >
-                      <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                      <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                         <button
                           type="button"
                           onClick={() => setSignUpSubView('choose')}
@@ -2198,9 +2142,9 @@ export default function LoginPage() {
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
                         <div>
-                          <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                          <label className="mb-1 block text-xs font-semibold text-slate-700">
                             Business / Owner Name
                           </label>
                           <input
@@ -2209,11 +2153,11 @@ export default function LoginPage() {
                             value={vendorName}
                             onChange={(e) => setVendorName(e.target.value)}
                             placeholder="e.g. Verma Traders"
-                            className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-purple-600 focus:outline-none"
+                            className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-purple-600 focus:outline-none"
                           />
                         </div>
                         <div>
-                          <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                          <label className="mb-1 block text-xs font-semibold text-slate-700">
                             Mobile Number (+91)
                           </label>
                           <div className="flex gap-2">
@@ -2223,12 +2167,12 @@ export default function LoginPage() {
                               value={mobileInput}
                               onChange={(e) => setMobileInput(e.target.value)}
                               placeholder="9876543210"
-                              className="h-11 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-purple-600 focus:outline-none"
+                              className="h-10 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-purple-600 focus:outline-none"
                             />
                             <button
                               type="button"
                               onClick={handleSendMobileOtp}
-                              className="h-11 rounded-xl bg-purple-600 px-4 text-xs font-bold text-white transition-colors hover:bg-purple-700 whitespace-nowrap"
+                              className="h-10 rounded-xl bg-purple-600 px-3.5 text-xs font-bold text-white transition-colors hover:bg-purple-700 whitespace-nowrap"
                             >
                               {otpSentCode ? 'Resend OTP' : 'Get OTP'}
                             </button>
@@ -2237,14 +2181,14 @@ export default function LoginPage() {
                       </div>
 
                       {otpSentCode ? (
-                        <div className="rounded-xl border border-purple-200 bg-purple-50/70 px-4 py-2.5 text-xs text-purple-900">
+                        <div className="rounded-xl border border-purple-200 bg-purple-50/70 px-3.5 py-2 text-xs text-purple-900">
                           Instant Verification OTP: <strong className="font-mono text-sm">{otpSentCode}</strong>
                         </div>
                       ) : null}
 
-                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
                         <div>
-                          <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                          <label className="mb-1 block text-xs font-semibold text-slate-700">
                             6-Digit OTP Code
                           </label>
                           <input
@@ -2254,11 +2198,11 @@ export default function LoginPage() {
                             value={otpInput}
                             onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, ''))}
                             placeholder="Enter 6-digit OTP"
-                            className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 font-mono text-sm tracking-widest text-slate-900 focus:border-purple-600 focus:outline-none"
+                            className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 font-mono text-sm tracking-widest text-slate-900 focus:border-purple-600 focus:outline-none"
                           />
                         </div>
                         <div>
-                          <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                          <label className="mb-1 block text-xs font-semibold text-slate-700">
                             Set Login Password (6+ chars)
                           </label>
                           <input
@@ -2268,13 +2212,13 @@ export default function LoginPage() {
                             value={passwordInput}
                             onChange={(e) => setPasswordInput(e.target.value)}
                             placeholder="Create password"
-                            className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-purple-600 focus:outline-none"
+                            className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-purple-600 focus:outline-none"
                           />
                         </div>
                       </div>
 
                       <div>
-                        <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
                           Agent Referral ID{' '}
                           {referralIdRequired ? (
                             <span className="text-red-600 font-bold">(Required *)</span>
@@ -2289,13 +2233,13 @@ export default function LoginPage() {
                             value={referralInput}
                             onChange={(e) => setReferralInput(e.target.value.toUpperCase())}
                             placeholder="e.g. REF-SUP884"
-                            className="h-11 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 text-sm uppercase text-slate-900 focus:border-purple-600 focus:outline-none"
+                            className="h-10 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm uppercase text-slate-900 focus:border-purple-600 focus:outline-none"
                           />
                           <button
                             type="button"
                             disabled={!referralInput.trim() || isVerifyingReferral}
                             onClick={() => void verifyAgentReferral(referralInput)}
-                            className="h-11 rounded-xl border border-slate-300 bg-slate-50 px-3.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-50"
+                            className="h-10 rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-50"
                           >
                             {isVerifyingReferral ? '...' : 'Verify'}
                           </button>
@@ -2314,7 +2258,7 @@ export default function LoginPage() {
                       <button
                         type="submit"
                         disabled={isSubmitting}
-                        className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-purple-700 px-5 text-sm font-bold text-white shadow-md shadow-purple-600/20 transition-all hover:brightness-110 disabled:opacity-60"
+                        className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-purple-700 px-5 text-sm font-bold text-white shadow-md shadow-purple-600/20 transition-all hover:brightness-110 disabled:opacity-60"
                       >
                         {isSubmitting ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
@@ -2327,20 +2271,7 @@ export default function LoginPage() {
                   )
                 ) : mainMode === 'login' ? (
                   /* ================= LOGIN MODE ================= */
-                  <div className="space-y-5">
-                    <div className="text-center">
-                      <div className="flex items-center justify-center gap-4">
-                        <span className="hidden h-px flex-1 bg-blue-200 sm:block" />
-                        <h1 className="text-2xl font-extrabold tracking-tight text-[#0b1f54] sm:text-3xl">
-                          Login to Your Account
-                        </h1>
-                        <span className="hidden h-px flex-1 bg-blue-200 sm:block" />
-                      </div>
-                      <p className="mt-1 text-sm font-medium text-slate-600">
-                        Access your DukaanGo business workspace securely
-                      </p>
-                    </div>
-
+                  <div className="space-y-3.5">
                     {/* Premium 3D 1-Click Google Login / Auto-Signup Button */}
                     <GoogleSignInButton
                       onClick={() => void handleGoogleSignIn()}
@@ -2349,13 +2280,13 @@ export default function LoginPage() {
                       disabled={isSubmitting}
                       variant="elevated"
                       label="Continue with Google"
-                      sublabel="Select Gmail to sign in or auto-create your account"
+                      sublabel="Sign in or create account instantly"
                     />
 
                     {googleAuthError ? (
                       <div
                         role="alert"
-                        className="rounded-2xl border-2 border-rose-200 bg-rose-50/90 p-3.5 text-left space-y-2"
+                        className="rounded-xl border-2 border-rose-200 bg-rose-50/90 p-3 text-left space-y-2"
                       >
                         <div className="flex items-start gap-2.5">
                           <AlertCircle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
@@ -2395,8 +2326,8 @@ export default function LoginPage() {
 
                     <div className="flex items-center gap-3">
                       <span className="h-px flex-1 bg-slate-200" />
-                      <span className="text-xs font-semibold text-slate-400">
-                        OR LOGIN WITH CREDENTIALS
+                      <span className="text-[11px] font-semibold text-slate-400">
+                        OR
                       </span>
                       <span className="h-px flex-1 bg-slate-200" />
                     </div>
@@ -2407,7 +2338,7 @@ export default function LoginPage() {
                         type="button"
                         onClick={() => setLoginMethod('email')}
                         className={cn(
-                          'flex flex-1 items-center justify-center gap-2 rounded-lg py-2 text-xs font-bold transition-colors',
+                          'flex flex-1 items-center justify-center gap-2 rounded-lg py-1.5 text-xs font-bold transition-colors',
                           loginMethod === 'email'
                             ? 'bg-white text-[#0b1f54] shadow-sm'
                             : 'text-slate-600 hover:text-slate-900'
@@ -2420,7 +2351,7 @@ export default function LoginPage() {
                         type="button"
                         onClick={() => setLoginMethod('mobile')}
                         className={cn(
-                          'flex flex-1 items-center justify-center gap-2 rounded-lg py-2 text-xs font-bold transition-colors',
+                          'flex flex-1 items-center justify-center gap-2 rounded-lg py-1.5 text-xs font-bold transition-colors',
                           loginMethod === 'mobile'
                             ? 'bg-white text-[#0b1f54] shadow-sm'
                             : 'text-slate-600 hover:text-slate-900'
@@ -2431,10 +2362,10 @@ export default function LoginPage() {
                       </button>
                     </div>
 
-                    <form onSubmit={handleLoginSubmit} className="space-y-4">
+                    <form onSubmit={handleLoginSubmit} className="space-y-3">
                       {loginMethod === 'email' ? (
                         <div>
-                          <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                          <label className="mb-1 block text-xs font-semibold text-slate-700">
                             Gmail / Email Address
                           </label>
                           <input
@@ -2443,12 +2374,12 @@ export default function LoginPage() {
                             value={emailInput}
                             onChange={(e) => setEmailInput(e.target.value)}
                             placeholder="yourname@gmail.com"
-                            className="h-11 w-full rounded-xl border border-slate-300 bg-white px-4 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                            className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
                           />
                         </div>
                       ) : (
                         <div>
-                          <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                          <label className="mb-1 block text-xs font-semibold text-slate-700">
                             Registered Mobile Number
                           </label>
                           <input
@@ -2457,13 +2388,13 @@ export default function LoginPage() {
                             value={mobileInput}
                             onChange={(e) => setMobileInput(e.target.value)}
                             placeholder="10-digit mobile number"
-                            className="h-11 w-full rounded-xl border border-slate-300 bg-white px-4 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                            className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
                           />
                         </div>
                       )}
 
                       <div>
-                        <div className="mb-1.5 flex items-center justify-between">
+                        <div className="mb-1 flex items-center justify-between">
                           <label className="text-xs font-semibold text-slate-700">Password</label>
                           <button
                             type="button"
@@ -2480,7 +2411,7 @@ export default function LoginPage() {
                             value={passwordInput}
                             onChange={(e) => setPasswordInput(e.target.value)}
                             placeholder="Enter your password"
-                            className="h-11 w-full rounded-xl border border-slate-300 bg-white pl-4 pr-10 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                            className="h-10 w-full rounded-xl border border-slate-300 bg-white pl-3.5 pr-10 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
                           />
                           <button
                             type="button"
@@ -2500,7 +2431,7 @@ export default function LoginPage() {
                       <button
                         type="submit"
                         disabled={isSubmitting}
-                        className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-700 px-5 text-sm font-bold text-white shadow-md shadow-blue-600/25 transition-all hover:brightness-110 disabled:opacity-60"
+                        className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-700 px-5 text-sm font-bold text-white shadow-md shadow-blue-600/25 transition-all hover:brightness-110 disabled:opacity-60"
                       >
                         {isSubmitting ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
@@ -2510,39 +2441,11 @@ export default function LoginPage() {
                         Login to Workspace
                       </button>
                     </form>
-
-                    {/* Switch to Sign Up Strip */}
-                    <div className="flex flex-col items-center justify-between gap-3 rounded-2xl border border-blue-100 bg-blue-50/60 px-5 py-3.5 sm:flex-row">
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white">
-                          <Sparkles className="h-5 w-5" />
-                        </div>
-                        <div>
-                          <div className="text-sm font-bold text-[#0b1f54]">
-                            New to DukaanGo?
-                          </div>
-                          <p className="text-xs text-slate-600">
-                            Create your business account in seconds
-                          </p>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMainMode('signup');
-                          setSignUpSubView('choose');
-                        }}
-                        className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-blue-200 bg-white px-5 text-sm font-bold text-[#0b1f54] shadow-sm transition-colors hover:bg-blue-600 hover:text-white whitespace-nowrap shrink-0"
-                      >
-                        Go to Sign Up
-                        <ChevronRight className="h-4 w-4" />
-                      </button>
-                    </div>
                   </div>
                 ) : (
                   /* ================= FORGOT PASSWORD MODE ================= */
-                  <form onSubmit={handleForgotPasswordSubmit} className="space-y-4">
-                    <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <form onSubmit={handleForgotPasswordSubmit} className="space-y-3">
+                    <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                       <button
                         type="button"
                         onClick={() => setMainMode('login')}
@@ -2555,7 +2458,7 @@ export default function LoginPage() {
                     </div>
 
                     <div>
-                      <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                      <label className="mb-1 block text-xs font-semibold text-slate-700">
                         Registered Email / Gmail
                       </label>
                       <input
@@ -2564,12 +2467,12 @@ export default function LoginPage() {
                         value={emailInput}
                         onChange={(e) => setEmailInput(e.target.value)}
                         placeholder="yourname@gmail.com"
-                        className="h-11 w-full rounded-xl border border-slate-300 bg-white px-4 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                        className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
                       />
                     </div>
 
                     <div>
-                      <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                      <label className="mb-1 block text-xs font-semibold text-slate-700">
                         New Password (Optional for local account instant reset)
                       </label>
                       <input
@@ -2577,14 +2480,14 @@ export default function LoginPage() {
                         value={passwordInput}
                         onChange={(e) => setPasswordInput(e.target.value)}
                         placeholder="Enter new 6+ char password"
-                        className="h-11 w-full rounded-xl border border-slate-300 bg-white px-4 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                        className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
                       />
                     </div>
 
                     <button
                       type="submit"
                       disabled={isSubmitting}
-                      className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-bold text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
+                      className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-bold text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
                     >
                       {isSubmitting ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
@@ -2596,42 +2499,17 @@ export default function LoginPage() {
                   </form>
                 )}
 
-                {/* BOTTOM 3-PILLAR TRUST BAR (EXACT MATCH TO REFERENCE) */}
-                <div className="grid grid-cols-1 divide-y divide-blue-100 rounded-2xl border border-blue-100 bg-slate-50/80 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-                  <div className="flex items-center justify-center gap-2.5 px-3 py-3 text-left">
-                    <Zap className="h-5 w-5 shrink-0 text-amber-500" />
-                    <div className="text-xs font-bold leading-tight text-[#0b1f54]">
-                      Quick Access
-                      <div className="font-medium text-slate-600">in Seconds</div>
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-center gap-2.5 px-3 py-3 text-left">
-                    <Shield className="h-5 w-5 shrink-0 text-blue-600" />
-                    <div className="text-xs font-bold leading-tight text-[#0b1f54]">
-                      Your Data is
-                      <div className="font-medium text-slate-600">100% Secure</div>
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-center gap-2.5 px-3 py-3 text-left">
-                    <Headphones className="h-5 w-5 shrink-0 text-indigo-600" />
-                    <div className="text-xs font-bold leading-tight text-[#0b1f54]">
-                      24x7 Support
-                      <div className="font-medium text-slate-600">Always Here</div>
-                    </div>
-                  </div>
-                </div>
-
                 {/* TERMS & PRIVACY LINE */}
-                <p className="text-center text-xs text-slate-600">
+                <p className="text-center text-[11px] text-slate-500">
                   By continuing, you agree to our{' '}
                   <button
                     type="button"
                     onClick={() => setPolicyModal('terms')}
                     className="font-semibold text-blue-700 underline underline-offset-2 hover:text-blue-900"
                   >
-                    Terms of Service
+                    Terms
                   </button>{' '}
-                  and{' '}
+                  &amp;{' '}
                   <button
                     type="button"
                     onClick={() => setPolicyModal('privacy')}

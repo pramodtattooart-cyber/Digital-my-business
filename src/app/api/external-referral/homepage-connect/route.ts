@@ -181,7 +181,15 @@ export async function POST(req: NextRequest) {
     let syncMethod = 'verified_only';
     let syncError = '';
 
-    if (webhookSecret && conn.enabled) {
+    const missingWebhookSecret = !webhookSecret;
+    const jpPayload = buildJobPortalVendorSyncPayload(syncInput);
+
+    if (!conn.enabled) {
+      syncError = 'External Website Sync is disabled in Admin Panel.';
+    } else if (missingWebhookSecret) {
+      syncError =
+        'EXTERNAL_AGENT_WEBHOOK_SECRET is not configured in server environment. Saved safely locally as Pending; add the secret from JobConnect Pro Admin → Website Referral Bridge to push live.';
+    } else {
       const candidateBaseUrls = Array.from(
         new Set(
           [conn.apiBaseUrl, DEFAULT_EXTERNAL_API_BASE_URL, JOB_PORTAL_API_BASE_URL]
@@ -195,7 +203,7 @@ export async function POST(req: NextRequest) {
           endpointPath: '/api/referrals/vendor-sync',
           headerName: 'x-webhook-secret',
           secretValue: webhookSecret,
-          payload: buildJobPortalVendorSyncPayload(syncInput),
+          payload: jpPayload,
           eventType: 'homepage_vendor_joined',
           referralId: referralCode,
           agentId: resolvedAgentId,
@@ -240,6 +248,12 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const overallStatus: 'synced' | 'pending' | 'failed' = jobPortalSynced
+      ? 'synced'
+      : missingWebhookSecret || !conn.enabled
+      ? 'pending'
+      : 'failed';
+
     // 3. Index in local Firestore when visitor is authenticated
     let localSynced = false;
     if (verifiedUser && token) {
@@ -278,46 +292,54 @@ export async function POST(req: NextRequest) {
           agentName: resolvedAgentName,
           agentId: resolvedAgentId,
           referralVerifiedAt: nowIso,
-          referralSyncStatus: jobPortalSynced ? 'synced' : localSynced ? 'local_indexed' : 'pending',
+          referralSyncStatus: overallStatus,
           referralLastSyncAt: nowIso,
-          referralSyncError: syncError.slice(0, 400),
+          referralSyncError: syncError.slice(0, 480),
         },
         true,
         token
       ).catch(() => {});
-
-      await recordSyncLog(
-        {
-          direction: 'outbound',
-          endpoint: syncMethod === 'job_portal_firestore' ? 'firestore:dukaango-ogv4x/vendors' : '/api/referrals/vendor-sync',
-          eventType: 'homepage_connect',
-          sourceWebsite,
-          referralId: referralCode,
-          agentId: resolvedAgentId,
-          externalVendorId,
-          status: jobPortalSynced ? 'success' : 'failed',
-          httpStatus: jobPortalSynced ? 200 : 0,
-          attempts: 1,
-          errorMessage: jobPortalSynced
-            ? undefined
-            : syncError || 'EXTERNAL_AGENT_WEBHOOK_SECRET not configured.',
-        },
-        token
-      ).catch(() => {});
     }
+
+    await recordSyncLog(
+      {
+        direction: 'outbound',
+        endpoint:
+          syncMethod === 'job_portal_firestore'
+            ? 'firestore:dukaango-ogv4x/vendors'
+            : '/api/referrals/vendor-sync',
+        eventType: 'homepage_connect',
+        sourceWebsite,
+        referralId: referralCode,
+        agentId: resolvedAgentId,
+        externalVendorId,
+        status: jobPortalSynced ? 'success' : missingWebhookSecret || !conn.enabled ? 'pending' : 'failed',
+        httpStatus: jobPortalSynced ? 200 : 0,
+        attempts: missingWebhookSecret || !conn.enabled ? 0 : 1,
+        errorMessage: jobPortalSynced ? undefined : syncError,
+        payloadSnapshot: jobPortalSynced ? undefined : JSON.stringify(jpPayload),
+      },
+      token || undefined
+    ).catch(() => {});
 
     return NextResponse.json(
       {
         success: true,
+        status: overallStatus,
         referralId: referralCode,
         agentId: resolvedAgentId,
         agentName: resolvedAgentName,
         externalVendorId,
-        jobPortalSynced: jobPortalSynced || builtInPortalSynced,
+        jobPortalSynced,
+        externalSynced: jobPortalSynced,
         builtInPortalSynced,
         localSynced,
-        syncMethod: jobPortalSynced ? syncMethod : builtInPortalSynced ? 'builtin_job_portal' : syncMethod,
-        message: `Vendor "${shopName}" successfully linked and synced live to Job Portal (Agent ${resolvedAgentName} • ${referralCode}).`,
+        missingWebhookSecret,
+        syncMethod: jobPortalSynced ? syncMethod : builtInPortalSynced ? 'local_queued' : syncMethod,
+        error: jobPortalSynced ? undefined : syncError,
+        message: jobPortalSynced
+          ? `Vendor "${shopName}" synced live to JobConnect Pro (Agent ${resolvedAgentName} • ${referralCode}).`
+          : `Vendor "${shopName}" linked to ${resolvedAgentName} (${referralCode}) and saved safely as Pending. ${syncError}`,
       },
       { status: 200 }
     );

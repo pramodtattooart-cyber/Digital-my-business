@@ -714,6 +714,8 @@ export async function syncVendorToJobPortalDirect(
         workerSynced = true;
       }
 
+      let workerSyncError = !attemptA.ok ? `Create attempt HTTP ${attemptA.status}: ${attemptA.text}` : '';
+
       // Attempt B: Existing vendor transitioning joined -> verified (increment total_verified only)
       if (!workerSynced && normalizedStatus === 'verified') {
         const upgradeFields: Record<string, any> = {
@@ -756,6 +758,9 @@ export async function syncVendorToJobPortalDirect(
         ]);
         if (attemptB.ok) {
           workerSynced = true;
+          workerSyncError = '';
+        } else {
+          workerSyncError = `Upgrade attempt HTTP ${attemptB.status}: ${attemptB.text}`;
         }
       }
 
@@ -785,7 +790,21 @@ export async function syncVendorToJobPortalDirect(
         ]);
         if (attemptC.ok) {
           workerSynced = true;
+          workerSyncError = '';
+        } else {
+          workerSyncError = `Refresh attempt HTTP ${attemptC.status}: ${attemptC.text}`;
         }
+      }
+
+      if (!workerSynced) {
+        return {
+          ok: false,
+          status: 403,
+          vendorDocId,
+          workerSynced: false,
+          agent,
+          error: `Vendor saved in vendors/${vendorDocId}, but mirroring to Agent My Vendors (workers/${cleanWorkerId}/referred_vendors/${cleanVendorId}) failed: ${workerSyncError}`,
+        };
       }
     }
 

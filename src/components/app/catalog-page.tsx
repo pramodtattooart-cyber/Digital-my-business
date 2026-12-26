@@ -119,6 +119,7 @@ import {
     upsertLocalCatalogItem,
 } from '@/lib/local-catalog-store';
 import { InstagramVideosShowcase } from '@/components/app/instagram-videos-showcase';
+import { CategoryPicker } from '@/components/app/category-picker';
 import { 
     Dialog, 
     DialogContent, 
@@ -181,6 +182,8 @@ type CatalogFormData = {
     name: string;
     sku: string;
     category: string;
+    artistId?: string;
+    artistName?: string;
     description: string;
     images: string[];
     mrp: string;
@@ -405,6 +408,8 @@ export default function CatalogPage() {
         name: '',
         sku: '',
         category: 'General',
+        artistId: '',
+        artistName: '',
         description: '',
         images: [],
         mrp: '',
@@ -468,6 +473,8 @@ export default function CatalogPage() {
         const cleanType = (formData.type || 'Product').trim().slice(0, 64);
         const cleanSku = (formData.sku || '').trim().slice(0, 64);
         const cleanCategory = (formData.category || 'General').trim().slice(0, 100);
+        const cleanArtistName = (formData.artistName || '').trim().slice(0, 100);
+        const cleanArtistId = (formData.artistId || '').trim().slice(0, 100);
         const cleanDescription = (formData.description || '').trim().slice(0, 2000);
         const cleanImages = (Array.isArray(formData.images) ? formData.images : [])
             .filter((img) => typeof img === 'string' && img.trim().length > 0)
@@ -490,6 +497,8 @@ export default function CatalogPage() {
             type: cleanType,
             sku: cleanSku,
             category: cleanCategory,
+            artistId: cleanArtistId,
+            artistName: cleanArtistName,
             description: cleanDescription,
             images: cleanImages,
             mrp: cleanMrp,
@@ -669,11 +678,7 @@ export default function CatalogPage() {
             : gRef;
 
         const existingCategory = item.category || linkedGoogle?.category || businessDetails.category || 'General';
-        const hasKnownCategory =
-            existingCategory === 'General' ||
-            (dbCategories || []).some((c: any) => c.name === existingCategory);
-
-        setCustomCategoryMode(!hasKnownCategory);
+        setCustomCategoryMode(false);
         setFormData({
             ...initialProductState,
             id: gRef ? (gRef.catalogItemId || undefined) : item.id,
@@ -685,6 +690,8 @@ export default function CatalogPage() {
             sku: item.sku && item.sku !== 'GOOGLE-IMPORT' ? item.sku : (linkedGoogle?.sku || ''),
             type: item.type || linkedGoogle?.type || 'Product',
             category: existingCategory,
+            artistId: item.artistId || '',
+            artistName: item.artistName || '',
             description: item.description || linkedGoogle?.description || '',
             images: Array.isArray(item.images) && item.images.length > 0
                 ? item.images
@@ -1450,24 +1457,12 @@ export default function CatalogPage() {
                                                     className="h-13 bg-white dark:bg-black/40 border-2 border-black/20 dark:border-white/15 rounded-xl font-bold text-sm px-4 text-foreground"
                                                 />
                                             ) : (
-                                                <Select value={formData.category} onValueChange={(v) => setFormData({ ...formData, category: v })}>
-                                                    <SelectTrigger className="h-13 bg-white dark:bg-black/40 border-2 border-black/20 dark:border-white/15 rounded-xl font-bold text-sm px-4 text-foreground">
-                                                        <SelectValue />
-                                                    </SelectTrigger>
-                                                    <SelectContent className="bg-white dark:bg-[#161b22] border-2 border-black z-[1100]">
-                                                        <SelectItem value="General" className="font-bold text-xs py-3">General</SelectItem>
-                                                        {businessDetails.category && businessDetails.category !== 'General' && (
-                                                            <SelectItem value={businessDetails.category} className="font-bold text-xs py-3">
-                                                                {businessDetails.category}
-                                                            </SelectItem>
-                                                        )}
-                                                        {dbCategories?.map((c: any) => (
-                                                            <SelectItem key={c.id} value={c.name} className="font-bold text-xs py-3">
-                                                                {c.name}
-                                                            </SelectItem>
-                                                        ))}
-                                                    </SelectContent>
-                                                </Select>
+                                                <CategoryPicker
+                                                    value={formData.category}
+                                                    onChange={(v) => setFormData({ ...formData, category: v })}
+                                                    businessCategory={businessDetails.category}
+                                                    savedCategories={(dbCategories || []).map((c: any) => String(c.name || '')).filter(Boolean)}
+                                                />
                                             )}
                                         </div>
 
@@ -1480,6 +1475,92 @@ export default function CatalogPage() {
                                                 className="h-13 bg-white dark:bg-black/40 border-2 border-black/20 dark:border-white/15 rounded-xl font-mono font-bold text-sm px-4 text-foreground"
                                                 placeholder="e.g. SKU-101"
                                             />
+                                        </div>
+
+                                        <div className="space-y-2 md:col-span-2">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <Label className="text-xs font-bold uppercase text-muted-foreground">
+                                                    Artist Name (Optional — Portfolio Link)
+                                                </Label>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setIsWizardOpen(false);
+                                                        setHomeScreen('Settings');
+                                                    }}
+                                                    className="text-[11px] font-bold text-purple-600 hover:underline"
+                                                >
+                                                    + Manage Artists in Profile Settings
+                                                </button>
+                                            </div>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                <Select
+                                                    value={formData.artistId || '__custom__'}
+                                                    onValueChange={(v) => {
+                                                        if (v === '__none__') {
+                                                            setFormData({ ...formData, artistId: '', artistName: '' });
+                                                            return;
+                                                        }
+                                                        if (v === '__custom__') {
+                                                            setFormData({ ...formData, artistId: '' });
+                                                            return;
+                                                        }
+                                                        const found = (businessDetails.artists || []).find((a: any) => a.id === v);
+                                                        setFormData({
+                                                            ...formData,
+                                                            artistId: v,
+                                                            artistName: found?.name || formData.artistName || '',
+                                                        });
+                                                    }}
+                                                >
+                                                    <SelectTrigger className="h-13 bg-white dark:bg-black/40 border-2 border-black/20 dark:border-white/15 rounded-xl font-bold text-sm px-4 text-foreground">
+                                                        <SelectValue placeholder="Choose Artist from List" />
+                                                    </SelectTrigger>
+                                                    <SelectContent className="bg-white dark:bg-[#161b22] border-2 border-black z-[1100]">
+                                                        <SelectItem value="__none__" className="font-bold text-xs py-2.5 text-slate-500">
+                                                            No Artist Assigned
+                                                        </SelectItem>
+                                                        {(businessDetails.artists || []).map((artist: any) => (
+                                                            <SelectItem key={artist.id} value={artist.id} className="font-bold text-xs py-2.5">
+                                                                <span className="inline-flex items-center gap-2">
+                                                                    {artist.photo && (
+                                                                        <img
+                                                                            src={artist.photo}
+                                                                            alt={artist.name}
+                                                                            className="w-5 h-5 rounded-full object-cover border border-purple-300"
+                                                                        />
+                                                                    )}
+                                                                    <span>
+                                                                        {artist.name}
+                                                                        {artist.role ? ` (${artist.role})` : ''}
+                                                                    </span>
+                                                                </span>
+                                                            </SelectItem>
+                                                        ))}
+                                                        <SelectItem value="__custom__" className="font-bold text-xs py-2.5 text-purple-700">
+                                                            + Type Custom Artist Name
+                                                        </SelectItem>
+                                                    </SelectContent>
+                                                </Select>
+
+                                                <Input
+                                                    value={formData.artistName || ''}
+                                                    onChange={(e) => {
+                                                        const val = e.target.value;
+                                                        const matched = (businessDetails.artists || []).find(
+                                                            (a: any) => (a.name || '').trim().toLowerCase() === val.trim().toLowerCase()
+                                                        );
+                                                        setFormData({
+                                                            ...formData,
+                                                            artistName: val,
+                                                            artistId: matched?.id || '',
+                                                        });
+                                                    }}
+                                                    maxLength={100}
+                                                    placeholder="Or type artist name (e.g. Pramod Art)"
+                                                    className="h-13 bg-white dark:bg-black/40 border-2 border-black/20 dark:border-white/15 rounded-xl font-bold text-sm px-4 text-foreground"
+                                                />
+                                            </div>
                                         </div>
 
                                         <div className="space-y-2">

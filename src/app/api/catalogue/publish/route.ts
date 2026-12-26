@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import {
+  findServerCatalogueSnapshotBySlug,
   isValidSnapshotVendorId,
   readServerCatalogueSnapshot,
   writeServerCatalogueSnapshot,
@@ -32,6 +33,7 @@ const ALLOWED_KEYS = new Set([
   'customDomain',
   'verifiedSubdomain',
   'verifiedSubdomainHost',
+  'shopSlug',
   'catalogueUrl',
   'domainStatus',
   'googlePlaceId',
@@ -50,6 +52,10 @@ const ALLOWED_KEYS = new Set([
   'socialLinks',
   'catalogItems',
   'catalogueTheme',
+  'artists',
+  'artistStripPosition',
+  'artistStripTheme',
+  'featureVisibility',
   'shareAnalytics',
   'isPublished',
   'updatedAt',
@@ -68,6 +74,19 @@ function pickPublicPayload(raw: Record<string, any>): Record<string, any> {
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const vendorId = String(searchParams.get('vendorId') || '').trim();
+  const slug = String(searchParams.get('slug') || '').trim();
+
+  if (slug) {
+    const matched = findServerCatalogueSnapshotBySlug(slug);
+    if (!matched) {
+      return NextResponse.json({ ok: false, vendor: null }, { status: 404 });
+    }
+    return NextResponse.json(
+      { ok: true, vendorId: matched.vendorId, vendor: matched.vendor },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+
   if (!isValidSnapshotVendorId(vendorId)) {
     return NextResponse.json({ ok: false, error: 'Invalid vendorId' }, { status: 400 });
   }

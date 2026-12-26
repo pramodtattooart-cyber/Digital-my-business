@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Store,
   Plus,
@@ -34,6 +34,9 @@ import {
   CheckCircle2,
   Bot,
   ChevronRight,
+  ChevronLeft,
+  ChevronDown,
+  ChevronUp,
   LayoutDashboard,
   CalendarDays,
   Crown,
@@ -52,7 +55,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { BRAND_NAME, resolveBrandLogo } from '@/lib/brand-logo';
+import { BRAND_NAME, resolveVendorPresentation } from '@/lib/brand-logo';
+import { VendorLogoMark } from '@/components/app/vendor-logo-mark';
 
 type TimeFilter = 'ALL_TIME' | 'THIS_MONTH' | 'TODAY' | 'THIS_YEAR';
 
@@ -97,6 +101,14 @@ export default function IntroScreen() {
   } = useAppState();
   const { firestore, areServicesAvailable } = useFirebase();
   const [timeFilter, setTimeFilter] = useState<TimeFilter>('ALL_TIME');
+  const [featuresExpanded, setFeaturesExpanded] = useState(false);
+  const featuresSliderRef = useRef<HTMLDivElement>(null);
+
+  const slideFeatures = (dir: -1 | 1) => {
+    const el = featuresSliderRef.current;
+    if (!el) return;
+    el.scrollBy({ left: dir * Math.max(240, el.clientWidth * 0.72), behavior: 'smooth' });
+  };
 
   const vendorUid = useMemo(
     () => (currentUser && !currentUser.isGuest ? currentUser.uid : null),
@@ -141,13 +153,23 @@ export default function IntroScreen() {
   const { data: staffList } = useCollection(staffQuery);
   const { data: contacts } = useCollection(contactsQuery);
 
+  const vendorBrand = useMemo(
+    () =>
+      resolveVendorPresentation({
+        businessName: businessDetails.name,
+        ownerName: businessDetails.ownerName,
+        logo: businessDetails.logo,
+        displayName: currentUser?.displayName,
+        photoURL: currentUser?.photoURL,
+        isGuest: isGuestMode || Boolean(currentUser?.isGuest),
+        forceVendorMode: true,
+      }),
+    [businessDetails.name, businessDetails.ownerName, businessDetails.logo, currentUser?.displayName, currentUser?.photoURL, currentUser?.isGuest, isGuestMode]
+  );
+
   const storeTitle = useMemo(() => {
-    const raw = (businessDetails.name || '').trim();
-    if (raw && raw !== 'SUPREME HUB' && raw !== BRAND_NAME) {
-      return raw.toUpperCase();
-    }
-    return (currentUser?.displayName || BRAND_NAME).toUpperCase();
-  }, [businessDetails.name, currentUser?.displayName]);
+    return (vendorBrand.hasVendorProfile ? vendorBrand.name : BRAND_NAME).toUpperCase();
+  }, [vendorBrand.hasVendorProfile, vendorBrand.name]);
 
   const activeSubscriptionInfo = useMemo(() => {
     const sub: any = vendorSubscription;
@@ -552,27 +574,31 @@ export default function IntroScreen() {
   ];
 
   return (
-    <div className="min-h-full w-full bg-[#CBD5E1]/70 dark:bg-[#090c10] text-[#0F172A] dark:text-slate-100 font-sans py-4 sm:py-6 px-3 sm:px-5 lg:px-7 pb-16">
-      <div className="max-w-[1380px] mx-auto rounded-[32px] bg-gradient-to-b from-[#E8EEF5] via-[#DCE4EE] to-[#D2DCE8] dark:from-[#162032] dark:via-[#111927] dark:to-[#0d131f] border-[5px] border-[#0F172A] dark:border-[#38BDF8] shadow-[0_10px_0_#0F172A,0_24px_42px_rgba(15,23,42,0.24),inset_0_3px_0_rgba(255,255,255,0.85)] px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6">
+    <div className="min-h-full w-full overflow-x-hidden bg-[#CBD5E1]/70 dark:bg-[#090c10] text-[#0F172A] dark:text-slate-100 font-sans py-2.5 sm:py-5 lg:py-6 px-2 sm:px-4 lg:px-7 pb-10 sm:pb-16">
+      <div className="max-w-[1380px] mx-auto rounded-[22px] sm:rounded-[30px] lg:rounded-[32px] bg-gradient-to-b from-[#E8EEF5] via-[#DCE4EE] to-[#D2DCE8] dark:from-[#162032] dark:via-[#111927] dark:to-[#0d131f] border-[3px] sm:border-[5px] border-[#0F172A] dark:border-[#38BDF8] shadow-[0_6px_0_#0F172A,0_14px_26px_rgba(15,23,42,0.2),inset_0_2px_0_rgba(255,255,255,0.85)] sm:shadow-[0_10px_0_#0F172A,0_24px_42px_rgba(15,23,42,0.24),inset_0_3px_0_rgba(255,255,255,0.85)] px-3 sm:px-5 lg:px-8 py-3.5 sm:py-6 lg:py-7 space-y-4 sm:space-y-6">
         {/* 1. TOP LIGHT SKY STORE BANNER */}
-        <section className="relative overflow-hidden rounded-[28px] bg-gradient-to-b from-white via-[#EFF6FF] to-[#DBEAFE] dark:from-[#102438] dark:to-[#0c1a2a] border-[4px] border-b-[9px] border-[#1E3A8A] dark:border-[#38BDF8] shadow-[0_8px_0_#0F172A,0_18px_30px_rgba(15,23,42,0.18),inset_0_2px_0_rgba(255,255,255,0.95)] px-6 sm:px-8 lg:px-10 py-6 sm:py-8 text-[#0F172A] dark:text-white flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5 sm:gap-6 min-w-0 flex-1">
-            <div className="w-28 h-28 sm:w-36 sm:h-36 lg:w-44 lg:h-44 rounded-[26px] bg-white border-[3px] border-[#1E3A8A] shadow-[0_6px_0_#1E3A8A,0_12px_22px_rgba(30,58,138,0.2)] flex items-center justify-center overflow-hidden p-2 shrink-0">
-              <img
-                src={resolveBrandLogo(businessDetails.logo)}
-                alt={storeTitle}
-                className="w-full h-full object-contain"
+        <section className="relative overflow-hidden rounded-[20px] sm:rounded-[26px] lg:rounded-[28px] bg-gradient-to-b from-white via-[#EFF6FF] to-[#DBEAFE] dark:from-[#102438] dark:to-[#0c1a2a] border-[3px] sm:border-[4px] border-b-[6px] sm:border-b-[9px] border-[#1E3A8A] dark:border-[#38BDF8] shadow-[0_6px_0_#0F172A,0_14px_26px_rgba(15,23,42,0.16),inset_0_2px_0_rgba(255,255,255,0.95)] px-3.5 sm:px-5 md:px-5 lg:px-7 xl:px-9 py-3.5 sm:py-5 md:py-5 lg:py-6 xl:py-7 text-[#0F172A] dark:text-white flex flex-col xl:flex-row items-start xl:items-center justify-between gap-3.5 sm:gap-4 xl:gap-6 w-full min-w-0">
+          <div className="flex flex-row items-center gap-3 sm:gap-4 md:gap-4 lg:gap-5 xl:gap-6 min-w-0 flex-1 w-full">
+            <div
+              className={cn(
+                'w-14 h-14 sm:w-20 sm:h-20 md:w-[72px] md:h-[72px] lg:w-24 lg:h-24 xl:w-28 xl:h-28 2xl:w-32 2xl:h-32 rounded-2xl sm:rounded-[20px] lg:rounded-[24px] bg-white border-[2px] sm:border-[3px] border-[#1E3A8A] shadow-[0_4px_0_#1E3A8A,0_10px_18px_rgba(30,58,138,0.18)] flex items-center justify-center overflow-hidden shrink-0',
+                vendorBrand.imageSrc ? 'p-1.5 sm:p-2' : 'p-0'
+              )}
+            >
+              <VendorLogoMark
+                brand={vendorBrand}
+                initialsClassName="text-xl sm:text-3xl md:text-2xl lg:text-3xl xl:text-4xl"
               />
             </div>
-            <div className="min-w-0 text-left space-y-3 flex-1">
-              <h2 className="text-2xl sm:text-4xl lg:text-[42px] font-black uppercase tracking-tight leading-[1.08] break-words bg-gradient-to-r from-[#0F172A] via-[#1D4ED8] to-[#7C3AED] dark:from-white dark:via-[#7DD3FC] dark:to-[#FDE047] bg-clip-text text-transparent drop-shadow-[0_2px_0_rgba(15,23,42,0.12)]">
+            <div className="min-w-0 text-left space-y-1.5 sm:space-y-2 flex-1">
+              <h2 className="text-[clamp(0.95rem,3.6vw,1.15rem)] sm:text-xl md:text-[clamp(1.05rem,2.4vw,1.35rem)] lg:text-2xl xl:text-[28px] 2xl:text-[34px] font-black uppercase tracking-tight leading-[1.18] pb-0.5 pr-1 break-words [overflow-wrap:anywhere] [text-wrap:balance] bg-gradient-to-r from-[#0F172A] via-[#1D4ED8] to-[#7C3AED] dark:from-white dark:via-[#7DD3FC] dark:to-[#FDE047] bg-clip-text text-transparent drop-shadow-[0_2px_0_rgba(15,23,42,0.12)]">
                 {storeTitle}&apos;S STORE
               </h2>
 
-              <div className="flex flex-wrap items-center gap-2.5">
-                <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] text-white border border-[#1E3A8A] shadow-[0_3px_0_#1E3A8A]">
-                  <CheckCircle2 className="w-4 h-4 text-[#FACC15] stroke-[2.8]" />
-                  <span className="text-xs sm:text-[13px] font-black uppercase tracking-[0.12em] text-white">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <div className="inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] text-white border border-[#1E3A8A] shadow-[0_2px_0_#1E3A8A]">
+                  <CheckCircle2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#FACC15] stroke-[2.8] shrink-0" />
+                  <span className="text-[9.5px] sm:text-[11px] lg:text-xs font-black uppercase tracking-[0.07em] sm:tracking-[0.1em] text-white whitespace-nowrap">
                     LIVE &amp; ACTIVE
                   </span>
                 </div>
@@ -581,13 +607,13 @@ export default function IntroScreen() {
                   <button
                     type="button"
                     onClick={() => setHomeScreen('PRO version')}
-                    className="inline-flex flex-wrap items-center gap-2 px-4 py-1.5 rounded-full bg-gradient-to-r from-[#047857] via-[#059669] to-[#10B981] hover:brightness-105 text-white border-2 border-[#064E3B] shadow-[0_3px_0_#064E3B] active:translate-y-[2px] active:shadow-none transition-all text-left"
+                    className="inline-flex flex-wrap items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full bg-gradient-to-r from-[#047857] via-[#059669] to-[#10B981] hover:brightness-105 text-white border border-[#064E3B] sm:border-2 shadow-[0_2px_0_#064E3B] active:translate-y-[2px] active:shadow-none transition-all text-left max-w-full"
                   >
-                    <Crown className="w-4 h-4 text-[#FDE047] stroke-[2.8] shrink-0" />
-                    <span className="text-xs sm:text-[13px] font-black uppercase tracking-[0.08em] text-white">
+                    <Crown className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#FDE047] stroke-[2.8] shrink-0" />
+                    <span className="text-[9.5px] sm:text-[11px] lg:text-xs font-black uppercase tracking-[0.05em] text-white">
                       {activeSubscriptionInfo.durationBadge}
                     </span>
-                    <span className="px-2 py-0.5 rounded-full bg-black/20 text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-[#FEF08A]">
+                    <span className="px-1.5 py-0.5 rounded-full bg-black/20 text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-[#FEF08A]">
                       {activeSubscriptionInfo.planName}
                     </span>
                   </button>
@@ -597,10 +623,10 @@ export default function IntroScreen() {
                   <button
                     type="button"
                     onClick={() => setHomeScreen('PRO version')}
-                    className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-gradient-to-r from-[#DC2626] to-[#E11D48] hover:brightness-105 text-white border-2 border-[#881337] shadow-[0_3px_0_#881337] active:translate-y-[2px] active:shadow-none transition-all"
+                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full bg-gradient-to-r from-[#DC2626] to-[#E11D48] hover:brightness-105 text-white border border-[#881337] sm:border-2 shadow-[0_2px_0_#881337] active:translate-y-[2px] active:shadow-none transition-all max-w-full"
                   >
-                    <Crown className="w-4 h-4 text-[#FDE047] stroke-[2.8] shrink-0" />
-                    <span className="text-xs sm:text-[13px] font-black uppercase tracking-[0.08em]">
+                    <Crown className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#FDE047] stroke-[2.8] shrink-0" />
+                    <span className="text-[9.5px] sm:text-[11px] lg:text-xs font-black uppercase tracking-[0.05em]">
                       SUBSCRIPTION EXPIRED • RENEW
                     </span>
                   </button>
@@ -608,9 +634,9 @@ export default function IntroScreen() {
               </div>
 
               {activeSubscriptionInfo?.isActive && activeSubscriptionInfo.validUntil && (
-                <div className="inline-flex flex-wrap items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[#ECFDF5] dark:bg-emerald-950/60 border-2 border-[#10B981] text-[#065F46] dark:text-emerald-200 shadow-sm">
-                  <ShieldCheck className="w-4 h-4 text-[#059669] dark:text-emerald-300 shrink-0 stroke-[2.6]" />
-                  <span className="text-xs sm:text-[13px] font-black uppercase tracking-wide">
+                <div className="inline-flex flex-wrap items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg sm:rounded-xl bg-[#ECFDF5] dark:bg-emerald-950/60 border border-[#10B981] sm:border-2 text-[#065F46] dark:text-emerald-200 shadow-sm max-w-full">
+                  <ShieldCheck className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#059669] dark:text-emerald-300 shrink-0 stroke-[2.6]" />
+                  <span className="text-[9.5px] sm:text-[11px] font-black uppercase tracking-wide break-words">
                     ACTIVE SUBSCRIPTION • VALID TILL {activeSubscriptionInfo.validUntil.toUpperCase()}
                     {activeSubscriptionInfo.daysLeft > 0
                       ? ` (${activeSubscriptionInfo.daysLeft} DAYS LEFT)`
@@ -621,41 +647,41 @@ export default function IntroScreen() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto justify-start lg:justify-end shrink-0">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full xl:w-auto justify-start xl:justify-end shrink-0">
             <button
               type="button"
               onClick={() => setHomeScreen('Special Design AI Agent')}
-              className="h-12 px-5 sm:px-6 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] hover:brightness-105 border-2 border-[#1E3A8A] shadow-[0_4px_0_#1E3A8A] active:translate-y-[3px] active:shadow-none text-white font-black uppercase text-xs sm:text-sm tracking-wider transition-all inline-flex items-center gap-2 whitespace-nowrap"
+              className="h-9 sm:h-10 lg:h-11 px-3.5 sm:px-4 lg:px-5 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] hover:brightness-105 border-2 border-[#1E3A8A] shadow-[0_3px_0_#1E3A8A] active:translate-y-[2px] active:shadow-none text-white font-black uppercase text-[10.5px] sm:text-xs tracking-wider transition-all inline-flex items-center gap-1.5 whitespace-nowrap"
             >
-              <Bot className="w-4 h-4 stroke-[2.8] text-[#FACC15]" /> AI AGENT
+              <Bot className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.8] text-[#FACC15]" /> AI AGENT
             </button>
             <button
               type="button"
               onClick={() => setHomeScreen('My Catalogue')}
-              className="h-12 px-5 sm:px-6 rounded-full bg-white hover:bg-[#EFF6FF] border-2 border-[#2563EB] shadow-[0_4px_0_#1E3A8A] active:translate-y-[3px] active:shadow-none text-[#0F172A] font-black uppercase text-xs sm:text-sm tracking-wider transition-all whitespace-nowrap"
+              className="h-9 sm:h-10 lg:h-11 px-3.5 sm:px-4 lg:px-5 rounded-full bg-white hover:bg-[#EFF6FF] border-2 border-[#2563EB] shadow-[0_3px_0_#1E3A8A] active:translate-y-[2px] active:shadow-none text-[#0F172A] font-black uppercase text-[10.5px] sm:text-xs tracking-wider transition-all whitespace-nowrap"
             >
               VIEW MY STORE
             </button>
             <button
               type="button"
               onClick={() => setHomeScreen('Bill Book')}
-              className="h-12 px-5 sm:px-6 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] hover:brightness-105 border-2 border-[#1E3A8A] shadow-[0_4px_0_#1E3A8A] active:translate-y-[3px] active:shadow-none text-white font-black uppercase text-xs sm:text-sm tracking-wider transition-all inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="h-9 sm:h-10 lg:h-11 px-3.5 sm:px-4 lg:px-5 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] hover:brightness-105 border-2 border-[#1E3A8A] shadow-[0_3px_0_#1E3A8A] active:translate-y-[2px] active:shadow-none text-white font-black uppercase text-[10.5px] sm:text-xs tracking-wider transition-all inline-flex items-center gap-1 whitespace-nowrap"
             >
-              <Plus className="w-4 h-4 stroke-[3] text-[#FACC15]" /> NEW BILL
+              <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[3] text-[#FACC15]" /> NEW BILL
             </button>
           </div>
         </section>
 
         {/* 2. WELCOME HEADING */}
-        <section className="flex flex-col md:flex-row md:items-center justify-between gap-4 pt-1">
-          <div className="text-left space-y-1">
-            <h1 className="text-2xl sm:text-3xl font-black italic uppercase tracking-tight leading-tight drop-shadow-[0_2px_0_rgba(15,23,42,0.1)]">
+        <section className="flex flex-col md:flex-row md:items-center justify-between gap-2 sm:gap-4 pt-0.5 min-w-0">
+          <div className="text-left space-y-1 min-w-0 w-full">
+            <h1 className="text-[clamp(1.05rem,4vw,1.35rem)] sm:text-2xl md:text-xl lg:text-2xl xl:text-3xl font-black italic uppercase tracking-tight leading-[1.18] break-words [overflow-wrap:anywhere] [text-wrap:balance] pr-1 drop-shadow-[0_2px_0_rgba(15,23,42,0.1)]">
               <span className="text-[#0284C7]">WELCOME</span>{' '}
               <span className="text-[#9333EA]">BACK,</span>{' '}
               <span className="text-[#F97316]">{storeTitle}</span>
             </h1>
-            <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[0.14em] text-[#0F172A]/80 dark:text-slate-300">
-              <Sparkles className="w-4 h-4 text-[#EC4899]" />
+            <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] font-black uppercase tracking-[0.12em] sm:tracking-[0.14em] text-[#0F172A]/80 dark:text-slate-300">
+              <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#EC4899] shrink-0" />
               <span>BUSINESS ANALYTICS OVERVIEW</span>
             </div>
           </div>
@@ -687,84 +713,128 @@ export default function IntroScreen() {
           </section>
         )}
 
-        {/* 5. ALL FEATURES 3D PATTI GRID */}
-        <section className="space-y-4 pt-1">
-          <div className="flex items-center justify-between gap-2 text-left pt-2">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] shadow-[0_3px_0_#1E3A8A] flex items-center justify-center">
-                <LayoutGrid className="w-4 h-4 text-[#FACC15]" />
+        {/* 5. ALL FEATURES COMPACT SLIDER + VIEW MORE GRID */}
+        <section className="space-y-2.5 sm:space-y-3.5 pt-0.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-left pt-1">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gradient-to-br from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] shadow-[0_2px_0_#1E3A8A] sm:shadow-[0_3px_0_#1E3A8A] flex items-center justify-center shrink-0">
+                <LayoutGrid className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#FACC15]" />
               </div>
-              <h3 className="text-base sm:text-lg font-black italic uppercase tracking-wide drop-shadow-[0_1px_0_rgba(15,23,42,0.1)]">
+              <h3 className="text-sm sm:text-base lg:text-lg font-black italic uppercase tracking-wide truncate drop-shadow-[0_1px_0_rgba(15,23,42,0.1)]">
                 <span className="text-[#0284C7]">ALL</span>{' '}
-                <span className="text-[#9333EA]">FEATURES &amp;</span>{' '}
-                <span className="text-[#F97316]">QUICK LINKS</span>
+                <span className="text-[#9333EA]">FEATURES</span>{' '}
+                <span className="hidden sm:inline text-[#F97316]">&amp; QUICK LINKS</span>
               </h3>
+              <span className="px-2 py-0.5 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] text-white text-[9.5px] sm:text-[10.5px] font-black uppercase tracking-wider shrink-0">
+                {quickLinks.length}
+              </span>
             </div>
-            <span className="px-3.5 py-1 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] text-white shadow-[0_4px_0_#1E3A8A] text-[11px] font-black uppercase tracking-wider">
-              {quickLinks.length} FEATURES
-            </span>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {!featuresExpanded && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => slideFeatures(-1)}
+                    aria-label="Scroll features left"
+                    className="h-7 w-7 sm:h-8 sm:w-8 rounded-full bg-white dark:bg-[#1e293b] border-2 border-[#2563EB] text-[#2563EB] dark:text-sky-300 flex items-center justify-center shadow-[0_2px_0_#1E3A8A] active:translate-y-[1px] active:shadow-none cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4 stroke-[2.8]" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => slideFeatures(1)}
+                    aria-label="Scroll features right"
+                    className="h-7 w-7 sm:h-8 sm:w-8 rounded-full bg-white dark:bg-[#1e293b] border-2 border-[#2563EB] text-[#2563EB] dark:text-sky-300 flex items-center justify-center shadow-[0_2px_0_#1E3A8A] active:translate-y-[1px] active:shadow-none cursor-pointer"
+                  >
+                    <ChevronRight className="w-4 h-4 stroke-[2.8]" />
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => setFeaturesExpanded((v) => !v)}
+                className="h-7 sm:h-8 px-3 rounded-full bg-gradient-to-r from-[#1D4ED8] via-[#7C3AED] to-[#EC4899] text-white shadow-[0_2px_0_#1E3A8A] sm:shadow-[0_3px_0_#1E3A8A] active:translate-y-[1px] active:shadow-none text-[10px] sm:text-[11px] font-black uppercase tracking-wider inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              >
+                <span>{featuresExpanded ? 'Slider View' : 'View More'}</span>
+                {featuresExpanded ? (
+                  <ChevronUp className="w-3.5 h-3.5 stroke-[2.8]" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5 stroke-[2.8]" />
+                )}
+              </button>
+            </div>
           </div>
 
-          <div className="rounded-[30px] bg-gradient-to-b from-[#F1F5F9] via-[#E8EEF5] to-[#DFE7F0] dark:from-[#1f2937] dark:via-[#162032] dark:to-[#0f172a] border-[4px] border-b-[8px] border-[#94A3B8] border-b-[#64748B] dark:border-[#38BDF8] shadow-[0_8px_0_#94A3B8,0_18px_32px_rgba(15,23,42,0.14),inset_0_2px_0_rgba(255,255,255,0.95)] p-4 sm:p-6 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-5">
-            {quickLinks.map((tile) => {
-              const Icon = tile.icon;
-              const shade = QUICK_LINK_CATEGORY_THEMES[tile.category];
-              return (
-                <button
-                  key={tile.target}
-                  type="button"
-                  onClick={() => setHomeScreen(tile.target)}
-                  className={cn(
-                    'group relative overflow-hidden aspect-square w-full rounded-[24px] border-[3px] border-b-[7px] p-3.5 sm:p-4 flex flex-col items-center justify-between text-center transition-all duration-150 hover:-translate-y-1.5 active:translate-y-[4px] active:shadow-none',
-                    shade.cardBg
-                  )}
-                >
-                  {/* Soft silky glossy 3D sheen */}
-                  <div className="pointer-events-none absolute inset-x-2 top-1.5 h-[38%] rounded-t-[18px] bg-gradient-to-b from-white/75 via-white/30 to-transparent" />
-
-                  {/* Soft category pill indicator */}
-                  <span
+          <div className="rounded-[20px] sm:rounded-[26px] bg-gradient-to-b from-[#F1F5F9] via-[#E8EEF5] to-[#DFE7F0] dark:from-[#1f2937] dark:via-[#162032] dark:to-[#0f172a] border-[3px] sm:border-[4px] border-b-[5px] sm:border-b-[7px] border-[#94A3B8] border-b-[#64748B] dark:border-[#38BDF8] shadow-[0_4px_0_#94A3B8,0_10px_20px_rgba(15,23,42,0.12),inset_0_2px_0_rgba(255,255,255,0.95)] p-2.5 sm:p-4">
+            <div
+              ref={featuresSliderRef}
+              className={cn(
+                featuresExpanded
+                  ? 'grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 gap-2 sm:gap-2.5 lg:gap-3'
+                  : 'grid grid-flow-col grid-rows-2 auto-cols-[106px] sm:auto-cols-[126px] lg:auto-cols-[142px] gap-2 sm:gap-3 overflow-x-auto snap-x snap-mandatory pb-1.5 no-scrollbar'
+              )}
+            >
+              {quickLinks.map((tile) => {
+                const Icon = tile.icon;
+                const shade = QUICK_LINK_CATEGORY_THEMES[tile.category];
+                return (
+                  <button
+                    key={tile.target}
+                    type="button"
+                    onClick={() => setHomeScreen(tile.target)}
                     className={cn(
-                      'relative z-10 px-2.5 py-0.5 rounded-full border text-[8.5px] font-black uppercase tracking-[0.14em] shadow-sm shrink-0',
-                      shade.tagBg
+                      'group relative overflow-hidden snap-start w-full rounded-[16px] sm:rounded-[20px] border-2 border-b-[4px] sm:border-b-[5px] p-2 sm:p-2.5 lg:p-3 min-h-[96px] sm:min-h-[112px] lg:min-h-[122px] flex flex-col items-center justify-center gap-1.5 sm:gap-2 text-center transition-all duration-150 hover:-translate-y-0.5 active:translate-y-[2px] active:shadow-none cursor-pointer',
+                      shade.cardBg
                     )}
                   >
-                    {shade.tag}
-                  </span>
+                    {/* Soft silky glossy 3D sheen */}
+                    <div className="pointer-events-none absolute inset-x-1.5 top-1 h-[36%] rounded-t-[12px] bg-gradient-to-b from-white/75 via-white/30 to-transparent" />
 
-                  {/* Centered 3D raised smooth pastel icon emblem */}
-                  <div
-                    className={cn(
-                      'relative z-10 w-16 h-16 sm:w-20 sm:h-20 rounded-[20px] border-2 flex items-center justify-center shrink-0 group-hover:scale-105 group-hover:-translate-y-0.5 transition-transform duration-150',
-                      shade.iconPedestalBg
-                    )}
-                  >
-                    <div className="pointer-events-none absolute inset-x-1.5 top-1 h-[44%] rounded-t-[14px] bg-gradient-to-b from-white/80 to-transparent" />
-                    <Icon className={cn('relative z-10 w-8 h-8 sm:w-10 sm:h-10 stroke-[2.25]', shade.iconColor)} />
-                  </div>
-
-                  {/* Crisp Category-Toned Title + Soft Purpose Pill */}
-                  <div className="relative z-10 w-full space-y-1.5 min-w-0">
-                    <span className={cn('block text-[12.5px] sm:text-[14px] font-black uppercase tracking-[0.03em] leading-tight line-clamp-2', shade.titleColor)}>
-                      {tile.label}
-                    </span>
-                    <span
+                    {/* Compact 3D raised icon emblem */}
+                    <div
                       className={cn(
-                        'inline-block max-w-full truncate px-2.5 py-0.5 rounded-full border text-[9.5px] sm:text-[10px] font-extrabold uppercase tracking-wider shadow-sm',
-                        shade.purposeBg
+                        'relative z-10 w-10 h-10 sm:w-12 sm:h-12 lg:w-13 lg:h-13 rounded-[13px] sm:rounded-[16px] border-2 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-150',
+                        shade.iconPedestalBg
                       )}
                     >
-                      {tile.purpose}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
+                      <div className="pointer-events-none absolute inset-x-1 top-0.5 h-[42%] rounded-t-[10px] bg-gradient-to-b from-white/80 to-transparent" />
+                      <Icon className={cn('relative z-10 w-5 h-5 sm:w-6 sm:h-6 stroke-[2.3]', shade.iconColor)} />
+                    </div>
+
+                    {/* Crisp Compact Title + Purpose on larger screens */}
+                    <div className="relative z-10 w-full space-y-0.5 min-w-0">
+                      <span
+                        className={cn(
+                          'block text-[10px] sm:text-[11px] lg:text-[12px] font-black uppercase tracking-[0.02em] leading-[1.18] line-clamp-2',
+                          shade.titleColor
+                        )}
+                      >
+                        {tile.label}
+                      </span>
+                      <span
+                        className={cn(
+                          'hidden sm:inline-block max-w-full truncate px-1.5 py-0.5 rounded-full border text-[8.5px] font-extrabold uppercase tracking-wider',
+                          shade.purposeBg
+                        )}
+                      >
+                        {tile.purpose}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            {!featuresExpanded && (
+              <p className="text-[9.5px] sm:text-[10px] font-bold text-slate-500 dark:text-slate-400 text-center pt-1 sm:hidden">
+                ← Side swipe karein ya &ldquo;View More&rdquo; dabayein →
+              </p>
+            )}
           </div>
         </section>
 
         {/* 6. 5 BOLD 3D KPI BOXES ON A 3D PATTI */}
-        <section className="rounded-[28px] bg-gradient-to-b from-white via-[#F1F5F9] to-[#E2E8F0] dark:from-[#1e293b] dark:to-[#0f172a] border-[4px] border-b-[8px] border-[#0F172A] dark:border-[#38BDF8] shadow-[0_8px_0_#0F172A,0_16px_28px_rgba(15,23,42,0.2),inset_0_3px_0_rgba(255,255,255,0.95)] p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <section className="rounded-[22px] sm:rounded-[28px] bg-gradient-to-b from-white via-[#F1F5F9] to-[#E2E8F0] dark:from-[#1e293b] dark:to-[#0f172a] border-[3px] sm:border-[4px] border-b-[6px] sm:border-b-[8px] border-[#0F172A] dark:border-[#38BDF8] shadow-[0_6px_0_#0F172A,0_12px_22px_rgba(15,23,42,0.18),inset_0_2px_0_rgba(255,255,255,0.95)] p-2.5 sm:p-5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-4">
           {kpiCards.map((card) => {
             const Icon = card.icon;
             return (
@@ -773,26 +843,26 @@ export default function IntroScreen() {
                 type="button"
                 onClick={() => setHomeScreen(card.target)}
                 className={cn(
-                  'relative overflow-hidden rounded-[22px] border-[3px] border-b-[7px] p-5 text-left text-[#0F172A] dark:text-white hover:-translate-y-1.5 active:translate-y-[4px] active:shadow-none transition-all flex flex-col justify-between min-h-[148px]',
+                  'relative overflow-hidden rounded-[18px] sm:rounded-[22px] border-2 sm:border-[3px] border-b-[5px] sm:border-b-[7px] p-3 sm:p-5 text-left text-[#0F172A] dark:text-white hover:-translate-y-1 active:translate-y-[3px] active:shadow-none transition-all flex flex-col justify-between min-h-[104px] sm:min-h-[140px]',
                   card.gradient
                 )}
               >
-                <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start justify-between gap-1.5 sm:gap-2">
                   <div className="min-w-0">
-                    <p className="text-[11px] font-black uppercase tracking-[0.08em] text-[#0F172A]/75 dark:text-slate-300">
+                    <p className="text-[9.5px] sm:text-[11px] font-black uppercase tracking-[0.06em] sm:tracking-[0.08em] text-[#0F172A]/75 dark:text-slate-300 truncate">
                       {card.label}
                     </p>
-                    <p className="text-2xl sm:text-[26px] font-black font-mono tabular-nums tracking-tight mt-1.5 leading-none truncate text-[#0F172A] dark:text-white">
+                    <p className="text-lg sm:text-2xl lg:text-[26px] font-black font-mono tabular-nums tracking-tight mt-1 leading-none truncate text-[#0F172A] dark:text-white">
                       {card.value}
                     </p>
                   </div>
-                  <div className={cn('w-9 h-9 rounded-full border-2 shadow-[0_3px_0_#1E3A8A] flex items-center justify-center shrink-0', card.iconBg)}>
-                    <Icon className="w-4 h-4 stroke-[2.5]" />
+                  <div className={cn('w-7 h-7 sm:w-9 sm:h-9 rounded-full border-2 shadow-[0_2px_0_#1E3A8A] flex items-center justify-center shrink-0', card.iconBg)}>
+                    <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.5]" />
                   </div>
                 </div>
 
-                <div className="pt-4">
-                  <span className={cn('inline-block px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider shadow-[0_2px_0_#1E3A8A]', card.badgeBg)}>
+                <div className="pt-2 sm:pt-4">
+                  <span className={cn('inline-block px-2 sm:px-3 py-0.5 sm:py-1 rounded-full text-[9px] sm:text-[10px] font-black uppercase tracking-wider shadow-[0_2px_0_#1E3A8A]', card.badgeBg)}>
                     {card.sub}
                   </span>
                 </div>
@@ -1033,7 +1103,9 @@ export default function IntroScreen() {
         <footer className="pt-6 pb-4 border-t-2 border-[#2563EB]/15 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3">
             <span className="text-[11px] font-black uppercase tracking-wider text-[#0F172A]/70 dark:text-slate-400">
-              {storeTitle} · POWERED BY DIGITAL MY BUSINESS © 2026
+              {vendorBrand.hasVendorProfile
+                ? `${storeTitle} © 2026`
+                : `${storeTitle} · POWERED BY DIGITAL MY BUSINESS © 2026`}
             </span>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-4 text-[11px] font-black uppercase tracking-wider text-[#0F172A]/70 dark:text-slate-400">

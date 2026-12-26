@@ -556,6 +556,7 @@ export function verifyVendorFeedApiKey(req: NextRequest): {
   const provided = (
     req.headers.get('x-api-key') ||
     req.headers.get('x-vendor-api-key') ||
+    req.headers.get('x-dukaango-secret') ||
     (bearerCandidate.startsWith('dkg_') ? bearerCandidate : '')
   ).trim();
 
@@ -568,6 +569,7 @@ export function verifyVendorFeedApiKey(req: NextRequest): {
   }
 
   const envKeys = [
+    process.env.VENDOR_SOURCE_API_KEY?.trim(),
     process.env.VENDOR_FEED_API_KEY?.trim(),
     process.env.REFERRAL_API_KEY?.trim(),
   ].filter(Boolean) as string[];
@@ -578,7 +580,8 @@ export function verifyVendorFeedApiKey(req: NextRequest): {
     return {
       ok: false,
       status: 503,
-      error: 'No Vendor Export API key configured yet. Generate a key in Admin Panel -> Vendor Export API.',
+      error:
+        'No Vendor Export API key configured yet. Add VENDOR_SOURCE_API_KEY (or VENDOR_FEED_API_KEY) in Secrets or generate a key in Admin Panel -> Vendor Export API.',
     };
   }
 

@@ -305,7 +305,35 @@ export async function downloadBrandedQrPng(params: {
   const safeFile = (params.businessName || 'catalogue').toLowerCase().replace(/[^a-z0-9]+/g, '-');
   const a = document.createElement('a');
   a.href = posterUrl;
-  a.download = `${safeFile}-live-catalogue-qr.png`;
+  a.download = `${safeFile}-live-shop-qr.png`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+export async function downloadBrandedQrJpg(params: {
+  businessName: string;
+  catalogueUrl: string;
+  displayHost: string;
+  logoSrc?: string;
+  category?: string;
+}) {
+  const posterPngUrl = await buildBrandedQrPosterDataUrl(params);
+  const img = await loadImageElement(posterPngUrl);
+  if (!img) throw new Error('Unable to render JPG QR poster');
+  const canvas = document.createElement('canvas');
+  canvas.width = img.width || 1200;
+  canvas.height = img.height || 1520;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas unavailable');
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const jpgUrl = canvas.toDataURL('image/jpeg', 0.94);
+  const safeFile = (params.businessName || 'catalogue').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const a = document.createElement('a');
+  a.href = jpgUrl;
+  a.download = `${safeFile}-live-shop-qr.jpg`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -453,6 +481,8 @@ export async function syncPublicLiveCatalogue(params: {
         images: safeImages,
         variants: safeVariants,
         isDhamakaOffer: Boolean(item.isDhamakaOffer),
+        artistId: String(item.artistId || '').slice(0, 80),
+        artistName: String(item.artistName || '').slice(0, 80),
       };
     });
 
@@ -574,6 +604,7 @@ export async function syncPublicLiveCatalogue(params: {
     customDomain: urls.customDomain,
     verifiedSubdomain: urls.subdomainSlug,
     verifiedSubdomainHost: urls.verifiedSubdomainHost,
+    shopSlug: urls.shopSlug,
     catalogueUrl: urls.catalogueUrl,
     domainStatus: urls.domainStatus,
     googlePlaceId: String(businessDetails?.googlePlaceId || '').slice(0, 120),
@@ -601,6 +632,28 @@ export async function syncPublicLiveCatalogue(params: {
     },
     catalogItems: safeCatalogItems,
     catalogueTheme: normalizeCatalogueTheme(businessDetails?.catalogueTheme),
+    artists: Array.isArray(businessDetails?.artists)
+      ? businessDetails.artists.slice(0, 24).map((a: any, i: number) => ({
+          id: String(a?.id || `artist-${i}`).slice(0, 80),
+          name: String(a?.name || '').trim().slice(0, 80),
+          role: String(a?.role || '').trim().slice(0, 80),
+          photo: pickBudgetedImage(a?.photo, 35_000),
+        })).filter((a: any) => Boolean(a.name))
+      : [],
+    artistStripPosition:
+      businessDetails?.artistStripPosition === 'top' ||
+      businessDetails?.artistStripPosition === 'middle' ||
+      businessDetails?.artistStripPosition === 'bottom'
+        ? businessDetails.artistStripPosition
+        : 'bottom',
+    artistStripTheme:
+      businessDetails?.artistStripTheme && typeof businessDetails.artistStripTheme === 'object'
+        ? businessDetails.artistStripTheme
+        : null,
+    featureVisibility:
+      businessDetails?.featureVisibility && typeof businessDetails.featureVisibility === 'object'
+        ? businessDetails.featureVisibility
+        : null,
     shareAnalytics: normalizeShareAnalytics(businessDetails?.catalogueShareAnalytics),
     isPublished: true,
     updatedAt: new Date().toISOString(),
@@ -630,6 +683,12 @@ export async function syncPublicLiveCatalogue(params: {
       googleGalleryPhotos: safeGoogleGallery
         .map((g: any) => ({ ...g, uri: keepHttpsOnly(g.uri) }))
         .filter((g: any) => Boolean(g.uri)),
+      artists: Array.isArray(cleanPayload.artists)
+        ? cleanPayload.artists.map((a: any) => ({
+            ...a,
+            photo: keepHttpsOnly(a.photo) || (String(a.photo || '').length <= 22_000 ? a.photo : ''),
+          }))
+        : [],
     });
 
   let serverSynced = false;
@@ -709,7 +768,7 @@ export function CatalogueQrShareStudio({
   const [runtimeOrigin, setRuntimeOrigin] = useState<string>('');
   const [qrPreviewUrl, setQrPreviewUrl] = useState<string>('');
   const [isGeneratingQr, setIsGeneratingQr] = useState(false);
-  const [isDownloading, setIsDownloading] = useState<'png' | 'pdf' | null>(null);
+  const [isDownloading, setIsDownloading] = useState<'png' | 'jpg' | 'pdf' | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [customDomainInput, setCustomDomainInput] = useState('');
   const [subdomainInput, setSubdomainInput] = useState('');
@@ -731,10 +790,42 @@ export function CatalogueQrShareStudio({
     () => resolveVendorCatalogueUrls(businessDetails, vendorId, runtimeOrigin),
     [businessDetails, vendorId, runtimeOrigin]
   );
-  const analytics = useMemo(
-    () => normalizeShareAnalytics(businessDetails?.catalogueShareAnalytics),
-    [businessDetails?.catalogueShareAnalytics]
-  );
+  const [liveEventsAnalytics, setLiveEventsAnalytics] = useState<Partial<CatalogueShareAnalytics> | null>(null);
+
+  useEffect(() => {
+    if (!open || !vendorId) return;
+    let active = true;
+    fetch(`/api/shop/events?vendorId=${encodeURIComponent(vendorId)}`, { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data?.ok && data.analytics) {
+          setLiveEventsAnalytics(data.analytics);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [open, vendorId]);
+
+  const analytics = useMemo(() => {
+    const base = normalizeShareAnalytics(businessDetails?.catalogueShareAnalytics);
+    const live = liveEventsAnalytics ? normalizeShareAnalytics(liveEventsAnalytics) : null;
+    if (!live) return base;
+    return {
+      totalShares: base.totalShares + live.totalShares,
+      whatsapp: base.whatsapp + live.whatsapp,
+      facebook: base.facebook + live.facebook,
+      instagram: base.instagram + live.instagram,
+      telegram: base.telegram + live.telegram,
+      twitter: base.twitter + live.twitter,
+      copy: base.copy + live.copy,
+      native: base.native + live.native,
+      qrOpens: (base.qrOpens || 0) + (live.qrOpens || 0),
+      qrDownloads: base.qrDownloads + live.qrDownloads,
+      lastSharedAt: live.lastSharedAt || base.lastSharedAt,
+    };
+  }, [businessDetails?.catalogueShareAnalytics, liveEventsAnalytics]);
   const shareLinks = useMemo(
     () =>
       buildSocialShareUrls({
@@ -904,7 +995,7 @@ export function CatalogueQrShareStudio({
     void recordShareEvent('native');
   };
 
-  const handleDownload = async (format: 'png' | 'pdf') => {
+  const handleDownload = async (format: 'png' | 'jpg' | 'pdf') => {
     setIsDownloading(format);
     try {
       const payload = {
@@ -916,6 +1007,8 @@ export function CatalogueQrShareStudio({
       };
       if (format === 'png') {
         await downloadBrandedQrPng(payload);
+      } else if (format === 'jpg') {
+        await downloadBrandedQrJpg(payload);
       } else {
         await downloadBrandedQrPdf(payload);
       }
@@ -1184,7 +1277,7 @@ export function CatalogueQrShareStudio({
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <Button
                     type="button"
                     disabled={Boolean(isDownloading)}
@@ -1192,11 +1285,25 @@ export function CatalogueQrShareStudio({
                     className="h-12 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black uppercase text-xs shadow-[0_5px_0_#065F46] active:translate-y-0.5"
                   >
                     {isDownloading === 'png' ? (
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
                     ) : (
-                      <Download className="w-4 h-4 mr-2" />
+                      <Download className="w-4 h-4 mr-1.5" />
                     )}
-                    Download QR (PNG)
+                    QR (PNG)
+                  </Button>
+
+                  <Button
+                    type="button"
+                    disabled={Boolean(isDownloading)}
+                    onClick={() => void handleDownload('jpg')}
+                    className="h-12 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black uppercase text-xs shadow-[0_5px_0_#075985] active:translate-y-0.5"
+                  >
+                    {isDownloading === 'jpg' ? (
+                      <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                    ) : (
+                      <ImageIcon className="w-4 h-4 mr-1.5" />
+                    )}
+                    QR (JPG)
                   </Button>
 
                   <Button
@@ -1206,11 +1313,11 @@ export function CatalogueQrShareStudio({
                     className="h-12 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black uppercase text-xs shadow-[0_5px_0_#92400E] active:translate-y-0.5"
                   >
                     {isDownloading === 'pdf' ? (
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
                     ) : (
-                      <FileText className="w-4 h-4 mr-2" />
+                      <FileText className="w-4 h-4 mr-1.5" />
                     )}
-                    Download Standee (PDF)
+                    Standee (PDF)
                   </Button>
                 </div>
 
@@ -1557,16 +1664,22 @@ export function CatalogueQrShareStudio({
                   Catalogue Share Analytics
                 </h4>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30">
-                    <p className="text-[10px] font-black uppercase text-emerald-300">Total Shares</p>
-                    <p className="text-2xl font-black font-mono text-white mt-0.5">
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30">
+                    <p className="text-[9px] font-black uppercase text-emerald-300">Total Shares</p>
+                    <p className="text-xl font-black font-mono text-white mt-0.5">
                       {analytics.totalShares}
                     </p>
                   </div>
-                  <div className="p-3.5 rounded-xl bg-amber-500/15 border border-amber-500/30">
-                    <p className="text-[10px] font-black uppercase text-amber-300">QR Downloads</p>
-                    <p className="text-2xl font-black font-mono text-white mt-0.5">
+                  <div className="p-3 rounded-xl bg-sky-500/15 border border-sky-500/30">
+                    <p className="text-[9px] font-black uppercase text-sky-300">QR Opens</p>
+                    <p className="text-xl font-black font-mono text-white mt-0.5">
+                      {analytics.qrOpens || 0}
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/30">
+                    <p className="text-[9px] font-black uppercase text-amber-300">QR Downloads</p>
+                    <p className="text-xl font-black font-mono text-white mt-0.5">
                       {analytics.qrDownloads}
                     </p>
                   </div>

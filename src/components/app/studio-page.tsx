@@ -63,7 +63,9 @@ import {
     Share2,
     Palette,
     Copy,
-    Check
+    Check,
+    Settings,
+    Receipt
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -76,8 +78,8 @@ import { useAppState } from '@/context/app-state-provider';
 import { Badge } from '@/components/ui/badge';
 import { ShoppingCartDialog } from '@/components/app/shopping-cart';
 import { GoogleBusinessMap } from '@/components/app/google-business-map';
-import { InstagramVideosShowcase } from '@/components/app/instagram-videos-showcase';
 import { PromoVideoSlider, getCombinedPromoVideos } from '@/components/app/promo-video-slider';
+import { ArtistPortfolioStrip } from '@/components/app/artist-portfolio-strip';
 import { MultiPosterBanner } from '@/components/app/multi-poster-banner';
 import {
     CatalogueQrShareStudio,
@@ -87,6 +89,7 @@ import {
     type ShareStudioTab,
 } from '@/components/app/catalogue-qr-share-studio';
 import { CatalogueThemeStudio } from '@/components/app/catalogue-theme-studio';
+import { LiveShopInboxDialog, useLiveShopEvents } from '@/components/app/live-shop-inbox-card';
 import { resolveCatalogueThemeStyles } from '@/lib/catalogue-themes';
 import { resolveVendorCatalogueUrls } from '@/lib/catalogue-sharing';
 import { useToast } from '@/hooks/use-toast';
@@ -108,6 +111,7 @@ import {
     readLocalCatalogItems,
     sortItemsNewestFirst,
 } from '@/lib/local-catalog-store';
+import { isLiveShopSectionVisible } from '@/lib/feature-visibility';
 
 type PolicyKey = 'termsAndConditions' | 'privacyPolicy' | 'returnPolicy';
 
@@ -134,6 +138,8 @@ export default function StudioPage() {
     
     const [searchQuery, setSearchQuery] = useState('');
     const [activeCategory, setActiveCategory] = useState('All Items');
+    const [selectedArtist, setSelectedArtist] = useState<{ id?: string; name: string; role?: string; photo?: string } | null>(null);
+    const [isReviewsModalOpen, setIsReviewsModalOpen] = useState(false);
     const [selectedItems, setSelectedItems] = useState<any[]>([]);
     const [isCartOpen, setIsCartOpen] = useState(false);
     const [isShareStudioOpen, setIsShareStudioOpen] = useState(false);
@@ -143,12 +149,47 @@ export default function StudioPage() {
     const [dhamakaIndex, setDhamakaIndex] = useState(0);
     const [isDhamakaPaused, setIsDhamakaPaused] = useState(false);
     const dhamakaSliderRef = useRef<HTMLDivElement | null>(null);
+    const categorySliderRef = useRef<HTMLDivElement | null>(null);
+    const catalogueSectionRef = useRef<HTMLElement | null>(null);
+    const categoryRowRefs = useRef<Record<string, HTMLDivElement | null>>({});
+    const scrollCategoriesBy = (direction: 'left' | 'right') => {
+        const el = categorySliderRef.current;
+        if (!el) return;
+        const delta = Math.max(200, Math.round(el.clientWidth * 0.65));
+        el.scrollBy({ left: direction === 'left' ? -delta : delta, behavior: 'smooth' });
+    };
+    const scrollCategoryRowBy = (catName: string, direction: 'left' | 'right') => {
+        const el = categoryRowRefs.current[catName];
+        if (!el) return;
+        const delta = Math.max(240, Math.round(el.clientWidth * 0.72));
+        el.scrollBy({ left: direction === 'left' ? -delta : delta, behavior: 'smooth' });
+    };
+    const openCategoryMoreView = (catName: string) => {
+        setSelectedArtist(null);
+        setActiveCategory(catName);
+        requestAnimationFrame(() => {
+            catalogueSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+    };
+    const openArtistPortfolio = (artist: { id?: string; name: string; role?: string; photo?: string }) => {
+        setSelectedArtist(artist);
+        setActiveCategory('All Items');
+        setSearchQuery('');
+        requestAnimationFrame(() => {
+            catalogueSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+    };
     const promoVideos = useMemo(() => getCombinedPromoVideos(businessDetails), [businessDetails]);
     const theme = useMemo(
         () => resolveCatalogueThemeStyles(businessDetails?.catalogueTheme),
         [businessDetails?.catalogueTheme]
     );
     const [isThemeStudioOpen, setIsThemeStudioOpen] = useState(false);
+    const [isCatalogueSettingsOpen, setIsCatalogueSettingsOpen] = useState(false);
+    const [isLiveInboxOpen, setIsLiveInboxOpen] = useState(false);
+    const [isBannerManagerModalOpen, setIsBannerManagerModalOpen] = useState(false);
+    const liveVendorId = user?.uid || currentUser?.uid || 'demo-vendor';
+    const liveShopInbox = useLiveShopEvents(liveVendorId, true);
     const [copiedHeaderLink, setCopiedHeaderLink] = useState(false);
     const [activeDetailItem, setActiveDetailItem] = useState<any | null>(null);
     const [selectedDetailImageIdx, setSelectedDetailImageIdx] = useState(0);
@@ -426,13 +467,83 @@ export default function StudioPage() {
         return Object.entries(cats).map(([name, count]) => ({ name, count: count.toString() }));
     }, [publishedItems]);
 
+    const groupedCategorySections = useMemo(() => {
+        const map = new Map<string, any[]>();
+        publishedItems.forEach((item) => {
+            const catName = String(item.category || 'General').trim() || 'General';
+            if (!map.has(catName)) map.set(catName, []);
+            map.get(catName)!.push(item);
+        });
+        return Array.from(map.entries()).map(([name, items]) => ({ name, items }));
+    }, [publishedItems]);
+
+    const itemMatchesArtist = (item: any, artist: { id?: string; name: string }) => {
+        if (!artist) return false;
+        const itemArtistId = String(item?.artistId || '').trim();
+        const itemArtistName = String(item?.artistName || '').trim().toLowerCase();
+        const targetId = String(artist.id || '').trim();
+        const targetName = String(artist.name || '').trim().toLowerCase();
+        if (targetId && itemArtistId && targetId === itemArtistId) return true;
+        if (targetName && itemArtistName && targetName === itemArtistName) return true;
+        return false;
+    };
+
+    const artistStripPosition: 'top' | 'middle' | 'bottom' =
+        businessDetails.artistStripPosition === 'top' ||
+        businessDetails.artistStripPosition === 'middle' ||
+        businessDetails.artistStripPosition === 'bottom'
+            ? businessDetails.artistStripPosition
+            : 'bottom';
+
+    const artistsWithCounts = useMemo(() => {
+        const configured = Array.isArray(businessDetails.artists) ? businessDetails.artists : [];
+        const list: Array<{ id?: string; name: string; role?: string; photo?: string; workCount: number }> = [];
+        const seenNames = new Set<string>();
+        const seenIds = new Set<string>();
+
+        configured.forEach((a: any) => {
+            const cleanName = String(a?.name || '').trim();
+            if (!cleanName) return;
+            const workCount = publishedItems.filter((it) => itemMatchesArtist(it, { id: a.id, name: cleanName })).length;
+            seenNames.add(cleanName.toLowerCase());
+            if (a.id) seenIds.add(String(a.id));
+            list.push({
+                id: a.id,
+                name: cleanName,
+                role: a.role || '',
+                photo: a.photo || '',
+                workCount,
+            });
+        });
+
+        publishedItems.forEach((it: any) => {
+            const cleanName = String(it?.artistName || '').trim();
+            if (!cleanName) return;
+            const lower = cleanName.toLowerCase();
+            if (seenNames.has(lower) || (it.artistId && seenIds.has(String(it.artistId)))) return;
+            seenNames.add(lower);
+            const workCount = publishedItems.filter((x) => itemMatchesArtist(x, { id: it.artistId, name: cleanName })).length;
+            list.push({
+                id: it.artistId || undefined,
+                name: cleanName,
+                role: 'Artist',
+                photo: '',
+                workCount,
+            });
+        });
+
+        return list;
+    }, [businessDetails.artists, publishedItems]);
+
     const filteredItems = useMemo(() => {
         return publishedItems.filter(i => {
+            const catName = String(i.category || 'General').trim() || 'General';
             const matchesSearch = (i.name || '').toLowerCase().includes(searchQuery.toLowerCase());
-            const matchesCat = activeCategory === 'All Items' || i.category === activeCategory;
-            return matchesSearch && matchesCat;
+            const matchesCat = activeCategory === 'All Items' || catName === activeCategory;
+            const matchesArtist = !selectedArtist || itemMatchesArtist(i, selectedArtist);
+            return matchesSearch && matchesCat && matchesArtist;
         });
-    }, [publishedItems, searchQuery, activeCategory]);
+    }, [publishedItems, searchQuery, activeCategory, selectedArtist]);
 
     const toggleSelection = (item: any) => {
         setSelectedItems(prev => {
@@ -608,7 +719,7 @@ export default function StudioPage() {
 
     return (
         <div
-            className="min-h-full font-sans transition-colors duration-500 overflow-x-hidden text-left relative flex flex-col"
+            className="w-full min-h-full font-sans transition-colors duration-500 overflow-x-hidden text-left relative flex flex-col"
             style={{ backgroundColor: theme.pageBg, color: theme.textPrimary }}
         >
             
@@ -617,7 +728,7 @@ export default function StudioPage() {
                 className="text-white border-b-[3px] sticky top-0 z-[500] shadow-[0_10px_30px_rgba(0,0,0,0.45)] shrink-0"
                 style={{ background: theme.headerBg, borderBottomColor: theme.accent }}
             >
-                <div className="max-w-[1400px] mx-auto flex flex-wrap lg:flex-nowrap items-center justify-between px-3 sm:px-8 py-2.5 sm:py-3 gap-3">
+                <div className="w-full flex flex-wrap lg:flex-nowrap items-center justify-between px-2 sm:px-3 py-2.5 sm:py-3 gap-3">
                     {/* LEFT SIDE: CLIENT UPLOADED LOGO + TWO QR CODE OPTIONS BELOW LOGO */}
                     <div className="flex flex-col items-start gap-2 min-w-0 shrink-0">
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -642,65 +753,6 @@ export default function StudioPage() {
                                 </span>
                             </div>
                         </div>
-
-                        {/* TWO 3D QR CODE OPTIONS DIRECTLY BELOW CLIENT LOGO */}
-                        <div className="flex flex-wrap items-center gap-1.5 relative">
-                            <button
-                                type="button"
-                                onClick={() => openShareStudio('qr')}
-                                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-gradient-to-b from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-black text-[10px] sm:text-[11px] uppercase tracking-wide border border-amber-200 shadow-[0_3px_0_#92400E] active:translate-y-0.5 transition-all"
-                            >
-                                <QrCode className="w-3.5 h-3.5 shrink-0" />
-                                <span>Scan QR – Open Catalogue</span>
-                            </button>
-
-                            <div className="relative">
-                                <button
-                                    type="button"
-                                    disabled={Boolean(isQuickDownloadingQr)}
-                                    onClick={() => setIsQrDownloadMenuOpen((prev) => !prev)}
-                                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-gradient-to-b from-emerald-400 to-emerald-600 hover:from-emerald-300 hover:to-emerald-500 text-slate-950 font-black text-[10px] sm:text-[11px] uppercase tracking-wide border border-emerald-200 shadow-[0_3px_0_#065F46] active:translate-y-0.5 transition-all"
-                                >
-                                    {isQuickDownloadingQr ? (
-                                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                                    ) : (
-                                        <Download className="w-3.5 h-3.5 shrink-0" />
-                                    )}
-                                    <span>Download QR Code</span>
-                                    <ChevronDown className="w-3 h-3 shrink-0" />
-                                </button>
-
-                                {isQrDownloadMenuOpen && (
-                                    <div className="absolute left-0 top-full mt-2 w-52 rounded-xl bg-[#0f172a] border-2 border-amber-500/80 shadow-2xl p-1.5 z-[600] space-y-1">
-                                        <button
-                                            type="button"
-                                            onClick={() => void handleQuickQrDownload('png')}
-                                            className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left text-xs font-bold text-white hover:bg-emerald-500/20 hover:text-emerald-300 transition-colors"
-                                        >
-                                            <Download className="w-3.5 h-3.5 text-emerald-400" />
-                                            Download QR (PNG)
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => void handleQuickQrDownload('pdf')}
-                                            className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left text-xs font-bold text-white hover:bg-amber-500/20 hover:text-amber-300 transition-colors"
-                                        >
-                                            <FileText className="w-3.5 h-3.5 text-amber-400" />
-                                            Download QR Standee (PDF)
-                                        </button>
-                                        <div className="border-t border-white/10 my-1" />
-                                        <button
-                                            type="button"
-                                            onClick={() => openShareStudio('domain')}
-                                            className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left text-xs font-bold text-sky-300 hover:bg-sky-500/20 transition-colors"
-                                        >
-                                            <Globe className="w-3.5 h-3.5 text-sky-400" />
-                                            Custom Domain &amp; Thumbnail
-                                        </button>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
                     </div>
 
                     {/* CENTER SEARCH BAR */}
@@ -714,57 +766,44 @@ export default function StudioPage() {
                         />
                     </div>
 
-                    {/* RIGHT ACTIONS: DESIGN & THEME STUDIO + 3D SHARE CATALOGUE + CART + AVATAR */}
+                    {/* RIGHT ACTIONS: SMART CART (HIDDEN WHEN EMPTY) + LIVE INBOX + AVATAR + SINGLE CORNER SETTINGS BUTTON */}
                     <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-                        <button
-                            type="button"
-                            onClick={() => setIsThemeStudioOpen(true)}
-                            title="Change Catalogue Design, Color Tone & Theme"
-                            className="inline-flex items-center gap-1.5 h-10 sm:h-11 px-3 sm:px-4 rounded-xl font-black uppercase text-[10px] sm:text-xs border transition-all active:translate-y-0.5"
-                            style={{
-                                backgroundColor: theme.accent,
-                                color: theme.onAccentText,
-                                borderColor: theme.accentLight,
-                                boxShadow: `0 4px 0 ${theme.accentDark}`,
-                            }}
+                        {cart.length > 0 && (
+                            <Button variant="ghost" size="icon" className="relative h-10 w-10 sm:h-11 sm:w-11 rounded-xl bg-white/5 border-2 border-white/15 hover:bg-white/10" onClick={() => setIsCartOpen(true)} aria-label="Open Cart">
+                                <ShoppingCart className="w-5 h-5 sm:w-6 sm:h-6 text-[#FF8C00]" />
+                                <span className="absolute -top-1 -right-1 h-5 w-5 bg-red-600 rounded-full text-[9px] font-black flex items-center justify-center border-2 border-[#161b22]">{cart.length}</span>
+                            </Button>
+                        )}
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            className="relative h-10 w-10 sm:h-11 sm:w-11 rounded-xl bg-white/5 border-2 border-white/15 hover:bg-white/10"
+                            onClick={() => setIsLiveInboxOpen(true)}
+                            aria-label="Live Shop Orders and Bookings"
+                            title="Live Shop Orders, Bookings & Analytics"
                         >
-                            <Palette className="w-4 h-4 shrink-0" />
-                            <span className="hidden sm:inline">Design &amp; Theme</span>
-                            <span className="sm:hidden">Theme</span>
-                        </button>
-
-                        <button
-                            type="button"
-                            onClick={() => void handleQuickCopyLink()}
-                            title="Copy Live Catalogue Link"
-                            className="inline-flex items-center gap-1.5 h-10 sm:h-11 px-3 sm:px-3.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-black uppercase text-[10px] sm:text-xs border border-white/25 transition-all active:translate-y-0.5"
-                        >
-                            {copiedHeaderLink ? (
-                                <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                            ) : (
-                                <Copy className="w-4 h-4 text-amber-300 shrink-0" />
+                            <Bell className="w-5 h-5 text-emerald-400" />
+                            {liveShopInbox.pendingCount > 0 && (
+                                <span className="absolute -top-1 -right-1 h-5 min-w-5 px-1 bg-emerald-500 text-slate-950 rounded-full text-[9px] font-black flex items-center justify-center border-2 border-[#161b22]">
+                                    {liveShopInbox.pendingCount}
+                                </span>
                             )}
-                            <span className="hidden md:inline">{copiedHeaderLink ? 'Copied!' : 'Copy Link'}</span>
-                        </button>
-
-                        <button
-                            type="button"
-                            onClick={() => openShareStudio('share')}
-                            className="inline-flex items-center gap-1.5 h-10 sm:h-11 px-3.5 sm:px-5 rounded-xl bg-gradient-to-b from-blue-500 to-blue-700 hover:from-blue-400 hover:to-blue-600 text-white font-black uppercase text-[11px] sm:text-xs border border-blue-300/60 shadow-[0_4px_0_#1E3A8A] active:translate-y-0.5 transition-all"
-                        >
-                            <Share2 className="w-4 h-4 shrink-0" />
-                            <span>Share Catalogue</span>
-                        </button>
-
-                        <Button variant="ghost" size="icon" className="relative h-10 w-10 sm:h-11 sm:w-11 rounded-xl bg-white/5 border-2 border-white/15 hover:bg-white/10" onClick={() => setIsCartOpen(true)}>
-                            <ShoppingCart className="w-5 h-5 sm:w-6 sm:h-6 text-[#FF8C00]" />
-                            {cart.length > 0 && <span className="absolute -top-1 -right-1 h-5 w-5 bg-red-600 rounded-full text-[9px] font-black flex items-center justify-center border-2 border-[#161b22]">{cart.length}</span>}
                         </Button>
                         <div className="hidden sm:flex items-center">
                             <div className="h-10 w-10 rounded-full border-2 border-amber-400/50 bg-white/5 flex items-center justify-center overflow-hidden">
                                 {user?.photoURL ? <Image src={user.photoURL} alt="U" width={40} height={40} className="object-cover" /> : <User className="w-5 h-5 text-gray-400" />}
                             </div>
                         </div>
+                        <button
+                            type="button"
+                            onClick={() => setIsCatalogueSettingsOpen(true)}
+                            aria-label="Catalogue Settings"
+                            title="Catalogue Settings"
+                            className="inline-flex items-center gap-1.5 h-10 sm:h-11 px-3 sm:px-4 rounded-xl bg-gradient-to-b from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-black uppercase text-[11px] sm:text-xs border-2 border-amber-200 shadow-[0_4px_0_#92400E] active:translate-y-0.5 transition-all cursor-pointer"
+                        >
+                            <Settings className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
+                            <span className="hidden sm:inline">Settings</span>
+                        </button>
                     </div>
                 </div>
             </header>
@@ -776,17 +815,19 @@ export default function StudioPage() {
                         className="w-full border-b shadow-sm transition-colors duration-300"
                         style={{ backgroundColor: theme.surfaceBg, borderColor: theme.cardBorder }}
                     >
-                        {/* SLIDING MULTI-POSTER COVER BANNER WITH DIRECT UPLOAD & MANAGER */}
-                        <MultiPosterBanner onOpenSettings={() => setHomeScreen('Settings')} />
+                        {/* SLIDING MULTI-POSTER COVER BANNER (MANAGE INSIDE CORNER SETTINGS) */}
+                        {isLiveShopSectionVisible(businessDetails?.featureVisibility, 'posterBanner') && (
+                            <MultiPosterBanner showControls={false} />
+                        )}
 
                         {/* POSTER FOOTER: ADAPTS TO SELECTED DESIGN TEMPLATE & COLOR TONE */}
                         <div
-                            className="w-full px-3 sm:px-6 py-3 sm:py-4"
+                            className="w-full px-1 sm:px-2 py-2.5 sm:py-3"
                             style={{ backgroundColor: theme.pageBg }}
                         >
                             <div
                                 className={cn(
-                                    'max-w-[1400px] mx-auto relative overflow-visible transition-all duration-300',
+                                    'w-full relative overflow-visible transition-all duration-300',
                                     theme.templateMeta.identityVariant === 'classic-ribbon'
                                         ? 'rounded-2xl border-[3px] shadow-xl'
                                         : theme.templateMeta.identityVariant === 'centered-editorial'
@@ -1058,19 +1099,34 @@ export default function StudioPage() {
                                                                 {rawWhatsapp}
                                                             </span>
                                                         </a>
-                                                    ) : (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => setHomeScreen('Settings')}
-                                                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border text-xs font-black transition-colors"
-                                                            style={{
-                                                                borderColor: theme.accent,
-                                                                color: theme.textPrimary,
-                                                            }}
+                                                    ) : null}
+
+                                                    {/* BIG BOLD SHARE WEBSITE & QR CODE BUTTONS (SOCIAL MEDIA SHARING) */}
+                                                    {isLiveShopSectionVisible(businessDetails?.featureVisibility, 'shareAndQrBar') && (
+                                                        <div
+                                                            className={cn(
+                                                                'flex flex-wrap items-center gap-2.5 sm:gap-3 pt-0.5',
+                                                                theme.templateMeta.identityVariant === 'centered-editorial' && 'justify-center'
+                                                            )}
                                                         >
-                                                            <MessageCircle className="w-3.5 h-3.5 text-emerald-500" />
-                                                            Add WhatsApp Number
-                                                        </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openShareStudio('share')}
+                                                                className="inline-flex items-center justify-center gap-2 h-12 sm:h-14 px-5 sm:px-7 rounded-2xl bg-gradient-to-b from-blue-500 to-indigo-700 hover:from-blue-400 hover:to-indigo-600 text-white font-black uppercase text-xs sm:text-sm tracking-wide border-2 border-blue-200 shadow-[0_5px_0_#1E3A8A,0_10px_20px_rgba(30,58,138,0.3)] active:translate-y-1 transition-all cursor-pointer"
+                                                            >
+                                                                <Share2 className="w-5 h-5 shrink-0 stroke-[2.6]" />
+                                                                <span>Share Website</span>
+                                                            </button>
+
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openShareStudio('qr')}
+                                                                className="inline-flex items-center justify-center gap-2 h-12 sm:h-14 px-5 sm:px-7 rounded-2xl bg-gradient-to-b from-amber-300 via-amber-400 to-amber-500 hover:from-amber-200 hover:to-amber-400 text-slate-950 font-black uppercase text-xs sm:text-sm tracking-wide border-2 border-amber-100 shadow-[0_5px_0_#92400E,0_10px_20px_rgba(146,64,14,0.28)] active:translate-y-1 transition-all cursor-pointer"
+                                                            >
+                                                                <QrCode className="w-5 h-5 shrink-0 stroke-[2.6]" />
+                                                                <span>QR Code</span>
+                                                            </button>
+                                                        </div>
                                                     )}
 
                                                     {/* 2. BOOK APPOINTMENT & GOOGLE MAPS BUTTONS */}
@@ -1109,9 +1165,9 @@ export default function StudioPage() {
                                                     </div>
 
                                                     {/* 3. SOCIAL MEDIA ICONS BELOW BOOK APPOINTMENT */}
-                                                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                                                        {socialItems.map((item) =>
-                                                            item.href ? (
+                                                    {socialItems.some((item) => Boolean(item.href)) && (
+                                                        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                                                            {socialItems.filter((item) => Boolean(item.href)).map((item) => (
                                                                 <a
                                                                     key={item.key}
                                                                     href={item.href}
@@ -1126,23 +1182,9 @@ export default function StudioPage() {
                                                                 >
                                                                     {item.icon}
                                                                 </a>
-                                                            ) : (
-                                                                <button
-                                                                    key={item.key}
-                                                                    type="button"
-                                                                    onClick={() => setHomeScreen('Settings')}
-                                                                    title={`Add ${item.label} link in Settings`}
-                                                                    aria-label={`Add ${item.label} link`}
-                                                                    className={cn(
-                                                                        'h-9 w-9 rounded-xl border-2 flex items-center justify-center shadow-sm opacity-75 hover:opacity-100 transition-all hover:scale-105',
-                                                                        item.bgClass
-                                                                    )}
-                                                                >
-                                                                    {item.icon}
-                                                                </button>
-                                                            )
-                                                        )}
-                                                    </div>
+                                                            ))}
+                                                        </div>
+                                                    )}
                                                 </div>
                                             );
                                         })()}
@@ -1152,15 +1194,28 @@ export default function StudioPage() {
                         </div>
                     </section>
 
+                    {/* ARTIST PATTI — POSITION: TOP */}
+                    {artistStripPosition === 'top' &&
+                        isLiveShopSectionVisible(businessDetails?.featureVisibility, 'artistsStrip') && (
+                        <ArtistPortfolioStrip
+                            artists={artistsWithCounts}
+                            selectedArtistName={selectedArtist?.name}
+                            themeConfig={businessDetails.artistStripTheme}
+                            onSelectArtist={openArtistPortfolio}
+                            className="pt-5 pb-2"
+                        />
+                    )}
+
                     {/* 🔱 COMPACT FRAMED DHAMAKA OFFER SLIDER BOX 🔱 */}
-                    {dhamakaItems.length > 0 && (
-                        <section className="max-w-[1400px] mx-auto px-4 pt-5 pb-2">
+                    {dhamakaItems.length > 0 &&
+                        isLiveShopSectionVisible(businessDetails?.featureVisibility, 'dhamakaOffers') && (
+                        <section className="w-full px-1 sm:px-2 pt-4 pb-2">
                             <div
                                 onMouseEnter={() => setIsDhamakaPaused(true)}
                                 onMouseLeave={() => setIsDhamakaPaused(false)}
                                 onTouchStart={() => setIsDhamakaPaused(true)}
                                 onTouchEnd={() => setIsDhamakaPaused(false)}
-                                className="rounded-2xl border-2 shadow-lg overflow-hidden"
+                                className="rounded-[26px] md:rounded-[16px] border-[3px] shadow-[0_12px_28px_rgba(15,23,42,0.16)] overflow-hidden"
                                 style={{
                                     borderColor: theme.accent,
                                     backgroundColor: theme.surfaceBg,
@@ -1168,21 +1223,27 @@ export default function StudioPage() {
                             >
                                 {/* TOP PATTI / RIBBON HEADER */}
                                 <div
-                                    className="px-3.5 sm:px-5 py-2.5 flex items-center justify-between gap-3 border-b"
+                                    className="px-3.5 sm:px-5 py-2.5 flex items-center justify-between gap-3 border-b-[3px]"
                                     style={{
                                         background: theme.ribbonGradient,
                                         borderBottomColor: theme.accentDark,
                                     }}
                                 >
                                     <div className="flex items-center gap-2.5 min-w-0">
-                                        <span className="w-7 h-7 rounded-lg bg-black/20 border border-white/30 flex items-center justify-center shrink-0 shadow-sm">
+                                        {/* Desktop Window Traffic Dots */}
+                                        <span className="hidden md:flex items-center gap-1.5 mr-1 shrink-0" aria-hidden="true">
+                                            <span className="w-2.5 h-2.5 rounded-full bg-[#FF5F56] border border-black/25" />
+                                            <span className="w-2.5 h-2.5 rounded-full bg-[#FFBD2E] border border-black/25" />
+                                            <span className="w-2.5 h-2.5 rounded-full bg-[#27C93F] border border-black/25" />
+                                        </span>
+                                        <span className="w-7 h-7 rounded-lg bg-black/20 border-2 border-white/35 flex items-center justify-center shrink-0 shadow-sm">
                                             <Flame className="w-4 h-4 text-[#FEF08A] fill-current" />
                                         </span>
                                         <div className="flex items-center gap-2 flex-wrap min-w-0">
                                             <h2 className="text-xs sm:text-base font-black italic uppercase tracking-wide text-white leading-none drop-shadow-sm truncate">
                                                 धमाका ऑफर · DHAMAKA OFFERS
                                             </h2>
-                                            <span className="px-2 py-0.5 rounded-md bg-black/30 border border-white/20 text-[#FEF08A] text-[10px] font-black uppercase tracking-wider shrink-0">
+                                            <span className="px-2 py-0.5 rounded-md bg-black/30 border border-white/25 text-[#FEF08A] text-[10px] font-black uppercase tracking-wider shrink-0">
                                                 {dhamakaItems.length} {dhamakaItems.length === 1 ? 'ITEM' : 'ITEMS'}
                                             </span>
                                         </div>
@@ -1194,7 +1255,7 @@ export default function StudioPage() {
                                                 type="button"
                                                 onClick={() => scrollDhamakaBy('left')}
                                                 aria-label="Previous dhamaka offer"
-                                                className="w-7 h-7 rounded-lg bg-white/20 hover:bg-white/30 border border-white/30 text-white flex items-center justify-center transition-colors"
+                                                className="w-7 h-7 rounded-lg bg-white/20 hover:bg-white/30 border-2 border-white/35 text-white flex items-center justify-center transition-colors"
                                             >
                                                 <ChevronLeft className="w-4 h-4" />
                                             </button>
@@ -1202,7 +1263,7 @@ export default function StudioPage() {
                                                 type="button"
                                                 onClick={() => scrollDhamakaBy('right')}
                                                 aria-label="Next dhamaka offer"
-                                                className="w-7 h-7 rounded-lg bg-white/20 hover:bg-white/30 border border-white/30 text-white flex items-center justify-center transition-colors"
+                                                className="w-7 h-7 rounded-lg bg-white/20 hover:bg-white/30 border-2 border-white/35 text-white flex items-center justify-center transition-colors"
                                             >
                                                 <ChevronRight className="w-4 h-4" />
                                             </button>
@@ -1210,19 +1271,28 @@ export default function StudioPage() {
                                     )}
                                 </div>
 
-                                {/* COMPACT HORIZONTAL SLIDER INSIDE BOX */}
+                                {/* COMPACT HORIZONTAL SLIDER INSIDE BOX — DISTINCT MOBILE / DESKTOP WINDOW FRAMES */}
                                 <div className="p-3 sm:p-4">
                                     <div
                                         ref={dhamakaSliderRef}
-                                        className="flex items-stretch gap-3 overflow-x-auto scroll-smooth pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                                        className="flex items-stretch gap-3.5 overflow-x-auto scroll-smooth pb-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                                     >
-                                        {dhamakaItems.map((item) => {
+                                        {dhamakaItems.map((item, idx) => {
                                             const mrpNum = Number(item.mrp) || 0;
                                             const priceNum = Number(item.price) || 0;
                                             const discountPct =
                                                 mrpNum > priceNum && priceNum > 0
                                                     ? Math.round(((mrpNum - priceNum) / mrpNum) * 100)
                                                     : 0;
+                                            const frameThemes = [
+                                                { border: '#2563EB', topBg: '#EFF6FF', badgeBg: '#1D4ED8', softBg: '#F8FAFF' },
+                                                { border: '#EA580C', topBg: '#FFF7ED', badgeBg: '#C2410C', softBg: '#FFFBF7' },
+                                                { border: '#059669', topBg: '#ECFDF5', badgeBg: '#047857', softBg: '#F7FEFB' },
+                                                { border: '#DB2777', topBg: '#FDF2F8', badgeBg: '#BE185D', softBg: '#FFF7FB' },
+                                                { border: '#7C3AED', topBg: '#F5F3FF', badgeBg: '#6D28D9', softBg: '#FAF8FF' },
+                                                { border: '#D97706', topBg: '#FFFBEB', badgeBg: '#B45309', softBg: '#FFFDF5' },
+                                            ];
+                                            const ft = frameThemes[idx % frameThemes.length];
 
                                             return (
                                                 <div
@@ -1232,34 +1302,79 @@ export default function StudioPage() {
                                                         setSelectedDetailImageIdx(0);
                                                         setSelectedVariantIdx(null);
                                                     }}
-                                                    className="w-[168px] sm:w-[192px] shrink-0 rounded-xl border border-orange-300/90 dark:border-orange-500/40 bg-white dark:bg-[#161b22] overflow-hidden shadow-sm hover:shadow-md hover:border-orange-500 transition-all cursor-pointer group flex flex-col"
+                                                    className="w-[174px] sm:w-[205px] md:w-[228px] shrink-0 rounded-[24px] md:rounded-[14px] border-[3px] overflow-hidden shadow-[0_6px_0_rgba(15,23,42,0.12),0_10px_20px_rgba(15,23,42,0.1)] hover:-translate-y-0.5 transition-all cursor-pointer group flex flex-col dark:bg-[#161b22]"
+                                                    style={{
+                                                        borderColor: ft.border,
+                                                        backgroundColor: ft.softBg,
+                                                    }}
                                                 >
-                                                    <div className="relative h-[112px] sm:h-[126px] bg-slate-100 dark:bg-slate-900 flex items-center justify-center overflow-hidden">
-                                                        {(item.images?.[0] || item.image) ? (
-                                                            <img
-                                                                src={item.images?.[0] || item.image}
-                                                                alt={item.name}
-                                                                className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-300"
-                                                            />
-                                                        ) : (
-                                                            <Package className="w-9 h-9 text-slate-400" />
-                                                        )}
-                                                        <span className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-md bg-gradient-to-r from-orange-600 to-red-600 text-white text-[9px] font-black uppercase tracking-wider shadow">
-                                                            {discountPct > 0 ? `${discountPct}% OFF` : 'DHAMAKA'}
+                                                    {/* Mobile Phone Top Notch Bar (< md) */}
+                                                    <div
+                                                        className="md:hidden px-2.5 pt-2 pb-1 flex items-center justify-center shrink-0"
+                                                        style={{ backgroundColor: ft.topBg }}
+                                                    >
+                                                        <span className="w-10 h-1.5 rounded-full bg-slate-900/25" />
+                                                    </div>
+
+                                                    {/* Desktop Window Title Bar (md+) */}
+                                                    <div
+                                                        className="hidden md:flex items-center justify-between gap-2 px-2.5 py-1.5 border-b-2 shrink-0"
+                                                        style={{
+                                                            backgroundColor: ft.topBg,
+                                                            borderBottomColor: ft.border,
+                                                        }}
+                                                    >
+                                                        <span className="flex items-center gap-1" aria-hidden="true">
+                                                            <span className="w-2 h-2 rounded-full bg-[#FF5F56] border border-black/20" />
+                                                            <span className="w-2 h-2 rounded-full bg-[#FFBD2E] border border-black/20" />
+                                                            <span className="w-2 h-2 rounded-full bg-[#27C93F] border border-black/20" />
+                                                        </span>
+                                                        <span
+                                                            className="text-[9px] font-black uppercase tracking-wider truncate"
+                                                            style={{ color: ft.badgeBg }}
+                                                        >
+                                                            {discountPct > 0 ? `${discountPct}% OFF` : `OFFER #${idx + 1}`}
                                                         </span>
                                                     </div>
 
+                                                    {/* Framed Image Area with Full 4-Sided Border */}
+                                                    <div className="p-2 pb-0">
+                                                        <div
+                                                            className="relative aspect-[4/4] md:aspect-[4/3] w-full rounded-[16px] md:rounded-[8px] border-2 bg-slate-100 dark:bg-slate-900 flex items-center justify-center overflow-hidden"
+                                                            style={{ borderColor: ft.border }}
+                                                        >
+                                                            {(item.images?.[0] || item.image) ? (
+                                                                <img
+                                                                    src={item.images?.[0] || item.image}
+                                                                    alt={item.name}
+                                                                    className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-300"
+                                                                />
+                                                            ) : (
+                                                                <Package className="w-9 h-9 text-slate-400" />
+                                                            )}
+                                                            <span
+                                                                className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-md text-white text-[9px] font-black uppercase tracking-wider shadow border border-white/60"
+                                                                style={{ backgroundColor: ft.badgeBg }}
+                                                            >
+                                                                {discountPct > 0 ? `${discountPct}% OFF` : 'DHAMAKA'}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+
                                                     <div className="p-2.5 flex-1 flex flex-col justify-between gap-2 text-left">
-                                                        <h4 className="text-xs sm:text-[13px] font-extrabold text-slate-900 dark:text-white leading-tight line-clamp-1">
+                                                        <h4 className="text-xs sm:text-[13px] font-black text-slate-900 dark:text-white leading-tight line-clamp-1">
                                                             {item.name}
                                                         </h4>
                                                         <div className="flex items-center justify-between gap-1.5">
                                                             <div className="flex items-baseline gap-1 min-w-0">
-                                                                <span className="text-sm sm:text-base font-black text-orange-600 dark:text-orange-400">
+                                                                <span
+                                                                    className="text-sm sm:text-base font-black"
+                                                                    style={{ color: ft.badgeBg }}
+                                                                >
                                                                     ₹{item.price}
                                                                 </span>
                                                                 {mrpNum > priceNum && (
-                                                                    <span className="text-[10px] font-semibold text-slate-400 line-through">
+                                                                    <span className="text-[10px] font-bold text-slate-400 line-through">
                                                                         ₹{mrpNum}
                                                                     </span>
                                                                 )}
@@ -1271,11 +1386,17 @@ export default function StudioPage() {
                                                                     e.stopPropagation();
                                                                     addToCart(item);
                                                                 }}
-                                                                className="h-7 px-2.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white font-black uppercase text-[10px] shrink-0 shadow-sm"
+                                                                className="h-7 px-2.5 rounded-lg text-white font-black uppercase text-[10px] shrink-0 shadow-sm border border-black/15 hover:brightness-110"
+                                                                style={{ backgroundColor: ft.badgeBg }}
                                                             >
                                                                 + Add
                                                             </Button>
                                                         </div>
+                                                    </div>
+
+                                                    {/* Mobile Phone Home Indicator Bar (< md) */}
+                                                    <div className="md:hidden pb-2 pt-0.5 flex items-center justify-center shrink-0">
+                                                        <span className="w-12 h-1 rounded-full bg-slate-900/20" />
                                                     </div>
                                                 </div>
                                             );
@@ -1306,515 +1427,675 @@ export default function StudioPage() {
                     )}
 
                     {/* YOUTUBE PROMO VIDEO SLIDER (RIGHT BELOW DHAMAKA OFFERS) */}
-                    {promoVideos.length > 0 && (
+                    {promoVideos.length > 0 &&
+                        isLiveShopSectionVisible(businessDetails?.featureVisibility, 'promoVideos') && (
                         <PromoVideoSlider
                             videos={promoVideos}
                             businessName={businessDetails.name}
-                            onManageVideos={() => setHomeScreen('Settings')}
                         />
                     )}
 
-                    {/* 🔱 MAIN CATALOGUE AREA — DYNAMIC 6-DESIGN LAYOUT ENGINE 🔱 */}
-                    <section className="max-w-[1400px] mx-auto px-4 py-12 sm:py-16 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10">
+                    {/* ARTIST PATTI — POSITION: MIDDLE */}
+                    {artistStripPosition === 'middle' &&
+                        isLiveShopSectionVisible(businessDetails?.featureVisibility, 'artistsStrip') && (
+                        <ArtistPortfolioStrip
+                            artists={artistsWithCounts}
+                            selectedArtistName={selectedArtist?.name}
+                            themeConfig={businessDetails.artistStripTheme}
+                            onSelectArtist={openArtistPortfolio}
+                            className="pt-5 pb-1"
+                        />
+                    )}
 
-                        {/* TOP SEGMENTED CATEGORY BAR (FOR EDITORIAL, SMART RETAIL, MINIMAL LOOKBOOK — PLUS MOBILE ON ALL STYLES) */}
-                        {categories.length > 1 && (
-                            <div
-                                className={cn(
-                                    'flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
-                                    theme.templateMeta.layoutMode === 'top-tabs-grid'
-                                        ? 'lg:col-span-12 flex-wrap lg:overflow-visible pb-2 border-b'
-                                        : 'lg:hidden'
-                                )}
-                                style={{
-                                    borderColor: theme.templateMeta.layoutMode === 'top-tabs-grid' ? theme.cardBorder : undefined,
-                                }}
-                            >
-                                {categories.map((cat, i) => {
-                                    const isActive = activeCategory === cat.name;
+                    {/* 🔱 MAIN CATALOGUE AREA — STACKED 3D CATEGORY PATTI SLIDERS + MORE VIEW FULL GRID 🔱 */}
+                    {isLiveShopSectionVisible(businessDetails?.featureVisibility, 'catalogueItems') && (
+                    <section
+                        ref={catalogueSectionRef}
+                        className="w-full px-1 sm:px-2 pt-4 pb-12 sm:pb-16 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 scroll-mt-20"
+                    >
+                        {(() => {
+                            const catTones = [
+                                { bg: '#EFF6FF', border: '#93C5FD', bevel: '#60A5FA', text: '#1E3A8A', activeBg: '#2563EB', activeBorder: '#1D4ED8', activeBevel: '#1E40AF', chipBg: '#DBEAFE' },
+                                { bg: '#ECFDF5', border: '#6EE7B7', bevel: '#34D399', text: '#065F46', activeBg: '#059669', activeBorder: '#047857', activeBevel: '#065F46', chipBg: '#D1FAE5' },
+                                { bg: '#FFF7ED', border: '#FDBA74', bevel: '#FB923C', text: '#9A3412', activeBg: '#EA580C', activeBorder: '#C2410C', activeBevel: '#9A3412', chipBg: '#FFEDD5' },
+                                { bg: '#FDF2F8', border: '#F9A8D4', bevel: '#F472B6', text: '#9D174D', activeBg: '#DB2777', activeBorder: '#BE185D', activeBevel: '#9D174D', chipBg: '#FCE7F3' },
+                                { bg: '#F5F3FF', border: '#C4B5FD', bevel: '#A78BFA', text: '#5B21B6', activeBg: '#7C3AED', activeBorder: '#6D28D9', activeBevel: '#5B21B6', chipBg: '#EDE9FE' },
+                                { bg: '#FFFBEB', border: '#FCD34D', bevel: '#FBBF24', text: '#92400E', activeBg: '#D97706', activeBorder: '#B45309', activeBevel: '#92400E', chipBg: '#FEF3C7' },
+                            ];
+
+                            const renderCatalogItemCard = (item: any, sliderMode = false) => {
+                                const numericPrice = Number(item.price) || 0;
+                                const numericMrp = Number(item.mrp) || 0;
+                                const discountPct =
+                                    numericMrp > numericPrice && numericPrice > 0
+                                        ? Math.round(((numericMrp - numericPrice) / numericMrp) * 100)
+                                        : 0;
+                                const isBookable = Boolean(
+                                    item.bookingEnabled ||
+                                    item.type === 'Service' ||
+                                    item.type === 'Appointment' ||
+                                    item.type === 'Product + Service' ||
+                                    item.type === 'Booking'
+                                );
+                                const isListLayout = !sliderMode && theme.templateMeta.layoutMode === 'sidebar-list';
+                                const isPortrait = theme.templateMeta.imageAspect === 'portrait';
+
+                                if (isListLayout) {
                                     return (
-                                        <button
-                                            key={i}
-                                            type="button"
-                                            onClick={() => setActiveCategory(cat.name)}
-                                            className="px-4 py-2 rounded-full text-xs font-black uppercase whitespace-nowrap border-2 transition-all shrink-0 flex items-center gap-2"
+                                        <Card
+                                            key={item.id}
+                                            className={cn(
+                                                'overflow-hidden group transition-all flex flex-row relative',
+                                                theme.cardRadiusClass,
+                                                theme.cardFrameClass
+                                            )}
                                             style={{
-                                                backgroundColor: isActive ? theme.accent : theme.cardBg,
-                                                color: isActive ? theme.onAccentText : theme.textPrimary,
-                                                borderColor: isActive ? theme.accentDark : theme.cardBorder,
+                                                backgroundColor: theme.cardBg,
+                                                borderColor: theme.cardBorder,
                                             }}
                                         >
-                                            <span>{cat.name}</span>
-                                            <span className="text-[10px] opacity-80">({cat.count})</span>
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        )}
-
-                        {/* STICKY SIDEBAR CATEGORIES (FOR ROYAL SHOWROOM, NOIR STUDIO & PRO MENU LIST) */}
-                        {theme.templateMeta.layoutMode !== 'top-tabs-grid' && (
-                            <div className="hidden lg:block lg:col-span-3 space-y-8">
-                                <Card
-                                    className={cn(
-                                        'overflow-hidden text-left h-fit sticky top-32',
-                                        theme.cardRadiusClass,
-                                        theme.cardFrameClass
-                                    )}
-                                    style={{
-                                        backgroundColor: theme.surfaceBg,
-                                        borderColor: theme.cardBorder,
-                                    }}
-                                >
-                                    <div
-                                        className="p-5 border-b flex items-center gap-3"
-                                        style={{ borderColor: theme.cardBorder }}
-                                    >
-                                        <h3
-                                            className={cn('text-lg flex items-center gap-2.5', theme.headingClass)}
-                                            style={{ color: theme.textPrimary }}
-                                        >
-                                            <ShoppingBag className="w-5 h-5" style={{ color: theme.accent }} /> Categories
-                                        </h3>
-                                    </div>
-                                    <ScrollArea className="max-h-[600px]">
-                                        <div className="p-3 space-y-1">
-                                            {categories.map((cat, i) => {
-                                                const isActive = activeCategory === cat.name;
-                                                return (
-                                                    <div
-                                                        key={i}
-                                                        onClick={() => setActiveCategory(cat.name)}
-                                                        className={cn(
-                                                            'flex items-center justify-between p-3.5 rounded-xl cursor-pointer transition-all border-2',
-                                                            isActive ? 'shadow-lg scale-[1.02]' : 'border-transparent hover:opacity-85'
-                                                        )}
-                                                        style={{
-                                                            backgroundColor: isActive ? theme.accent : 'transparent',
-                                                            borderColor: isActive ? theme.accentDark : 'transparent',
-                                                            color: isActive ? theme.onAccentText : theme.textSecondary,
-                                                        }}
-                                                    >
-                                                        <span className="text-[11px] font-black uppercase tracking-tight truncate">
-                                                            {cat.name}
-                                                        </span>
-                                                        <span
-                                                            className="text-[9px] font-bold px-2 py-0.5 rounded-full border shrink-0"
-                                                            style={{
-                                                                backgroundColor: isActive ? 'rgba(255,255,255,0.2)' : 'transparent',
-                                                                borderColor: isActive ? 'rgba(255,255,255,0.35)' : theme.cardBorder,
-                                                                color: isActive ? theme.onAccentText : theme.textSecondary,
-                                                            }}
-                                                        >
-                                                            {cat.count}
-                                                        </span>
-                                                    </div>
-                                                );
-                                            })}
-                                        </div>
-                                    </ScrollArea>
-                                </Card>
-                            </div>
-                        )}
-
-                        {/* ITEMS SHOWCASE (ADAPTS TO 4-COL RETAIL, 3-COL PORTRAIT EDITORIAL, OR HORIZONTAL MENU LIST) */}
-                        <div
-                            className={cn(
-                                'space-y-8 text-left',
-                                theme.templateMeta.layoutMode === 'top-tabs-grid' ? 'lg:col-span-12' : 'lg:col-span-9'
-                            )}
-                        >
-                            <div className="flex flex-wrap items-center justify-between gap-3 px-1">
-                                <div className="space-y-1">
-                                    <h3
-                                        className={cn('text-2xl sm:text-4xl', theme.headingClass)}
-                                        style={{ color: theme.textPrimary }}
-                                    >
-                                        {activeCategory}
-                                    </h3>
-                                    <p
-                                        className="text-[10px] font-bold uppercase tracking-widest flex items-center gap-2"
-                                        style={{ color: theme.textSecondary }}
-                                    >
-                                        <span>{filteredItems.length} Items Synchronized</span>
-                                        <span>•</span>
-                                        <span style={{ color: theme.accent }}>{theme.templateMeta.name}</span>
-                                    </p>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => setIsThemeStudioOpen(true)}
-                                        className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border text-[11px] font-bold transition-opacity hover:opacity-85"
-                                        style={{
-                                            backgroundColor: theme.cardBg,
-                                            borderColor: theme.cardBorder,
-                                            color: theme.textPrimary,
-                                        }}
-                                    >
-                                        <Palette className="w-3.5 h-3.5" style={{ color: theme.accent }} />
-                                        Switch Style
-                                    </button>
-                                    {selectedItems.length > 0 && (
-                                        <Button
-                                            onClick={handleBulkAddToCart}
-                                            className="h-10 px-5 font-black uppercase text-xs rounded-xl shadow-lg"
-                                            style={{
-                                                backgroundColor: theme.accent,
-                                                color: theme.onAccentText,
-                                            }}
-                                        >
-                                            Add {selectedItems.length} to Cart
-                                        </Button>
-                                    )}
-                                </div>
-                            </div>
-
-                            <div className={cn('grid', theme.gridColsClass)}>
-                                {isLoading ? (
-                                    Array(8).fill(0).map((_, i) => (
-                                        <div key={i} className="aspect-square bg-black/10 rounded-2xl animate-pulse" />
-                                    ))
-                                ) : filteredItems.length > 0 ? (
-                                    filteredItems.map((item) => {
-                                        const numericPrice = Number(item.price) || 0;
-                                        const numericMrp = Number(item.mrp) || 0;
-                                        const discountPct =
-                                            numericMrp > numericPrice && numericPrice > 0
-                                                ? Math.round(((numericMrp - numericPrice) / numericMrp) * 100)
-                                                : 0;
-                                        const isBookable = Boolean(
-                                            item.bookingEnabled ||
-                                            item.type === 'Service' ||
-                                            item.type === 'Appointment' ||
-                                            item.type === 'Product + Service' ||
-                                            item.type === 'Booking'
-                                        );
-                                        const isListLayout = theme.templateMeta.layoutMode === 'sidebar-list';
-                                        const isPortrait = theme.templateMeta.imageAspect === 'portrait';
-
-                                        if (isListLayout) {
-                                            return (
-                                                <Card
-                                                    key={item.id}
-                                                    className={cn(
-                                                        'overflow-hidden group transition-all flex flex-row relative',
-                                                        theme.cardRadiusClass,
-                                                        theme.cardFrameClass
-                                                    )}
-                                                    style={{
-                                                        backgroundColor: theme.cardBg,
-                                                        borderColor: theme.cardBorder,
-                                                    }}
-                                                >
-                                                    <div
-                                                        className="relative w-28 sm:w-36 shrink-0 bg-slate-100 dark:bg-slate-900 cursor-pointer flex items-center justify-center overflow-hidden"
-                                                        onClick={() => openItemDetails(item)}
-                                                    >
-                                                        {(item.images?.[0] || item.image) ? (
-                                                            <img
-                                                                src={item.images?.[0] || item.image}
-                                                                alt={item.name}
-                                                                className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-500"
-                                                            />
-                                                        ) : (
-                                                            <Package className="w-10 h-10 text-gray-400" />
-                                                        )}
-                                                        {discountPct > 0 && (
-                                                            <Badge className="absolute top-2 left-2 bg-emerald-600 text-white border-none text-[8px] font-black px-1.5 py-0.5">
-                                                                {discountPct}% OFF
-                                                            </Badge>
-                                                        )}
-                                                    </div>
-
-                                                    <div className="p-3.5 sm:p-4 flex-1 flex flex-col justify-between gap-2 min-w-0">
-                                                        <div
-                                                            className="space-y-1 text-left cursor-pointer"
-                                                            onClick={() => openItemDetails(item)}
-                                                        >
-                                                            <div className="flex items-center justify-between gap-2">
-                                                                <p
-                                                                    className="text-[9px] font-extrabold uppercase tracking-wider truncate"
-                                                                    style={{ color: theme.accent }}
-                                                                >
-                                                                    {item.category || 'General'}
-                                                                </p>
-                                                                {item.duration && (
-                                                                    <span
-                                                                        className="inline-flex items-center gap-0.5 text-[10px] font-bold shrink-0"
-                                                                        style={{ color: theme.textSecondary }}
-                                                                    >
-                                                                        <Clock className="w-3 h-3" /> {item.duration}
-                                                                    </span>
-                                                                )}
-                                                            </div>
-                                                            <h4
-                                                                className="text-sm sm:text-base font-black leading-snug line-clamp-1"
-                                                                style={{ color: theme.textPrimary }}
-                                                            >
-                                                                {item.name}
-                                                            </h4>
-                                                            {item.description && (
-                                                                <p
-                                                                    className="text-[11px] leading-snug line-clamp-2"
-                                                                    style={{ color: theme.textSecondary }}
-                                                                >
-                                                                    {item.description}
-                                                                </p>
-                                                            )}
-                                                        </div>
-
-                                                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                                                            <div className="flex items-baseline gap-1.5">
-                                                                <span
-                                                                    className="text-base sm:text-lg font-black"
-                                                                    style={{ color: theme.accent }}
-                                                                >
-                                                                    {numericPrice > 0 ? `₹${numericPrice.toLocaleString('en-IN')}` : 'Price on Ask'}
-                                                                </span>
-                                                                {numericMrp > numericPrice && (
-                                                                    <span className="text-[10px] opacity-60 line-through" style={{ color: theme.textSecondary }}>
-                                                                        ₹{numericMrp.toLocaleString('en-IN')}
-                                                                    </span>
-                                                                )}
-                                                            </div>
-                                                            <div className="flex items-center gap-1.5">
-                                                                <Button
-                                                                    type="button"
-                                                                    size="sm"
-                                                                    onClick={() => handlePurchaseOrBook(item, { asBooking: false, openCart: true })}
-                                                                    className="h-8 px-3 font-black uppercase text-[10px] rounded-lg"
-                                                                    style={{
-                                                                        backgroundColor: theme.accent,
-                                                                        color: theme.onAccentText,
-                                                                    }}
-                                                                >
-                                                                    <ShoppingCart className="w-3 h-3 mr-1" /> Buy
-                                                                </Button>
-                                                                <Button
-                                                                    type="button"
-                                                                    size="sm"
-                                                                    onClick={() => handlePurchaseOrBook(item, { asBooking: true, openCart: true })}
-                                                                    className="h-8 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-black uppercase text-[10px] rounded-lg"
-                                                                >
-                                                                    <Calendar className="w-3 h-3 mr-1" /> Book
-                                                                </Button>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </Card>
-                                            );
-                                        }
-
-                                        return (
-                                            <Card
-                                                key={item.id}
-                                                className={cn(
-                                                    'overflow-hidden group transition-all flex flex-col h-full relative',
-                                                    theme.cardRadiusClass,
-                                                    theme.cardFrameClass
-                                                )}
-                                                style={{
-                                                    backgroundColor: theme.cardBg,
-                                                    borderColor: theme.cardBorder,
-                                                }}
+                                            <div
+                                                className="relative w-28 sm:w-36 shrink-0 bg-slate-100 dark:bg-slate-900 cursor-pointer flex items-center justify-center overflow-hidden"
+                                                onClick={() => openItemDetails(item)}
                                             >
-                                                <div className="absolute top-3 left-3 z-20" onClick={(e) => e.stopPropagation()}>
-                                                    <Checkbox
-                                                        checked={!!selectedItems.find(i => i.id === item.id)}
-                                                        onCheckedChange={() => toggleSelection(item)}
-                                                        className="w-5 h-5 border-2 border-white bg-black/30 data-[state=checked]:bg-blue-600 shadow-xl"
+                                                {(item.images?.[0] || item.image) ? (
+                                                    <img
+                                                        src={item.images?.[0] || item.image}
+                                                        alt={item.name}
+                                                        className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-500"
                                                     />
-                                                </div>
+                                                ) : (
+                                                    <Package className="w-10 h-10 text-gray-400" />
+                                                )}
+                                                {discountPct > 0 && (
+                                                    <Badge className="absolute top-2 left-2 bg-emerald-600 text-white border-none text-[8px] font-black px-1.5 py-0.5">
+                                                        {discountPct}% OFF
+                                                    </Badge>
+                                                )}
+                                            </div>
+
+                                            <div className="p-3.5 sm:p-4 flex-1 flex flex-col justify-between gap-2 min-w-0">
                                                 <div
-                                                    className={cn(
-                                                        'relative overflow-hidden bg-slate-100 dark:bg-slate-900 cursor-pointer flex items-center justify-center',
-                                                        isPortrait ? 'aspect-[4/5]' : 'aspect-square'
-                                                    )}
+                                                    className="space-y-1 text-left cursor-pointer"
                                                     onClick={() => openItemDetails(item)}
                                                 >
-                                                    {(item.images?.[0] || item.image) ? (
-                                                        <img src={item.images?.[0] || item.image} alt={item.name} className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-500" />
-                                                    ) : (
-                                                        <Package className="w-12 h-12 text-gray-400" />
-                                                    )}
-                                                    {discountPct > 0 && (
-                                                        <Badge className="absolute top-3 right-3 bg-emerald-600 text-white border border-white/60 text-[9px] font-black px-2 py-0.5 shadow-md">
-                                                            {discountPct}% OFF
-                                                        </Badge>
-                                                    )}
-                                                    {!discountPct && item.isDhamakaOffer && (
-                                                        <div className="absolute top-3 right-3 flex items-center justify-center w-8 h-8 bg-[#FFCC33] rounded-full border-2 border-black shadow-lg">
-                                                            <Flame className="w-4 h-4 text-black fill-current" />
-                                                        </div>
-                                                    )}
-                                                    <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between gap-1">
-                                                        <Badge className="bg-black/75 text-white border-none text-[8px] font-black uppercase px-2 py-0.5 backdrop-blur-sm">
-                                                            {item.type || 'Product'}
-                                                        </Badge>
-                                                        {item.status && item.status !== 'PUBLISHED' && (
-                                                            <Badge className="bg-yellow-500 text-black border-none text-[8px] font-black px-2 py-0.5">
-                                                                {item.status}
-                                                            </Badge>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                                <CardContent className="p-4 flex-1 flex flex-col justify-between gap-3">
-                                                    <div
-                                                        className="space-y-1.5 text-left overflow-hidden cursor-pointer"
-                                                        onClick={() => openItemDetails(item)}
-                                                    >
+                                                    <div className="flex items-center justify-between gap-2">
                                                         <p
                                                             className="text-[9px] font-extrabold uppercase tracking-wider truncate"
                                                             style={{ color: theme.accent }}
                                                         >
                                                             {item.category || 'General'}
                                                         </p>
-                                                        <h4
-                                                            className={cn(
-                                                                'text-xs sm:text-sm leading-snug line-clamp-2',
-                                                                theme.templateMeta.id === 'editorial-luxury' || theme.templateMeta.id === 'minimal-gallery'
-                                                                    ? 'font-serif font-bold text-sm sm:text-base'
-                                                                    : 'font-black uppercase'
-                                                            )}
-                                                            style={{ color: theme.textPrimary }}
-                                                        >
-                                                            {item.name}
-                                                        </h4>
-                                                        {item.description && (
-                                                            <p
-                                                                className="text-[11px] leading-snug line-clamp-2"
+                                                        {item.duration && (
+                                                            <span
+                                                                className="inline-flex items-center gap-0.5 text-[10px] font-bold shrink-0"
                                                                 style={{ color: theme.textSecondary }}
                                                             >
-                                                                {item.description}
-                                                            </p>
-                                                        )}
-                                                        <div className="flex flex-wrap items-baseline gap-1.5 pt-0.5">
-                                                            <span
-                                                                className="text-lg sm:text-xl font-black"
-                                                                style={{ color: theme.accent }}
-                                                            >
-                                                                {numericPrice > 0 ? `₹${numericPrice.toLocaleString('en-IN')}` : 'Price on Ask'}
+                                                                <Clock className="w-3 h-3" /> {item.duration}
                                                             </span>
-                                                            {numericMrp > numericPrice && (
-                                                                <span className="text-[10px] opacity-60 line-through" style={{ color: theme.textSecondary }}>
-                                                                    ₹{numericMrp.toLocaleString('en-IN')}
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                        <div className="flex flex-wrap items-center gap-1.5 text-[9px] font-bold">
-                                                            {item.stock && (
-                                                                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-                                                                    {item.stock}
-                                                                </span>
-                                                            )}
-                                                            {item.duration && isBookable && (
-                                                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-600 dark:text-sky-400">
-                                                                    <Clock className="w-2.5 h-2.5" /> {item.duration}
-                                                                </span>
-                                                            )}
-                                                        </div>
+                                                        )}
                                                     </div>
+                                                    <h4
+                                                        className="text-sm sm:text-base font-black leading-snug line-clamp-1"
+                                                        style={{ color: theme.textPrimary }}
+                                                    >
+                                                        {item.name}
+                                                    </h4>
+                                                    {item.description && (
+                                                        <p
+                                                            className="text-[11px] leading-snug line-clamp-2"
+                                                            style={{ color: theme.textSecondary }}
+                                                        >
+                                                            {item.description}
+                                                        </p>
+                                                    )}
+                                                </div>
 
-                                                    <div className="space-y-1.5 pt-1">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => openItemDetails(item)}
-                                                            className="w-full text-[10px] font-extrabold hover:underline flex items-center justify-center gap-1"
+                                                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                                    <div className="flex items-baseline gap-1.5">
+                                                        <span
+                                                            className="text-base sm:text-lg font-black"
                                                             style={{ color: theme.accent }}
                                                         >
-                                                            <Eye className="w-3 h-3" /> View Full Details
-                                                        </button>
-                                                        <div className="grid grid-cols-2 gap-1.5">
-                                                            <Button
-                                                                type="button"
-                                                                onClick={() => handlePurchaseOrBook(item, { asBooking: false, openCart: true })}
-                                                                className="h-9 font-black uppercase text-[9px] rounded-xl shadow-md px-2"
-                                                                style={{
-                                                                    backgroundColor: theme.accent,
-                                                                    color: theme.onAccentText,
-                                                                }}
-                                                            >
-                                                                <ShoppingCart className="w-3 h-3 mr-1 shrink-0" /> Buy
-                                                            </Button>
-                                                            <Button
-                                                                type="button"
-                                                                onClick={() => handlePurchaseOrBook(item, { asBooking: true, openCart: true })}
-                                                                className="h-9 bg-emerald-600 hover:bg-emerald-700 text-white font-black uppercase text-[9px] rounded-xl shadow-md px-2"
-                                                            >
-                                                                <Calendar className="w-3 h-3 mr-1 shrink-0" /> Book
-                                                            </Button>
-                                                        </div>
+                                                            {numericPrice > 0 ? `₹${numericPrice.toLocaleString('en-IN')}` : 'Price on Ask'}
+                                                        </span>
+                                                        {numericMrp > numericPrice && (
+                                                            <span className="text-[10px] opacity-60 line-through" style={{ color: theme.textSecondary }}>
+                                                                ₹{numericMrp.toLocaleString('en-IN')}
+                                                            </span>
+                                                        )}
                                                     </div>
-                                                </CardContent>
-                                            </Card>
-                                        );
-                                    })
-                                ) : (
-                                    <div
-                                        className="col-span-full py-16 px-6 text-center border-2 border-dashed rounded-3xl flex flex-col items-center gap-4"
+                                                    <div className="flex items-center gap-1.5">
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            onClick={() => handlePurchaseOrBook(item, { asBooking: false, openCart: true })}
+                                                            className="h-8 px-3 font-black uppercase text-[10px] rounded-lg"
+                                                            style={{
+                                                                backgroundColor: theme.accent,
+                                                                color: theme.onAccentText,
+                                                            }}
+                                                        >
+                                                            <ShoppingCart className="w-3 h-3 mr-1" /> Buy
+                                                        </Button>
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            onClick={() => handlePurchaseOrBook(item, { asBooking: true, openCart: true })}
+                                                            className="h-8 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-black uppercase text-[10px] rounded-lg"
+                                                        >
+                                                            <Calendar className="w-3 h-3 mr-1" /> Book
+                                                        </Button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </Card>
+                                    );
+                                }
+
+                                return (
+                                    <Card
+                                        key={item.id}
+                                        className={cn(
+                                            'overflow-hidden group transition-all flex flex-col h-full relative border-2 shadow-[0_6px_16px_rgba(15,23,42,0.08)]',
+                                            sliderMode ? 'w-[215px] sm:w-[245px] lg:w-[260px] shrink-0 snap-start' : '',
+                                            theme.cardRadiusClass,
+                                            theme.cardFrameClass
+                                        )}
                                         style={{
-                                            backgroundColor: theme.surfaceBg,
+                                            backgroundColor: theme.cardBg,
                                             borderColor: theme.cardBorder,
                                         }}
                                     >
+                                        <div className="absolute top-3 left-3 z-20" onClick={(e) => e.stopPropagation()}>
+                                            <Checkbox
+                                                checked={!!selectedItems.find(i => i.id === item.id)}
+                                                onCheckedChange={() => toggleSelection(item)}
+                                                className="w-5 h-5 border-2 border-white bg-black/30 data-[state=checked]:bg-blue-600 shadow-xl"
+                                            />
+                                        </div>
                                         <div
-                                            className="p-5 rounded-full"
-                                            style={{ backgroundColor: `${theme.accent}20`, color: theme.accent }}
+                                            className={cn(
+                                                'relative overflow-hidden bg-slate-100 dark:bg-slate-900 cursor-pointer flex items-center justify-center',
+                                                sliderMode ? 'aspect-[4/3]' : (isPortrait ? 'aspect-[4/5]' : 'aspect-square')
+                                            )}
+                                            onClick={() => openItemDetails(item)}
                                         >
-                                            <Package className="w-10 h-10" />
+                                            {(item.images?.[0] || item.image) ? (
+                                                <img src={item.images?.[0] || item.image} alt={item.name} className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-500" />
+                                            ) : (
+                                                <Package className="w-12 h-12 text-gray-400" />
+                                            )}
+                                            {discountPct > 0 && (
+                                                <Badge className="absolute top-3 right-3 bg-emerald-600 text-white border border-white/60 text-[9px] font-black px-2 py-0.5 shadow-md">
+                                                    {discountPct}% OFF
+                                                </Badge>
+                                            )}
+                                            {!discountPct && item.isDhamakaOffer && (
+                                                <div className="absolute top-3 right-3 flex items-center justify-center w-8 h-8 bg-[#FFCC33] rounded-full border-2 border-black shadow-lg">
+                                                    <Flame className="w-4 h-4 text-black fill-current" />
+                                                </div>
+                                            )}
+                                            <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between gap-1">
+                                                <Badge className="bg-black/75 text-white border-none text-[8px] font-black uppercase px-2 py-0.5 backdrop-blur-sm">
+                                                    {item.type || 'Product'}
+                                                </Badge>
+                                                {item.status && item.status !== 'PUBLISHED' && (
+                                                    <Badge className="bg-yellow-500 text-black border-none text-[8px] font-black px-2 py-0.5">
+                                                        {item.status}
+                                                    </Badge>
+                                                )}
+                                            </div>
                                         </div>
-                                        <div className="space-y-1">
-                                            <h4
-                                                className="text-lg sm:text-xl font-black uppercase"
-                                                style={{ color: theme.textPrimary }}
+                                        <CardContent className="p-3.5 sm:p-4 flex-1 flex flex-col justify-between gap-2.5">
+                                            <div
+                                                className="space-y-1 text-left overflow-hidden cursor-pointer"
+                                                onClick={() => openItemDetails(item)}
                                             >
-                                                No Products Added Yet
-                                            </h4>
-                                            <p
-                                                className="text-xs sm:text-sm max-w-md mx-auto"
-                                                style={{ color: theme.textSecondary }}
-                                            >
-                                                Add your real products or services in the Catalog manager, or import your Google Business photos from Settings.
-                                            </p>
+                                                <p
+                                                    className="text-[9px] font-extrabold uppercase tracking-wider truncate"
+                                                    style={{ color: theme.accent }}
+                                                >
+                                                    {item.category || 'General'}
+                                                </p>
+                                                <h4
+                                                    className={cn(
+                                                        'text-xs sm:text-sm leading-snug line-clamp-2',
+                                                        theme.templateMeta.id === 'editorial-luxury' || theme.templateMeta.id === 'minimal-gallery'
+                                                            ? 'font-serif font-bold text-sm sm:text-base'
+                                                            : 'font-black uppercase'
+                                                    )}
+                                                    style={{ color: theme.textPrimary }}
+                                                >
+                                                    {item.name}
+                                                </h4>
+                                                {item.description && (
+                                                    <p
+                                                        className="text-[11px] leading-snug line-clamp-1 sm:line-clamp-2"
+                                                        style={{ color: theme.textSecondary }}
+                                                    >
+                                                        {item.description}
+                                                    </p>
+                                                )}
+                                                <div className="flex flex-wrap items-baseline gap-1.5 pt-0.5">
+                                                    <span
+                                                        className="text-base sm:text-lg font-black"
+                                                        style={{ color: theme.accent }}
+                                                    >
+                                                        {numericPrice > 0 ? `₹${numericPrice.toLocaleString('en-IN')}` : 'Price on Ask'}
+                                                    </span>
+                                                    {numericMrp > numericPrice && (
+                                                        <span className="text-[10px] opacity-60 line-through" style={{ color: theme.textSecondary }}>
+                                                            ₹{numericMrp.toLocaleString('en-IN')}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div className="flex flex-wrap items-center gap-1.5 text-[9px] font-bold">
+                                                    {item.artistName && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                const matchedArtist = artistsWithCounts.find(
+                                                                    (a) =>
+                                                                        (item.artistId && a.id === item.artistId) ||
+                                                                        a.name.toLowerCase() === String(item.artistName).trim().toLowerCase()
+                                                                );
+                                                                openArtistPortfolio(
+                                                                    matchedArtist || { id: item.artistId, name: String(item.artistName).trim() }
+                                                                );
+                                                            }}
+                                                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-purple-100 hover:bg-purple-200 text-purple-800 border border-purple-200 cursor-pointer"
+                                                        >
+                                                            <User className="w-2.5 h-2.5" /> {item.artistName}
+                                                        </button>
+                                                    )}
+                                                    {item.stock && (
+                                                        <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                                                            {item.stock}
+                                                        </span>
+                                                    )}
+                                                    {item.duration && isBookable && (
+                                                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-600 dark:text-sky-400">
+                                                            <Clock className="w-2.5 h-2.5" /> {item.duration}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            <div className="space-y-1.5 pt-1">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openItemDetails(item)}
+                                                    className="w-full text-[10px] font-extrabold hover:underline flex items-center justify-center gap-1"
+                                                    style={{ color: theme.accent }}
+                                                >
+                                                    <Eye className="w-3 h-3" /> View Full Details
+                                                </button>
+                                                <div className="grid grid-cols-2 gap-1.5">
+                                                    <Button
+                                                        type="button"
+                                                        onClick={() => handlePurchaseOrBook(item, { asBooking: false, openCart: true })}
+                                                        className="h-9 font-black uppercase text-[9px] rounded-xl shadow-md px-2"
+                                                        style={{
+                                                            backgroundColor: theme.accent,
+                                                            color: theme.onAccentText,
+                                                        }}
+                                                    >
+                                                        <ShoppingCart className="w-3 h-3 mr-1 shrink-0" /> Buy
+                                                    </Button>
+                                                    <Button
+                                                        type="button"
+                                                        onClick={() => handlePurchaseOrBook(item, { asBooking: true, openCart: true })}
+                                                        className="h-9 bg-emerald-600 hover:bg-emerald-700 text-white font-black uppercase text-[9px] rounded-xl shadow-md px-2"
+                                                    >
+                                                        <Calendar className="w-3 h-3 mr-1 shrink-0" /> Book
+                                                    </Button>
+                                                </div>
+                                            </div>
+                                        </CardContent>
+                                    </Card>
+                                );
+                            };
+
+                            const isShowingAllStacked = activeCategory === 'All Items' && !searchQuery.trim() && !selectedArtist;
+                            const activeToneIdx = Math.max(
+                                0,
+                                groupedCategorySections.findIndex((s) => s.name === activeCategory)
+                            );
+                            const activeTone = catTones[activeToneIdx % catTones.length];
+
+                            return (
+                                <>
+                                    {/* TOP 3D CATEGORY QUICK-JUMP SLIDER PATTI */}
+                                    {categories.length > 0 && (
+                                        <div className="lg:col-span-12">
+                                            <div className="rounded-[20px] bg-gradient-to-b from-white via-[#F8FAFC] to-[#EFF6FF] dark:from-[#161b22] dark:to-[#0f172a] border-2 border-slate-200 dark:border-white/15 border-b-[5px] border-b-slate-300 dark:border-b-white/25 shadow-[0_6px_16px_rgba(15,23,42,0.08),inset_0_2px_0_rgba(255,255,255,0.9)] px-2.5 sm:px-3.5 py-2.5 flex items-center gap-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => scrollCategoriesBy('left')}
+                                                    aria-label="Scroll categories left"
+                                                    className="hidden sm:flex w-8 h-8 rounded-xl bg-white hover:bg-slate-50 border-2 border-slate-200 border-b-[3px] border-b-slate-300 text-slate-700 items-center justify-center shrink-0 transition active:translate-y-0.5 cursor-pointer"
+                                                >
+                                                    <ChevronLeft className="w-4 h-4 stroke-[2.8]" />
+                                                </button>
+
+                                                <div
+                                                    ref={categorySliderRef}
+                                                    className="flex-1 flex flex-nowrap items-center gap-2.5 overflow-x-auto scroll-smooth py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                                                >
+                                                    {categories.map((cat, i) => {
+                                                        const isActive = activeCategory === cat.name;
+                                                        const ct = catTones[i % catTones.length];
+                                                        return (
+                                                            <button
+                                                                key={i}
+                                                                type="button"
+                                                                onClick={() => setActiveCategory(cat.name)}
+                                                                className={cn(
+                                                                    'px-4 py-2 rounded-2xl border-2 border-b-[4px] whitespace-nowrap shrink-0 flex items-center gap-2 transition-all duration-150 active:translate-y-0.5 cursor-pointer',
+                                                                    isActive
+                                                                        ? 'text-white shadow-[0_6px_14px_rgba(15,23,42,0.16)] -translate-y-0.5'
+                                                                        : 'hover:-translate-y-0.5 shadow-[0_3px_8px_rgba(15,23,42,0.06)]'
+                                                                )}
+                                                                style={{
+                                                                    backgroundColor: isActive ? ct.activeBg : ct.bg,
+                                                                    borderColor: isActive ? ct.activeBorder : ct.border,
+                                                                    borderBottomColor: isActive ? ct.activeBevel : ct.bevel,
+                                                                    color: isActive ? '#FFFFFF' : ct.text,
+                                                                }}
+                                                            >
+                                                                <span className="text-[12px] sm:text-[13px] font-black uppercase tracking-tight">
+                                                                    {cat.name}
+                                                                </span>
+                                                                <span
+                                                                    className="text-[11px] font-black px-2 py-0.5 rounded-full border shrink-0"
+                                                                    style={{
+                                                                        backgroundColor: isActive ? 'rgba(255,255,255,0.22)' : '#FFFFFF',
+                                                                        borderColor: isActive ? 'rgba(255,255,255,0.4)' : ct.border,
+                                                                        color: isActive ? '#FFFFFF' : ct.text,
+                                                                    }}
+                                                                >
+                                                                    {cat.count}
+                                                                </span>
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+
+                                                <button
+                                                    type="button"
+                                                    onClick={() => scrollCategoriesBy('right')}
+                                                    aria-label="Scroll categories right"
+                                                    className="hidden sm:flex w-8 h-8 rounded-xl bg-white hover:bg-slate-50 border-2 border-slate-200 border-b-[3px] border-b-slate-300 text-slate-700 items-center justify-center shrink-0 transition active:translate-y-0.5 cursor-pointer"
+                                                >
+                                                    <ChevronRight className="w-4 h-4 stroke-[2.8]" />
+                                                </button>
+                                            </div>
                                         </div>
-                                        <div className="flex flex-wrap justify-center gap-3 pt-1">
+                                    )}
+
+                                    {/* BULK CART ACTION BAR (WHEN ITEMS SELECTED) */}
+                                    {selectedItems.length > 0 && (
+                                        <div className="lg:col-span-12 flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-slate-900 text-white border-2 border-slate-700 shadow-lg">
+                                            <span className="text-xs sm:text-sm font-black uppercase tracking-wide">
+                                                {selectedItems.length} {selectedItems.length === 1 ? 'Item' : 'Items'} Selected
+                                            </span>
                                             <Button
-                                                type="button"
-                                                onClick={() => setHomeScreen('Catalog')}
-                                                className="font-bold text-xs rounded-xl px-5 h-10"
+                                                onClick={handleBulkAddToCart}
+                                                className="h-9 px-5 font-black uppercase text-xs rounded-xl shadow-lg"
                                                 style={{
                                                     backgroundColor: theme.accent,
                                                     color: theme.onAccentText,
                                                 }}
                                             >
-                                                <PlusCircle className="w-4 h-4 mr-2" /> Add Products / Services
-                                            </Button>
-                                            <Button
-                                                type="button"
-                                                variant="outline"
-                                                onClick={() => setHomeScreen('Settings')}
-                                                className="border-2 font-bold text-xs rounded-xl px-5 h-10"
-                                                style={{
-                                                    borderColor: theme.cardBorder,
-                                                    color: theme.textPrimary,
-                                                }}
-                                            >
-                                                Import from Google Business
+                                                Add {selectedItems.length} to Cart
                                             </Button>
                                         </div>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    </section>
+                                    )}
 
-                    {/* INSTAGRAM REELS & VIDEOS SHOWCASE (2 LINES: LATEST 10 + TOP 10 MOST VIEWED) */}
-                    <InstagramVideosShowcase location="liveShop" />
+                                    {/* MAIN BODY: STACKED VERTICAL CATEGORY SLIDERS OR MORE VIEW FULL GRID */}
+                                    <div className="lg:col-span-12 space-y-8 text-left">
+                                        {isLoading ? (
+                                            <div className={cn('grid', theme.gridColsClass)}>
+                                                {Array(8).fill(0).map((_, i) => (
+                                                    <div key={i} className="aspect-square bg-black/10 rounded-2xl animate-pulse" />
+                                                ))}
+                                            </div>
+                                        ) : publishedItems.length === 0 ? (
+                                            <div
+                                                className="col-span-full py-16 px-6 text-center border-2 border-dashed rounded-3xl flex flex-col items-center gap-4"
+                                                style={{
+                                                    backgroundColor: theme.surfaceBg,
+                                                    borderColor: theme.cardBorder,
+                                                }}
+                                            >
+                                                <div
+                                                    className="p-5 rounded-full"
+                                                    style={{ backgroundColor: `${theme.accent}20`, color: theme.accent }}
+                                                >
+                                                    <Package className="w-10 h-10" />
+                                                </div>
+                                                <div className="space-y-1">
+                                                    <h4
+                                                        className="text-lg sm:text-xl font-black uppercase"
+                                                        style={{ color: theme.textPrimary }}
+                                                    >
+                                                        No Products Added Yet
+                                                    </h4>
+                                                    <p
+                                                        className="text-xs sm:text-sm max-w-md mx-auto"
+                                                        style={{ color: theme.textSecondary }}
+                                                    >
+                                                        Products aur services add karne ya Google Business photos import karne ke liye upar right corner ke Settings button ka upyog karein.
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        ) : isShowingAllStacked ? (
+                                            /* STACKED VERTICAL CATEGORY ROWS — EACH WITH 3D PATTI HEADER + HORIZONTAL SLIDER + MORE VIEW */
+                                            <div className="space-y-8">
+                                                {groupedCategorySections.map((section, sectionIdx) => {
+                                                    const ct = catTones[sectionIdx % catTones.length];
+                                                    return (
+                                                        <div key={section.name} className="space-y-3.5">
+                                                            {/* 3D CATEGORY NAME PATTI */}
+                                                            <div
+                                                                className="rounded-2xl border-2 border-b-[6px] px-3.5 sm:px-5 py-3 flex items-center justify-between gap-3 shadow-[0_8px_18px_rgba(15,23,42,0.1),inset_0_2px_0_rgba(255,255,255,0.85)]"
+                                                                style={{
+                                                                    backgroundColor: ct.bg,
+                                                                    borderColor: ct.border,
+                                                                    borderBottomColor: ct.bevel,
+                                                                }}
+                                                            >
+                                                                <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                                                                    <span
+                                                                        className="w-3 h-8 rounded-full shrink-0 shadow-sm"
+                                                                        style={{ backgroundColor: ct.activeBg }}
+                                                                        aria-hidden="true"
+                                                                    />
+                                                                    <h3
+                                                                        className="text-base sm:text-xl font-black uppercase tracking-tight truncate"
+                                                                        style={{ color: ct.text }}
+                                                                    >
+                                                                        {section.name}
+                                                                    </h3>
+                                                                    <span
+                                                                        className="text-[11px] sm:text-xs font-black px-2.5 py-0.5 rounded-full border shrink-0 bg-white"
+                                                                        style={{
+                                                                            borderColor: ct.border,
+                                                                            color: ct.text,
+                                                                        }}
+                                                                    >
+                                                                        {section.items.length} {section.items.length === 1 ? 'Item' : 'Items'}
+                                                                    </span>
+                                                                </div>
+
+                                                                <div className="flex items-center gap-2 shrink-0">
+                                                                    {section.items.length > 1 && (
+                                                                        <div className="hidden sm:flex items-center gap-1.5">
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => scrollCategoryRowBy(section.name, 'left')}
+                                                                                aria-label={`Scroll ${section.name} left`}
+                                                                                className="w-8 h-8 rounded-xl bg-white hover:bg-slate-50 border-2 border-b-[3px] flex items-center justify-center transition active:translate-y-0.5 cursor-pointer"
+                                                                                style={{ borderColor: ct.border, borderBottomColor: ct.bevel, color: ct.text }}
+                                                                            >
+                                                                                <ChevronLeft className="w-4 h-4 stroke-[2.8]" />
+                                                                            </button>
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => scrollCategoryRowBy(section.name, 'right')}
+                                                                                aria-label={`Scroll ${section.name} right`}
+                                                                                className="w-8 h-8 rounded-xl bg-white hover:bg-slate-50 border-2 border-b-[3px] flex items-center justify-center transition active:translate-y-0.5 cursor-pointer"
+                                                                                style={{ borderColor: ct.border, borderBottomColor: ct.bevel, color: ct.text }}
+                                                                            >
+                                                                                <ChevronRight className="w-4 h-4 stroke-[2.8]" />
+                                                                            </button>
+                                                                        </div>
+                                                                    )}
+
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => openCategoryMoreView(section.name)}
+                                                                        className="inline-flex items-center gap-1.5 h-9 px-3.5 sm:px-4 rounded-xl text-white text-[11px] sm:text-xs font-black uppercase tracking-wide border-2 border-b-[4px] shadow-md transition-all active:translate-y-0.5 hover:brightness-105 cursor-pointer whitespace-nowrap"
+                                                                        style={{
+                                                                            backgroundColor: ct.activeBg,
+                                                                            borderColor: ct.activeBorder,
+                                                                            borderBottomColor: ct.activeBevel,
+                                                                        }}
+                                                                    >
+                                                                        <span>More View</span>
+                                                                        <ChevronRight className="w-4 h-4 stroke-[3]" />
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+
+                                                            {/* HORIZONTAL ITEM SLIDER FOR THIS CATEGORY */}
+                                                            <div
+                                                                ref={(el) => {
+                                                                    categoryRowRefs.current[section.name] = el;
+                                                                }}
+                                                                className="flex flex-nowrap gap-3.5 sm:gap-4 overflow-x-auto scroll-smooth snap-x snap-mandatory pb-2 pt-0.5 [scrollbar-width:thin]"
+                                                            >
+                                                                {section.items.map((item) => renderCatalogItemCard(item, true))}
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        ) : (
+                                            /* FULL-GRID VIEW WHEN A CATEGORY "MORE VIEW" IS CLICKED OR SEARCHING */
+                                            <div className="space-y-5">
+                                                {/* 3D ACTIVE CATEGORY PATTI WITH BACK TO ALL CATEGORIES BUTTON */}
+                                                <div
+                                                    className="rounded-2xl border-2 border-b-[6px] px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 shadow-[0_8px_20px_rgba(15,23,42,0.12),inset_0_2px_0_rgba(255,255,255,0.85)]"
+                                                    style={{
+                                                        backgroundColor: activeTone.bg,
+                                                        borderColor: activeTone.border,
+                                                        borderBottomColor: activeTone.bevel,
+                                                    }}
+                                                >
+                                                    <div className="flex items-center gap-3 min-w-0">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setSelectedArtist(null);
+                                                                setActiveCategory('All Items');
+                                                                if (searchQuery) setSearchQuery('');
+                                                            }}
+                                                            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-white hover:bg-slate-50 border-2 border-b-[4px] text-xs font-black uppercase transition active:translate-y-0.5 cursor-pointer shrink-0"
+                                                            style={{
+                                                                borderColor: activeTone.border,
+                                                                borderBottomColor: activeTone.bevel,
+                                                                color: activeTone.text,
+                                                            }}
+                                                        >
+                                                            <ChevronLeft className="w-4 h-4 stroke-[2.8]" />
+                                                            <span>{selectedArtist ? 'All Works' : 'All Categories'}</span>
+                                                        </button>
+
+                                                        {selectedArtist && (
+                                                            <div className="w-11 h-11 rounded-full border-2 border-purple-500 bg-purple-100 overflow-hidden flex items-center justify-center shrink-0 shadow-sm">
+                                                                {selectedArtist.photo ? (
+                                                                    <img src={selectedArtist.photo} alt={selectedArtist.name} className="w-full h-full object-cover" />
+                                                                ) : (
+                                                                    <User className="w-5 h-5 text-purple-600" />
+                                                                )}
+                                                            </div>
+                                                        )}
+
+                                                        <div className="min-w-0">
+                                                            <h3
+                                                                className="text-lg sm:text-2xl font-black uppercase tracking-tight truncate"
+                                                                style={{ color: activeTone.text }}
+                                                            >
+                                                                {selectedArtist
+                                                                    ? `${selectedArtist.name} — Work Portfolio`
+                                                                    : activeCategory === 'All Items'
+                                                                    ? 'Search Results'
+                                                                    : activeCategory}
+                                                            </h3>
+                                                            <p
+                                                                className="text-[11px] font-black uppercase tracking-wider opacity-80"
+                                                                style={{ color: activeTone.text }}
+                                                            >
+                                                                {selectedArtist?.role ? `${selectedArtist.role} · ` : ''}Total {filteredItems.length} {filteredItems.length === 1 ? 'Work' : 'Works'} Shown Together
+                                                            </p>
+                                                        </div>
+                                                    </div>
+
+                                                    <span
+                                                        className="px-3.5 py-1.5 rounded-full text-xs font-black uppercase border-2 bg-white shadow-sm shrink-0"
+                                                        style={{
+                                                            borderColor: activeTone.border,
+                                                            color: activeTone.text,
+                                                        }}
+                                                    >
+                                                        {filteredItems.length} Total
+                                                    </span>
+                                                </div>
+
+                                                {filteredItems.length > 0 ? (
+                                                    <div className={cn('grid gap-3.5 sm:gap-5', theme.gridColsClass)}>
+                                                        {filteredItems.map((item) => renderCatalogItemCard(item, false))}
+                                                    </div>
+                                                ) : (
+                                                    <div
+                                                        className="py-12 px-6 text-center border-2 border-dashed rounded-3xl space-y-2"
+                                                        style={{
+                                                            backgroundColor: theme.surfaceBg,
+                                                            borderColor: theme.cardBorder,
+                                                        }}
+                                                    >
+                                                        <p className="text-sm font-black uppercase" style={{ color: theme.textPrimary }}>
+                                                            No matching items found
+                                                        </p>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setActiveCategory('All Items');
+                                                                setSearchQuery('');
+                                                            }}
+                                                            className="text-xs font-black underline cursor-pointer"
+                                                            style={{ color: theme.accent }}
+                                                        >
+                                                            Back to all categories
+                                                        </button>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                </>
+                            );
+                        })()}
+                    </section>
+                    )}
 
                     {/* 🔱 IMPORTED GOOGLE MY BUSINESS ITEMS SHOWCASE (RIGHT ABOVE GOOGLE MAP) 🔱 */}
-                    {importedGooglePhotos.length > 0 && (
-                        <section className="max-w-[1400px] mx-auto px-4 sm:px-8 pt-10 pb-4 space-y-6">
+                    {importedGooglePhotos.length > 0 &&
+                        isLiveShopSectionVisible(businessDetails?.featureVisibility, 'googleGallery') && (
+                        <section className="w-full px-1 sm:px-3 pt-8 pb-4 space-y-6">
                             <div className="flex flex-wrap items-center justify-between gap-4 border-b-2 border-black/10 pb-4">
                                 <div className="space-y-1 text-left">
                                     <div className="flex items-center gap-2">
@@ -1828,23 +2109,6 @@ export default function StudioPage() {
                                     <h2 className="text-2xl sm:text-4xl font-black italic uppercase tracking-tight text-foreground flex items-center gap-2.5">
                                         <ImageIcon className="w-7 h-7 text-blue-600" /> Google Imported Items &amp; Gallery
                                     </h2>
-                                </div>
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <Button
-                                        type="button"
-                                        onClick={() => setHomeScreen('Catalog')}
-                                        className="h-10 px-4 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-black uppercase text-[11px]"
-                                    >
-                                        Edit Price &amp; Details in Catalog Manage
-                                    </Button>
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        onClick={() => setHomeScreen('Settings')}
-                                        className="h-10 px-4 border-2 border-black rounded-xl font-black uppercase text-[11px]"
-                                    >
-                                        Manage Google Photos
-                                    </Button>
                                 </div>
                             </div>
 
@@ -1948,14 +2212,9 @@ export default function StudioPage() {
                                                         Add to Cart
                                                     </Button>
                                                 ) : (
-                                                    <Button
-                                                        type="button"
-                                                        variant="outline"
-                                                        onClick={() => setHomeScreen('Catalog')}
-                                                        className="w-full h-9 rounded-xl border-slate-300 dark:border-white/15 text-xs font-semibold"
-                                                    >
-                                                        Set Price in Catalog Manage
-                                                    </Button>
+                                                    <div className="w-full h-9 rounded-xl border border-slate-300/60 dark:border-white/15 bg-slate-100/70 dark:bg-white/5 flex items-center justify-center text-xs font-bold text-slate-600 dark:text-slate-300">
+                                                        Price on Request
+                                                    </div>
                                                 )}
                                             </div>
                                         </Card>
@@ -1965,9 +2224,22 @@ export default function StudioPage() {
                         </section>
                     )}
 
+                    {/* ARTIST PATTI — POSITION: BOTTOM (RIGHT ABOVE GOOGLE MAP) */}
+                    {artistStripPosition === 'bottom' &&
+                        isLiveShopSectionVisible(businessDetails?.featureVisibility, 'artistsStrip') && (
+                        <ArtistPortfolioStrip
+                            artists={artistsWithCounts}
+                            selectedArtistName={selectedArtist?.name}
+                            themeConfig={businessDetails.artistStripTheme}
+                            onSelectArtist={openArtistPortfolio}
+                            className="pt-8 pb-2"
+                        />
+                    )}
+
                     {/* 🔱 MY CATALOGUE FOOTER — LARGE FULL-WIDTH GOOGLE MAP ON TOP, ADDRESS & RATING BELOW, LEGAL POLICY STRIP AT BOTTOM 🔱 */}
                     <footer className="bg-[#0d1117] text-white border-t-[6px] border-black mt-10">
-                        <div className="max-w-[1400px] mx-auto px-4 sm:px-10 pt-10 sm:pt-14 pb-10 space-y-10">
+                        {isLiveShopSectionVisible(businessDetails?.featureVisibility, 'googleMapFooter') && (
+                        <div className="w-full px-2 sm:px-3 pt-8 sm:pt-12 pb-8 space-y-8">
                             {/* 1. LARGE FULL-WIDTH GOOGLE BUSINESS MAP */}
                             <div className="space-y-3.5 text-left">
                                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2013,16 +2285,9 @@ export default function StudioPage() {
                                                 Google Business Map Not Linked Yet
                                             </h4>
                                             <p className="text-xs sm:text-sm text-gray-400 max-w-md mx-auto">
-                                                Import your Google My Business profile from Settings to display your large live Google Map, verified address, photos, and star ratings right here.
+                                                Live Google Map, verified address, photos aur star ratings jodne ke liye top-right Settings button ya Vendor Profile Settings mein jayein.
                                             </p>
                                         </div>
-                                        <Button
-                                            type="button"
-                                            onClick={() => setHomeScreen('Settings')}
-                                            className="bg-blue-600 hover:bg-blue-700 text-white font-black uppercase text-xs rounded-xl h-11 px-6"
-                                        >
-                                            Import From Google Now
-                                        </Button>
                                     </div>
                                 )}
                             </div>
@@ -2112,10 +2377,21 @@ export default function StudioPage() {
 
                                 {/* RIGHT CARD: GOOGLE STAR RATING, CUSTOMER REVIEWS & OPENING HOURS */}
                                 <div className="lg:col-span-7 space-y-5 text-left">
-                                    {/* GOOGLE RATING SUMMARY */}
-                                    <div className="p-5 rounded-2xl bg-white/[0.04] border border-white/10 flex flex-wrap items-center justify-between gap-4">
+                                    {/* GOOGLE RATING SUMMARY (CLICKABLE TO VIEW ALL CUSTOMER RATINGS & REVIEWS) */}
+                                    <div
+                                        role="button"
+                                        tabIndex={0}
+                                        onClick={() => setIsReviewsModalOpen(true)}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter' || e.key === ' ') {
+                                                e.preventDefault();
+                                                setIsReviewsModalOpen(true);
+                                            }
+                                        }}
+                                        className="p-5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 hover:border-yellow-400/60 flex flex-wrap items-center justify-between gap-4 cursor-pointer transition-all group"
+                                    >
                                         <div className="flex items-center gap-4">
-                                            <div className="px-4 py-2.5 rounded-2xl bg-yellow-500/15 border border-yellow-500/30 flex items-center gap-2">
+                                            <div className="px-4 py-2.5 rounded-2xl bg-yellow-500/15 border border-yellow-500/30 flex items-center gap-2 group-hover:scale-105 transition-transform">
                                                 <Star className="w-6 h-6 text-yellow-400 fill-current" />
                                                 <span className="text-2xl sm:text-3xl font-black text-yellow-400">
                                                     {typeof businessDetails.googleRating === 'number'
@@ -2124,8 +2400,11 @@ export default function StudioPage() {
                                                 </span>
                                             </div>
                                             <div>
-                                                <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">
-                                                    Google Customer Rating
+                                                <p className="text-[10px] font-black uppercase tracking-widest text-gray-400 flex items-center gap-1.5">
+                                                    <span>Google Customer Rating</span>
+                                                    <span className="px-1.5 py-0.5 rounded bg-yellow-500/20 text-yellow-300 text-[9px] font-black">
+                                                        Tap to View
+                                                    </span>
                                                 </p>
                                                 <div className="flex items-center gap-1 text-yellow-400 mt-1">
                                                     {[1, 2, 3, 4, 5].map((starIdx) => (
@@ -2143,35 +2422,59 @@ export default function StudioPage() {
                                                 </div>
                                                 <p className="text-xs font-semibold text-gray-300 mt-1">
                                                     {typeof businessDetails.googleRating === 'number'
-                                                        ? `${businessDetails.googleReviewCount || 0} Verified Google Reviews`
+                                                        ? `${businessDetails.googleReviewCount || 0} Verified Google Reviews — Click to see customers`
                                                         : 'Import Google Business Profile to show live rating'}
                                                 </p>
                                             </div>
                                         </div>
-                                        {businessDetails.googleMapsUri && (
-                                            <a
-                                                href={businessDetails.googleMapsUri}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black uppercase tracking-wider transition-colors shadow"
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setIsReviewsModalOpen(true);
+                                                }}
+                                                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 text-xs font-black uppercase tracking-wider transition-colors shadow cursor-pointer"
                                             >
-                                                <ExternalLink className="w-3.5 h-3.5" /> View on Google
-                                            </a>
-                                        )}
+                                                <MessageSquare className="w-3.5 h-3.5" /> See All Ratings
+                                            </button>
+                                            {businessDetails.googleMapsUri && (
+                                                <a
+                                                    href={businessDetails.googleMapsUri}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    onClick={(e) => e.stopPropagation()}
+                                                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black uppercase tracking-wider transition-colors shadow"
+                                                >
+                                                    <ExternalLink className="w-3.5 h-3.5" /> View on Google
+                                                </a>
+                                            )}
+                                        </div>
                                     </div>
 
                                     {/* RECENT GOOGLE REVIEWS */}
                                     {Array.isArray(businessDetails.googleReviews) &&
                                         businessDetails.googleReviews.length > 0 && (
                                             <div className="p-5 rounded-2xl bg-white/[0.04] border border-white/10 space-y-3">
-                                                <p className="text-[10px] font-black uppercase tracking-widest text-yellow-400 flex items-center gap-1.5">
-                                                    <MessageSquare className="w-3.5 h-3.5" /> Customer Reviews from Google
-                                                </p>
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <p className="text-[10px] font-black uppercase tracking-widest text-yellow-400 flex items-center gap-1.5">
+                                                        <MessageSquare className="w-3.5 h-3.5" /> Customer Reviews from Google
+                                                    </p>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setIsReviewsModalOpen(true)}
+                                                        className="text-[11px] font-black text-yellow-300 hover:underline cursor-pointer"
+                                                    >
+                                                        View All ({businessDetails.googleReviews.length}) →
+                                                    </button>
+                                                </div>
                                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                                     {businessDetails.googleReviews.slice(0, 2).map((rev, idx) => (
-                                                        <div
+                                                        <button
                                                             key={idx}
-                                                            className="p-3.5 rounded-xl bg-black/30 border border-white/10 space-y-1.5"
+                                                            type="button"
+                                                            onClick={() => setIsReviewsModalOpen(true)}
+                                                            className="p-3.5 rounded-xl bg-black/30 hover:bg-black/50 border border-white/10 hover:border-yellow-400/50 space-y-1.5 text-left transition-colors cursor-pointer"
                                                         >
                                                             <div className="flex items-center justify-between gap-2 text-xs">
                                                                 <span className="font-bold text-white truncate">{rev.author}</span>
@@ -2185,7 +2488,7 @@ export default function StudioPage() {
                                                             {rev.relativeTime && (
                                                                 <p className="text-[10px] text-gray-500">{rev.relativeTime}</p>
                                                             )}
-                                                        </div>
+                                                        </button>
                                                     ))}
                                                 </div>
                                             </div>
@@ -2208,10 +2511,11 @@ export default function StudioPage() {
                                 </div>
                             </div>
                         </div>
+                        )}
 
                         {/* 3. VERY BOTTOM LEGAL POLICY STRIP (TERMS & CONDITIONS | PRIVACY POLICY | RETURN POLICY) */}
                         <div className="bg-black/70 border-t border-white/15">
-                            <div className="max-w-[1400px] mx-auto px-4 sm:px-10 py-5 flex flex-col md:flex-row items-center justify-between gap-4">
+                            <div className="w-full px-2 sm:px-3 py-5 flex flex-col md:flex-row items-center justify-between gap-4">
                                 <div className="flex flex-wrap items-center justify-center md:justify-start gap-2 sm:gap-3">
                                     <button
                                         type="button"
@@ -2260,13 +2564,6 @@ export default function StudioPage() {
                                                     : 'bg-gray-600'
                                             )}
                                         />
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={openPolicyEditor}
-                                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-xs font-black uppercase tracking-wider text-white transition-colors shadow"
-                                    >
-                                        <Edit3 className="w-3.5 h-3.5" /> Add / Edit Policies
                                     </button>
                                 </div>
 
@@ -2319,17 +2616,7 @@ export default function StudioPage() {
                         )}
                     </div>
 
-                    <DialogFooter className="flex flex-wrap items-center justify-between gap-2 pt-2">
-                        <Button
-                            type="button"
-                            onClick={() => {
-                                setActivePolicyModal(null);
-                                openPolicyEditor();
-                            }}
-                            className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl"
-                        >
-                            <Edit3 className="w-3.5 h-3.5 mr-1.5" /> Add / Edit Policies
-                        </Button>
+                    <DialogFooter className="flex flex-wrap items-center justify-end gap-2 pt-2">
                         <Button
                             type="button"
                             variant="outline"
@@ -2691,6 +2978,411 @@ export default function StudioPage() {
                 publishedItems={publishedItems}
                 importedGooglePhotos={importedGooglePhotos}
             />
+
+            <LiveShopInboxDialog
+                open={isLiveInboxOpen}
+                onOpenChange={setIsLiveInboxOpen}
+                vendorId={liveVendorId}
+                businessName={businessDetails?.name}
+                snapshot={liveShopInbox.snapshot}
+                isLoading={liveShopInbox.isLoading}
+                onRefresh={() => void liveShopInbox.refresh(false)}
+                onUpdateBookingStatus={liveShopInbox.updateBookingStatus}
+                onOpenCalendar={() => setHomeScreen('Appointments')}
+            />
+
+            {/* GOOGLE CUSTOMER RATINGS & ALL REVIEWERS MODAL */}
+            <Dialog open={isReviewsModalOpen} onOpenChange={setIsReviewsModalOpen}>
+                <DialogContent className="max-w-2xl bg-[#0d1117] text-white border-2 border-yellow-500/50 rounded-3xl p-0 overflow-hidden shadow-2xl">
+                    <DialogHeader className="p-5 sm:p-6 bg-gradient-to-r from-[#161b22] to-[#1e293b] border-b border-white/10">
+                        <DialogTitle className="text-lg sm:text-xl font-black uppercase tracking-tight flex items-center gap-3 text-white">
+                            <span className="px-3 py-1.5 rounded-xl bg-yellow-400 text-slate-950 flex items-center gap-1.5 font-black">
+                                <Star className="w-5 h-5 fill-current" />
+                                {typeof businessDetails.googleRating === 'number'
+                                    ? businessDetails.googleRating.toFixed(1)
+                                    : '—'}
+                            </span>
+                            <span>Google Customer Ratings &amp; Reviewers</span>
+                        </DialogTitle>
+                        <UIDialogDescription className="text-xs font-bold text-gray-300">
+                            {businessDetails.name || 'Business'} ·{' '}
+                            {typeof businessDetails.googleRating === 'number'
+                                ? `${businessDetails.googleReviewCount || (Array.isArray(businessDetails.googleReviews) ? businessDetails.googleReviews.length : 0)} Verified Google Reviews`
+                                : 'Connect Google Business Profile from Settings to import live customer ratings'}
+                        </UIDialogDescription>
+                    </DialogHeader>
+
+                    <div className="p-5 sm:p-6 max-h-[65vh] overflow-y-auto space-y-3.5 text-left">
+                        {Array.isArray(businessDetails.googleReviews) && businessDetails.googleReviews.length > 0 ? (
+                            businessDetails.googleReviews.map((rev: any, idx: number) => {
+                                const authorName = String(rev?.author || 'Google Customer');
+                                const initials = authorName
+                                    .split(/\s+/)
+                                    .filter(Boolean)
+                                    .slice(0, 2)
+                                    .map((p) => p[0]?.toUpperCase() || '')
+                                    .join('') || 'G';
+                                const revRating = Number(rev?.rating) || 0;
+                                return (
+                                    <div
+                                        key={idx}
+                                        className="p-4 rounded-2xl bg-white/[0.05] border border-white/15 space-y-2"
+                                    >
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="flex items-center gap-3 min-w-0">
+                                                <div className="w-10 h-10 rounded-full bg-yellow-500/20 border border-yellow-400/50 text-yellow-300 font-black text-sm flex items-center justify-center shrink-0 overflow-hidden">
+                                                    {rev?.photoUri ? (
+                                                        <img src={rev.photoUri} alt={authorName} className="w-full h-full object-cover" />
+                                                    ) : (
+                                                        initials
+                                                    )}
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <p className="text-sm font-black text-white truncate">{authorName}</p>
+                                                    {rev?.relativeTime && (
+                                                        <p className="text-[11px] font-semibold text-gray-400">{rev.relativeTime}</p>
+                                                    )}
+                                                </div>
+                                            </div>
+                                            <div className="flex items-center gap-0.5 text-yellow-400 shrink-0">
+                                                {[1, 2, 3, 4, 5].map((s) => (
+                                                    <Star
+                                                        key={s}
+                                                        className={cn(
+                                                            'w-3.5 h-3.5',
+                                                            s <= Math.round(revRating) ? 'fill-current text-yellow-400' : 'text-gray-600'
+                                                        )}
+                                                    />
+                                                ))}
+                                                <span className="ml-1 text-xs font-black text-yellow-300">{revRating}</span>
+                                            </div>
+                                        </div>
+                                        {rev?.text && (
+                                            <p className="text-xs sm:text-sm text-gray-200 leading-relaxed whitespace-pre-line">
+                                                {rev.text}
+                                            </p>
+                                        )}
+                                    </div>
+                                );
+                            })
+                        ) : (
+                            <div className="py-10 text-center space-y-2 border border-dashed border-white/15 rounded-2xl">
+                                <Star className="w-8 h-8 text-yellow-400/60 mx-auto" />
+                                <p className="text-sm font-black text-white">No Customer Reviews Synced Yet</p>
+                                <p className="text-xs text-gray-400 max-w-md mx-auto">
+                                    Vendor Profile Settings se Google Business Profile import karein—jinhone rating diya hai un sabka naam aur review yahan dikhne lagega.
+                                </p>
+                            </div>
+                        )}
+                    </div>
+
+                    <DialogFooter className="p-4 sm:p-5 bg-black/50 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setIsReviewsModalOpen(false)}
+                            className="border-white/25 bg-white/5 hover:bg-white/10 text-white font-black uppercase text-xs rounded-xl"
+                        >
+                            Close
+                        </Button>
+                        {businessDetails.googleMapsUri && (
+                            <a
+                                href={(businessDetails as any).googleReviewsUri || businessDetails.googleMapsUri}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black uppercase"
+                            >
+                                <ExternalLink className="w-3.5 h-3.5" /> View All Reviews on Google Maps
+                            </a>
+                        )}
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* UNIFIED CORNER CATALOGUE SETTINGS DIALOG */}
+            <Dialog open={isCatalogueSettingsOpen} onOpenChange={setIsCatalogueSettingsOpen}>
+                <DialogContent className="max-w-2xl bg-[#0d1117] border-2 border-amber-500/80 text-white rounded-3xl p-0 overflow-hidden shadow-2xl">
+                    <DialogHeader className="p-5 sm:p-6 bg-gradient-to-r from-[#161b22] via-[#1c2432] to-[#161b22] border-b border-white/10 text-left">
+                        <DialogTitle className="text-lg sm:text-xl font-black uppercase tracking-tight flex items-center gap-2.5 text-white">
+                            <span className="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center shadow shrink-0">
+                                <Settings className="w-5 h-5" />
+                            </span>
+                            Catalogue &amp; Store Settings
+                        </DialogTitle>
+                        <UIDialogDescription className="text-xs font-bold text-gray-300">
+                            Color tone, design theme, catalog items, bill book, QR code, sharing, artists, legal policies aur profile settings sab ek jagah.
+                        </UIDialogDescription>
+                    </DialogHeader>
+
+                    <div className="p-5 sm:p-6 max-h-[70vh] overflow-y-auto space-y-5 text-left">
+                        {/* PRIMARY SETTINGS GRID */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setIsCatalogueSettingsOpen(false);
+                                    setIsThemeStudioOpen(true);
+                                }}
+                                className="flex items-start gap-3 p-4 rounded-2xl bg-gradient-to-br from-amber-500/20 to-orange-600/15 hover:from-amber-500/30 hover:to-orange-600/25 border-2 border-amber-400/50 text-left transition-all cursor-pointer"
+                            >
+                                <span className="w-10 h-10 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center shrink-0">
+                                    <Palette className="w-5 h-5" />
+                                </span>
+                                <div className="min-w-0">
+                                    <p className="text-sm font-black uppercase text-white">Design, Color Tone &amp; Theme</p>
+                                    <p className="text-[11px] font-semibold text-gray-300 mt-0.5">Live Shop colors, layout aur card style badlein</p>
+                                </div>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setIsCatalogueSettingsOpen(false);
+                                    setIsLiveInboxOpen(true);
+                                }}
+                                className="flex items-start gap-3 p-4 rounded-2xl bg-emerald-500/20 hover:bg-emerald-500/30 border-2 border-emerald-400/50 text-left transition-all cursor-pointer"
+                            >
+                                <span className="w-10 h-10 rounded-xl bg-emerald-400 text-slate-950 flex items-center justify-center shrink-0">
+                                    <Bell className="w-5 h-5" />
+                                </span>
+                                <div className="min-w-0">
+                                    <p className="text-sm font-black uppercase text-white">
+                                        Live Orders &amp; Bookings {liveShopInbox.pendingCount > 0 ? `(${liveShopInbox.pendingCount})` : ''}
+                                    </p>
+                                    <p className="text-[11px] font-semibold text-gray-300 mt-0.5">Customer orders, bookings, messages aur share stats</p>
+                                </div>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setIsCatalogueSettingsOpen(false);
+                                    setHomeScreen('Catalog');
+                                }}
+                                className="flex items-start gap-3 p-4 rounded-2xl bg-emerald-500/15 hover:bg-emerald-500/25 border-2 border-emerald-400/40 text-left transition-all cursor-pointer"
+                            >
+                                <span className="w-10 h-10 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center shrink-0">
+                                    <Package className="w-5 h-5" />
+                                </span>
+                                <div className="min-w-0">
+                                    <p className="text-sm font-black uppercase text-white">Manage Catalogue &amp; Items</p>
+                                    <p className="text-[11px] font-semibold text-gray-300 mt-0.5">Naye products, services, price aur category add karein</p>
+                                </div>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setIsCatalogueSettingsOpen(false);
+                                    setHomeScreen('Bill Book');
+                                }}
+                                className="flex items-start gap-3 p-4 rounded-2xl bg-rose-500/15 hover:bg-rose-500/25 border-2 border-rose-400/40 text-left transition-all cursor-pointer"
+                            >
+                                <span className="w-10 h-10 rounded-xl bg-rose-500 text-white flex items-center justify-center shrink-0">
+                                    <Receipt className="w-5 h-5" />
+                                </span>
+                                <div className="min-w-0">
+                                    <p className="text-sm font-black uppercase text-white">Bill Book &amp; Invoice Settings</p>
+                                    <p className="text-[11px] font-semibold text-gray-300 mt-0.5">GST, invoice aur bill book manage karein</p>
+                                </div>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setIsCatalogueSettingsOpen(false);
+                                    setIsBannerManagerModalOpen(true);
+                                }}
+                                className="flex items-start gap-3 p-4 rounded-2xl bg-indigo-500/15 hover:bg-indigo-500/25 border-2 border-indigo-400/40 text-left transition-all cursor-pointer"
+                            >
+                                <span className="w-10 h-10 rounded-xl bg-indigo-500 text-white flex items-center justify-center shrink-0">
+                                    <ImageIcon className="w-5 h-5" />
+                                </span>
+                                <div className="min-w-0">
+                                    <p className="text-sm font-black uppercase text-white">Banner Posters &amp; Slides</p>
+                                    <p className="text-[11px] font-semibold text-gray-300 mt-0.5">Top sliding posters upload aur reorder karein</p>
+                                </div>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setIsCatalogueSettingsOpen(false);
+                                    setHomeScreen('Settings');
+                                }}
+                                className="flex items-start gap-3 p-4 rounded-2xl bg-fuchsia-500/15 hover:bg-fuchsia-500/25 border-2 border-fuchsia-400/40 text-left transition-all cursor-pointer"
+                            >
+                                <span className="w-10 h-10 rounded-xl bg-fuchsia-500 text-white flex items-center justify-center shrink-0">
+                                    <Users className="w-5 h-5" />
+                                </span>
+                                <div className="min-w-0">
+                                    <p className="text-sm font-black uppercase text-white">Artists, Theme &amp; Position</p>
+                                    <p className="text-[11px] font-semibold text-gray-300 mt-0.5">Artist photo, naam, color aur Top/Middle/Bottom set karein</p>
+                                </div>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setIsCatalogueSettingsOpen(false);
+                                    openPolicyEditor();
+                                }}
+                                className="flex items-start gap-3 p-4 rounded-2xl bg-cyan-500/15 hover:bg-cyan-500/25 border-2 border-cyan-400/40 text-left transition-all cursor-pointer"
+                            >
+                                <span className="w-10 h-10 rounded-xl bg-cyan-500 text-slate-950 flex items-center justify-center shrink-0">
+                                    <FileText className="w-5 h-5" />
+                                </span>
+                                <div className="min-w-0">
+                                    <p className="text-sm font-black uppercase text-white">Edit Legal Policies</p>
+                                    <p className="text-[11px] font-semibold text-gray-300 mt-0.5">Terms, Privacy aur Return policy update karein</p>
+                                </div>
+                            </button>
+                        </div>
+
+                        {/* QR CODE & STANDEE SECTION */}
+                        <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/15 space-y-3">
+                            <div className="flex items-center gap-2">
+                                <QrCode className="w-4 h-4 text-amber-400" />
+                                <h4 className="text-xs font-black uppercase tracking-wider text-amber-300">
+                                    QR Code &amp; Standee
+                                </h4>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                                <Button
+                                    type="button"
+                                    onClick={() => {
+                                        setIsCatalogueSettingsOpen(false);
+                                        openShareStudio('qr');
+                                    }}
+                                    className="bg-amber-400 hover:bg-amber-300 text-slate-950 font-black uppercase text-xs rounded-xl h-10 px-4"
+                                >
+                                    <QrCode className="w-3.5 h-3.5 mr-1.5" /> Open QR Code
+                                </Button>
+                                <Button
+                                    type="button"
+                                    disabled={Boolean(isQuickDownloadingQr)}
+                                    onClick={() => void handleQuickQrDownload('png')}
+                                    className="bg-emerald-600 hover:bg-emerald-500 text-white font-black uppercase text-xs rounded-xl h-10 px-4"
+                                >
+                                    {isQuickDownloadingQr ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <Download className="w-3.5 h-3.5 mr-1.5" />}
+                                    Download PNG
+                                </Button>
+                                <Button
+                                    type="button"
+                                    disabled={Boolean(isQuickDownloadingQr)}
+                                    onClick={() => void handleQuickQrDownload('pdf')}
+                                    className="bg-orange-600 hover:bg-orange-500 text-white font-black uppercase text-xs rounded-xl h-10 px-4"
+                                >
+                                    <FileText className="w-3.5 h-3.5 mr-1.5" /> Standee PDF
+                                </Button>
+                            </div>
+                        </div>
+
+                        {/* SHARE LINK & CUSTOM DOMAIN SECTION */}
+                        <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/15 space-y-3">
+                            <div className="flex items-center gap-2">
+                                <Share2 className="w-4 h-4 text-sky-400" />
+                                <h4 className="text-xs font-black uppercase tracking-wider text-sky-300">
+                                    Share Link &amp; Custom Domain
+                                </h4>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                                <Button
+                                    type="button"
+                                    onClick={() => void handleQuickCopyLink()}
+                                    className="bg-white/10 hover:bg-white/20 text-white border border-white/20 font-black uppercase text-xs rounded-xl h-10 px-4"
+                                >
+                                    {copiedHeaderLink ? <Check className="w-3.5 h-3.5 mr-1.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 mr-1.5 text-amber-300" />}
+                                    {copiedHeaderLink ? 'Link Copied!' : 'Copy Live Link'}
+                                </Button>
+                                <Button
+                                    type="button"
+                                    onClick={() => {
+                                        setIsCatalogueSettingsOpen(false);
+                                        openShareStudio('share');
+                                    }}
+                                    className="bg-blue-600 hover:bg-blue-500 text-white font-black uppercase text-xs rounded-xl h-10 px-4"
+                                >
+                                    <Share2 className="w-3.5 h-3.5 mr-1.5" /> Share Catalogue
+                                </Button>
+                                <Button
+                                    type="button"
+                                    onClick={() => {
+                                        setIsCatalogueSettingsOpen(false);
+                                        openShareStudio('domain');
+                                    }}
+                                    className="bg-sky-600 hover:bg-sky-500 text-white font-black uppercase text-xs rounded-xl h-10 px-4"
+                                >
+                                    <Globe className="w-3.5 h-3.5 mr-1.5" /> Custom Domain
+                                </Button>
+                            </div>
+                        </div>
+
+                        {/* VENDOR PROFILE FULL SETTINGS */}
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setIsCatalogueSettingsOpen(false);
+                                setHomeScreen('Settings');
+                            }}
+                            className="w-full flex items-center justify-between gap-3 p-4 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-700 hover:from-blue-500 hover:to-indigo-600 text-white border-2 border-blue-300/50 shadow-lg transition-all cursor-pointer"
+                        >
+                            <div className="text-left min-w-0">
+                                <p className="text-sm font-black uppercase">Vendor Profile Settings</p>
+                                <p className="text-[11px] font-semibold text-blue-100 mt-0.5">
+                                    Promo Videos, Google Map, Photos, WhatsApp aur Social Links manage karein
+                                </p>
+                            </div>
+                            <ArrowRight className="w-5 h-5 shrink-0" />
+                        </button>
+                    </div>
+
+                    <DialogFooter className="p-4 sm:p-5 bg-black/50 border-t border-white/10">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setIsCatalogueSettingsOpen(false)}
+                            className="border-white/25 bg-white/5 hover:bg-white/10 text-white font-black uppercase text-xs rounded-xl"
+                        >
+                            Close
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* BANNER POSTERS MANAGER MODAL (LAUNCHED FROM CORNER SETTINGS) */}
+            <Dialog open={isBannerManagerModalOpen} onOpenChange={setIsBannerManagerModalOpen}>
+                <DialogContent className="max-w-4xl bg-[#0d1117] border-2 border-amber-500/80 text-white rounded-3xl p-5 sm:p-6">
+                    <DialogHeader>
+                        <DialogTitle className="text-lg font-black uppercase flex items-center gap-2 text-white">
+                            <ImageIcon className="w-5 h-5 text-amber-400" />
+                            Manage Banner Posters
+                        </DialogTitle>
+                        <UIDialogDescription className="text-xs font-semibold text-gray-300">
+                            Live Shop ke top sliding posters yahan se upload, reorder ya delete karein.
+                        </UIDialogDescription>
+                    </DialogHeader>
+                    <div className="rounded-2xl overflow-hidden border border-white/15">
+                        <MultiPosterBanner
+                            showControls={true}
+                            onOpenSettings={() => {
+                                setIsBannerManagerModalOpen(false);
+                                setHomeScreen('Settings');
+                            }}
+                        />
+                    </div>
+                    <DialogFooter className="pt-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setIsBannerManagerModalOpen(false)}
+                            className="border-white/25 bg-white/5 hover:bg-white/10 text-white font-black uppercase text-xs rounded-xl"
+                        >
+                            Done
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }

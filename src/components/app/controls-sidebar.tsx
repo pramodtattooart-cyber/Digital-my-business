@@ -40,7 +40,9 @@ import {
 import { cn } from '@/lib/utils';
 import { useAppState } from '@/context/app-state-provider';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { BRAND_NAME, resolveBrandLogo } from '@/lib/brand-logo';
+import { resolveVendorPresentation } from '@/lib/brand-logo';
+import { VendorLogoMark } from '@/components/app/vendor-logo-mark';
+import { isSidebarFeatureVisible } from '@/lib/feature-visibility';
 
 interface ControlsSidebarProps {
   activeItem: Pick<MenuDataItem, 'label'>;
@@ -56,7 +58,7 @@ type NavEntry = {
 
 const TOP_NAV_ITEMS: NavEntry[] = [
   { target: 'Bill Book', displayLabel: 'BILL BOOK', icon: FileText, iconColor: 'text-red-500' },
-  { target: 'My Catalogue', displayLabel: 'LIVE SHOP', icon: Globe, iconColor: 'text-cyan-600' },
+  { target: 'My Catalogue', displayLabel: 'LIVE SHOP WEBSITE', icon: Globe, iconColor: 'text-cyan-600' },
   { target: 'Catalog', displayLabel: 'CATALOG', icon: ShoppingCart, iconColor: 'text-emerald-600' },
   { target: 'Booking', displayLabel: 'MY OUTGOING BOOKING', icon: CalendarCheck, iconColor: 'text-orange-500' },
   { target: 'Finance', displayLabel: 'FINANCE', icon: Receipt, iconColor: 'text-amber-600' },
@@ -130,28 +132,28 @@ export default function ControlsSidebar({ activeItem, setActiveItem }: ControlsS
 
   const PASTEL_PATTI_TONES = [
     {
-      bar: 'bg-gradient-to-b from-white via-[#EFF6FF] to-[#DBEAFE] hover:from-white hover:to-[#BFDBFE] border-[#3B82F6] border-b-[#1D4ED8] dark:from-[#1e3a5f] dark:to-[#172540] dark:border-[#38BDF8] shadow-[0_5px_0_#1D4ED8,0_10px_16px_rgba(15,23,42,0.18),inset_0_2px_0_rgba(255,255,255,0.95)]',
-      iconBg: 'bg-gradient-to-b from-[#EFF6FF] to-white dark:from-[#0f172a] dark:to-[#1e293b] border-[#2563EB] shadow-[0_2px_0_#1D4ED8,inset_0_1px_2px_rgba(255,255,255,0.9)]',
-      iconColor: 'text-[#2563EB] dark:text-sky-400',
-      arrowColor: 'text-[#2563EB] dark:text-sky-300',
+      bar: 'bg-gradient-to-b from-white via-[#F5FAFF] to-[#E8F2FF] hover:from-white hover:to-[#DBEAFE] border-blue-200 border-b-blue-300 dark:from-[#1e3a5f] dark:to-[#172540] dark:border-sky-700/60 shadow-[0_3px_0_#BFDBFE,0_6px_12px_rgba(15,23,42,0.06),inset_0_2px_0_rgba(255,255,255,0.95)]',
+      iconBg: 'bg-white dark:from-[#0f172a] dark:to-[#1e293b] border-blue-200 shadow-[0_2px_0_#DBEAFE]',
+      iconColor: 'text-blue-600 dark:text-sky-400',
+      arrowColor: 'text-blue-400 dark:text-sky-300',
     },
     {
-      bar: 'bg-gradient-to-b from-white via-[#ECFDF5] to-[#D1FAE5] hover:from-white hover:to-[#A7F3D0] border-[#10B981] border-b-[#047857] dark:from-[#11382c] dark:to-[#0d261e] dark:border-[#34D399] shadow-[0_5px_0_#047857,0_10px_16px_rgba(15,23,42,0.18),inset_0_2px_0_rgba(255,255,255,0.95)]',
-      iconBg: 'bg-gradient-to-b from-[#ECFDF5] to-white dark:from-[#0f172a] dark:to-[#1e293b] border-[#059669] shadow-[0_2px_0_#047857,inset_0_1px_2px_rgba(255,255,255,0.9)]',
-      iconColor: 'text-[#059669] dark:text-emerald-400',
-      arrowColor: 'text-[#059669] dark:text-emerald-300',
+      bar: 'bg-gradient-to-b from-white via-[#F4FCF8] to-[#E3F9EE] hover:from-white hover:to-[#D1FAE5] border-emerald-200 border-b-emerald-300 dark:from-[#11382c] dark:to-[#0d261e] dark:border-emerald-700/60 shadow-[0_3px_0_#A7F3D0,0_6px_12px_rgba(15,23,42,0.06),inset_0_2px_0_rgba(255,255,255,0.95)]',
+      iconBg: 'bg-white dark:from-[#0f172a] dark:to-[#1e293b] border-emerald-200 shadow-[0_2px_0_#D1FAE5]',
+      iconColor: 'text-emerald-600 dark:text-emerald-400',
+      arrowColor: 'text-emerald-400 dark:text-emerald-300',
     },
     {
-      bar: 'bg-gradient-to-b from-white via-[#FFF1F2] to-[#FFE4E6] hover:from-white hover:to-[#FECDD3] border-[#F43F5E] border-b-[#BE123C] dark:from-[#3f1827] dark:to-[#2b121b] dark:border-[#FB7185] shadow-[0_5px_0_#BE123C,0_10px_16px_rgba(15,23,42,0.18),inset_0_2px_0_rgba(255,255,255,0.95)]',
-      iconBg: 'bg-gradient-to-b from-[#FFF1F2] to-white dark:from-[#0f172a] dark:to-[#1e293b] border-[#E11D48] shadow-[0_2px_0_#BE123C,inset_0_1px_2px_rgba(255,255,255,0.9)]',
-      iconColor: 'text-[#E11D48] dark:text-rose-400',
-      arrowColor: 'text-[#E11D48] dark:text-rose-300',
+      bar: 'bg-gradient-to-b from-white via-[#FFF7F8] to-[#FFECF0] hover:from-white hover:to-[#FFE4E6] border-rose-200 border-b-rose-300 dark:from-[#3f1827] dark:to-[#2b121b] dark:border-rose-700/60 shadow-[0_3px_0_#FECDD3,0_6px_12px_rgba(15,23,42,0.06),inset_0_2px_0_rgba(255,255,255,0.95)]',
+      iconBg: 'bg-white dark:from-[#0f172a] dark:to-[#1e293b] border-rose-200 shadow-[0_2px_0_#FFE4E6]',
+      iconColor: 'text-rose-500 dark:text-rose-400',
+      arrowColor: 'text-rose-400 dark:text-rose-300',
     },
     {
-      bar: 'bg-gradient-to-b from-white via-[#FFFBEB] to-[#FEF3C7] hover:from-white hover:to-[#FDE68A] border-[#F59E0B] border-b-[#B45309] dark:from-[#3d2a12] dark:to-[#291b0a] dark:border-[#FBBF24] shadow-[0_5px_0_#B45309,0_10px_16px_rgba(15,23,42,0.18),inset_0_2px_0_rgba(255,255,255,0.95)]',
-      iconBg: 'bg-gradient-to-b from-[#FFFBEB] to-white dark:from-[#0f172a] dark:to-[#1e293b] border-[#D97706] shadow-[0_2px_0_#B45309,inset_0_1px_2px_rgba(255,255,255,0.9)]',
-      iconColor: 'text-[#D97706] dark:text-amber-400',
-      arrowColor: 'text-[#D97706] dark:text-amber-300',
+      bar: 'bg-gradient-to-b from-white via-[#FFFDF5] to-[#FEF7DB] hover:from-white hover:to-[#FEF3C7] border-amber-200 border-b-amber-300 dark:from-[#3d2a12] dark:to-[#291b0a] dark:border-amber-700/60 shadow-[0_3px_0_#FDE68A,0_6px_12px_rgba(15,23,42,0.06),inset_0_2px_0_rgba(255,255,255,0.95)]',
+      iconBg: 'bg-white dark:from-[#0f172a] dark:to-[#1e293b] border-amber-200 shadow-[0_2px_0_#FEF3C7]',
+      iconColor: 'text-amber-600 dark:text-amber-400',
+      arrowColor: 'text-amber-400 dark:text-amber-300',
     },
   ];
 
@@ -165,26 +167,40 @@ export default function ControlsSidebar({ activeItem, setActiveItem }: ControlsS
             onClick={() => handleSelect('Home')}
             className="flex items-center gap-3 text-left min-w-0 group"
           >
-            <div
-              className="w-16 h-12 rounded-xl bg-white border-2 shadow-sm flex items-center justify-center overflow-hidden p-0.5 shrink-0 transition-transform group-hover:scale-105"
-              style={{ borderColor: 'var(--brand-primary)' }}
-            >
-              <img
-                src={resolveBrandLogo(businessDetails?.logo)}
-                alt={BRAND_NAME}
-                className="w-full h-full object-contain"
-              />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-baseline gap-1 leading-none">
-                <span className="text-[13px] font-black italic tracking-tight theme-gradient-text">
-                  DIGITAL MY BUSINESS
-                </span>
-              </div>
-              <p className="text-[8.5px] font-extrabold uppercase tracking-[0.08em] text-muted-foreground mt-1 truncate">
-                VENDOR SYSTEM · <span className="text-primary">[{planCode}]</span>
-              </p>
-            </div>
+            {(() => {
+              const vendorBrand = resolveVendorPresentation({
+                businessName: businessDetails?.name,
+                ownerName: businessDetails?.ownerName,
+                logo: businessDetails?.logo,
+                displayName: currentUser?.displayName || user?.displayName,
+                photoURL: currentUser?.photoURL || user?.photoURL,
+                isGuest: isGuestMode || Boolean(currentUser?.isGuest),
+                forceVendorMode: true,
+              });
+              return (
+                <>
+                  <div
+                    className={cn(
+                      'w-14 h-12 rounded-xl bg-white border-2 shadow-sm flex items-center justify-center overflow-hidden shrink-0 transition-transform group-hover:scale-105',
+                      vendorBrand.imageSrc ? 'p-0.5' : 'p-0'
+                    )}
+                    style={{ borderColor: 'var(--brand-primary)' }}
+                  >
+                    <VendorLogoMark brand={vendorBrand} initialsClassName="text-base" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-baseline gap-1 leading-none">
+                      <span className="text-[13px] font-black italic uppercase tracking-tight theme-gradient-text truncate max-w-[140px]">
+                        {vendorBrand.name}
+                      </span>
+                    </div>
+                    <p className="text-[8.5px] font-extrabold uppercase tracking-[0.08em] text-muted-foreground mt-1 truncate">
+                      {vendorBrand.hasVendorProfile ? 'BUSINESS HUB' : 'VENDOR SYSTEM'} · <span className="text-primary">[{planCode}]</span>
+                    </p>
+                  </div>
+                </>
+              );
+            })()}
           </button>
 
           {isMobile && (
@@ -205,7 +221,9 @@ export default function ControlsSidebar({ activeItem, setActiveItem }: ControlsS
         <ScrollArea className="flex-1 no-scrollbar">
           <div className="px-3 py-3 space-y-3.5 pb-12">
             {TOP_NAV_ITEMS.filter(
-              (entry) => entry.target === 'Home' || softwareLocks[entry.target] !== false
+              (entry) =>
+                (entry.target === 'Home' || softwareLocks[entry.target] !== false) &&
+                isSidebarFeatureVisible(businessDetails?.featureVisibility, entry.target)
             ).map((entry, idx) => {
               const isActive = activeItem.label === entry.target;
               const Icon = entry.icon;
@@ -244,8 +262,8 @@ export default function ControlsSidebar({ activeItem, setActiveItem }: ControlsS
                     </span>
                     <span
                       className={cn(
-                        'text-[13.5px] font-black uppercase tracking-[0.02em] truncate leading-tight',
-                        isActive ? 'text-white drop-shadow-[0_1px_1px_rgba(15,23,42,0.45)]' : 'text-[#0F172A] dark:text-white'
+                        'text-[15px] font-black uppercase tracking-[0.01em] truncate leading-tight',
+                        isActive ? 'text-white drop-shadow-[0_1px_1px_rgba(15,23,42,0.35)]' : 'text-[#0F172A] dark:text-white'
                       )}
                     >
                       {entry.displayLabel}
@@ -262,34 +280,38 @@ export default function ControlsSidebar({ activeItem, setActiveItem }: ControlsS
             })}
 
             {/* SPECIAL THICK 3D PATTI: SPECIAL DESIGN AI AGENT */}
-            <button
-              type="button"
-              onClick={() => handleSelect('Special Design AI Agent')}
-              className={cn(
-                'w-full flex items-center justify-between gap-2.5 px-3.5 py-4 rounded-[22px] text-left border-2 border-b-[6px] transition-all duration-150 theme-active-patti',
-                activeItem.label === 'Special Design AI Agent'
-                  ? 'active:translate-y-[4px] active:shadow-none'
-                  : 'hover:-translate-y-1 hover:brightness-105 active:translate-y-[4px] active:shadow-none'
-              )}
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <span className="w-10 h-10 rounded-full border-2 border-[#FDE047] bg-[#0F172A]/35 text-[#FACC15] shadow-[0_3px_0_#1E3A8A] flex items-center justify-center shrink-0">
-                  <Bot className="w-5 h-5 stroke-[2.6]" />
-                </span>
-                <div className="min-w-0">
-                  <span className="inline-block px-2 py-0.5 rounded-full bg-[#0F172A]/35 text-[#FACC15] text-[8.5px] font-black uppercase tracking-[0.14em] mb-0.5">
-                    AI AGENT
+            {isSidebarFeatureVisible(businessDetails?.featureVisibility, 'Special Design AI Agent') && (
+              <button
+                type="button"
+                onClick={() => handleSelect('Special Design AI Agent')}
+                className={cn(
+                  'w-full flex items-center justify-between gap-2.5 px-3.5 py-4 rounded-[22px] text-left border-2 border-b-[6px] transition-all duration-150 theme-active-patti',
+                  activeItem.label === 'Special Design AI Agent'
+                    ? 'active:translate-y-[4px] active:shadow-none'
+                    : 'hover:-translate-y-1 hover:brightness-105 active:translate-y-[4px] active:shadow-none'
+                )}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-10 h-10 rounded-full border-2 border-[#FDE047] bg-[#0F172A]/35 text-[#FACC15] shadow-[0_3px_0_#1E3A8A] flex items-center justify-center shrink-0">
+                    <Bot className="w-5 h-5 stroke-[2.6]" />
                   </span>
-                  <span className="block text-[14px] font-black uppercase tracking-[0.02em] leading-tight text-white drop-shadow-[0_1px_2px_rgba(15,23,42,0.5)]">
-                    SPECIAL DESIGN AI AGENT
-                  </span>
+                  <div className="min-w-0">
+                    <span className="inline-block px-2 py-0.5 rounded-full bg-[#0F172A]/35 text-[#FACC15] text-[8.5px] font-black uppercase tracking-[0.14em] mb-0.5">
+                      AI AGENT
+                    </span>
+                    <span className="block text-[15.5px] font-black uppercase tracking-[0.01em] leading-tight text-white drop-shadow-[0_1px_2px_rgba(15,23,42,0.4)]">
+                      SPECIAL DESIGN AI AGENT
+                    </span>
+                  </div>
                 </div>
-              </div>
-              <ChevronRight className="w-5 h-5 shrink-0 stroke-[3] text-[#FACC15]" />
-            </button>
+                <ChevronRight className="w-5 h-5 shrink-0 stroke-[3] text-[#FACC15]" />
+              </button>
+            )}
 
             {OTHER_NAV_ITEMS.filter(
-              (entry) => entry.target === 'Home' || softwareLocks[entry.target] !== false
+              (entry) =>
+                (entry.target === 'Home' || softwareLocks[entry.target] !== false) &&
+                isSidebarFeatureVisible(businessDetails?.featureVisibility, entry.target)
             ).map((entry, idx) => {
               const isActive = activeItem.label === entry.target;
               const Icon = entry.icon;
@@ -328,8 +350,8 @@ export default function ControlsSidebar({ activeItem, setActiveItem }: ControlsS
                     </span>
                     <span
                       className={cn(
-                        'text-[13.5px] font-black uppercase tracking-[0.02em] truncate leading-tight',
-                        isActive ? 'text-white drop-shadow-[0_1px_1px_rgba(15,23,42,0.45)]' : 'text-[#0F172A] dark:text-white'
+                        'text-[15px] font-black uppercase tracking-[0.01em] truncate leading-tight',
+                        isActive ? 'text-white drop-shadow-[0_1px_1px_rgba(15,23,42,0.35)]' : 'text-[#0F172A] dark:text-white'
                       )}
                     >
                       {entry.displayLabel}
@@ -350,13 +372,13 @@ export default function ControlsSidebar({ activeItem, setActiveItem }: ControlsS
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-full border-2 border-[#E11D48] border-b-[5px] border-b-[#9F1239] bg-gradient-to-b from-white via-[#FFF1F2] to-[#FFE4E6] hover:to-[#FECDD3] dark:from-[#4c1022] dark:to-[#2d0a15] text-[#E11D48] dark:text-rose-200 shadow-[0_5px_0_#9F1239,0_10px_16px_rgba(15,23,42,0.18),inset_0_2px_0_rgba(255,255,255,0.9)] hover:-translate-y-1 active:translate-y-[4px] active:shadow-none transition-all duration-150"
+                  className="w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-full border-2 border-rose-200 border-b-[4px] border-b-rose-300 bg-gradient-to-b from-white via-[#FFF7F8] to-[#FFECF0] hover:to-[#FFE4E6] dark:from-[#4c1022] dark:to-[#2d0a15] text-rose-600 dark:text-rose-200 shadow-[0_3px_0_#FECDD3,0_6px_12px_rgba(15,23,42,0.06),inset_0_2px_0_rgba(255,255,255,0.9)] hover:-translate-y-0.5 active:translate-y-[3px] active:shadow-none transition-all duration-150"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <span className="w-8 h-8 rounded-full bg-[#E11D48] text-[#FACC15] shadow-[0_2px_0_#881337] flex items-center justify-center shrink-0">
+                    <span className="w-8 h-8 rounded-full bg-rose-500 text-white shadow-[0_2px_0_#FDA4AF] flex items-center justify-center shrink-0">
                       <Power className="w-4 h-4 shrink-0 stroke-[2.5]" />
                     </span>
-                    <span className="text-[13.5px] font-black uppercase tracking-[0.02em] leading-tight">
+                    <span className="text-[15px] font-black uppercase tracking-[0.01em] leading-tight">
                       {isGuestMode ? 'EXIT GUEST MODE' : 'LOG OUT'}
                     </span>
                   </div>

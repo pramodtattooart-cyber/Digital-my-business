@@ -5,6 +5,8 @@ import React, { createContext, useContext, useState, useEffect, useMemo } from '
 import { useUser, useFirebase } from '@/firebase';
 import { collection, doc, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { OFFICIAL_BRAND_LOGO, resolveBrandLogo } from '@/lib/brand-logo';
+import type { FeatureVisibilityConfig } from '@/lib/feature-visibility';
+import { applyCatalogueThemeCssVariables } from '@/lib/catalogue-themes';
 
 // --- 🔱 SUPREME UNIVERSAL TRANSLATION MATRIX 🔱 ---
 const TRANSLATIONS: Record<string, any> = {
@@ -307,6 +309,13 @@ export type BusinessDetails = {
         id: string;
         title: string;
         youtubeUrl: string;
+        channelName?: string;
+        channelUrl?: string;
+        channelAvatar?: string;
+        thumbnailUrl?: string;
+        publishedAt?: string;
+        viewCount?: number;
+        importedFrom?: 'youtube-api' | 'youtube-public' | 'manual';
     }>;
     masterControls?: {
         googleImport?: boolean;
@@ -323,6 +332,22 @@ export type BusinessDetails = {
         mapUrl?: string;
         status?: string;
     }>;
+    artists?: Array<{
+        id: string;
+        name: string;
+        role?: string;
+        photo?: string;
+    }>;
+    artistStripPosition?: 'top' | 'middle' | 'bottom';
+    artistStripTheme?: {
+        preset?: string;
+        bgColor?: string;
+        headerBg?: string;
+        borderColor?: string;
+        bevelColor?: string;
+        textColor?: string;
+    };
+    featureVisibility?: FeatureVisibilityConfig;
 };
 
 export type Product = {
@@ -936,8 +961,29 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     return softwareLocks[label] !== false;
   };
 
+  // Sync vendor's saved 24-theme choice globally via CSS custom properties (instant, no reload)
+  useEffect(() => {
+    if (businessDetails?.catalogueTheme) {
+      applyCatalogueThemeCssVariables(businessDetails.catalogueTheme);
+    }
+  }, [
+    businessDetails?.catalogueTheme?.colorTone,
+    businessDetails?.catalogueTheme?.customAccentHex,
+    businessDetails?.catalogueTheme?.surfaceMode,
+    businessDetails?.catalogueTheme?.template,
+  ]);
+
   const addToCart = (product: Product, quantity: number = 1) => {
     setOrderCart(prev => {
+      // Strict vendor isolation: never mix products from two different vendors
+      if (
+        prev.length > 0 &&
+        product.vendorId &&
+        prev[0]?.vendorId &&
+        prev[0].vendorId !== product.vendorId
+      ) {
+        return [{ ...product, quantity }];
+      }
       const existing = prev.find(item => item.id === product.id);
       if (existing) return prev.map(item => item.id === product.id ? { ...item, quantity: item.quantity + quantity } : item);
       return [...prev, { ...product, quantity }];

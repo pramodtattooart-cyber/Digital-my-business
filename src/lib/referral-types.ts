@@ -117,7 +117,7 @@ export interface ReferralSyncLog {
   referralId?: string;
   agentId?: string;
   externalVendorId?: string;
-  status: 'success' | 'failed' | 'retrying';
+  status: 'success' | 'failed' | 'pending' | 'retrying';
   httpStatus?: number;
   attempts: number;
   errorMessage?: string;

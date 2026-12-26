@@ -17,6 +17,7 @@ import {
   verifyInboundApiAuth,
 } from '@/lib/server/referral-bridge';
 import { computeAgentReferralStats, type ReferredVendorRecord } from '@/lib/referral-types';
+import { getMergedExportVendors, normalizeOrigin } from '@/lib/server/vendor-feed-store';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,9 +26,18 @@ const ALLOWED_JOB_PORTAL_ORIGINS = new Set([
   'https://ais-pre-6tw4f3thasmq275huwygg6-251363069032.asia-southeast1.run.app',
 ]);
 
+function getAllowedCorsOrigins(): Set<string> {
+  const out = new Set<string>(ALLOWED_JOB_PORTAL_ORIGINS);
+  for (const raw of String(process.env.EXTERNAL_ALLOWED_ORIGINS || '').split(',')) {
+    const clean = normalizeOrigin(raw);
+    if (clean) out.add(clean);
+  }
+  return out;
+}
+
 function buildCorsHeaders(req: NextRequest): Record<string, string> {
   const origin = req.headers.get('origin') || '';
-  if (ALLOWED_JOB_PORTAL_ORIGINS.has(origin)) {
+  if (origin && getAllowedCorsOrigins().has(origin)) {
     return {
       'Access-Control-Allow-Origin': origin,
       'Access-Control-Allow-Methods': 'GET, OPTIONS',
@@ -154,10 +164,13 @@ export async function GET(req: NextRequest) {
           authBearerToken
         ).catch(() => [])) as ReferredVendorRecord[]);
 
-    // 2. Runtime inbound webhook cache (strictly filtered by referralId unless Admin ALL)
+    // 2. Runtime inbound webhook cache + persistent disk export feed (survives restarts)
     const runtimeDocs = isAllQuery
       ? getRuntimeAllInboundVendors()
       : getRuntimeInboundVendorsByReferral(referralId);
+    const diskFeedDocs = getMergedExportVendors().filter(
+      (v) => isAllQuery || normalizeReferralCode(v.referralId) === referralId
+    );
 
     // 3. Secondary merge: users linked with agentReferralId (ensures zero gaps even if referred_vendors doc is missing)
     const linkedUsers = isAllQuery
@@ -184,7 +197,49 @@ export async function GET(req: NextRequest) {
 
     const byVendorId = new Map<string, ReferredVendorRecord>();
 
-    // First populate runtime docs, then overlay fresher Firestore docs (keeping latest lastSyncDate)
+    // First populate persistent disk feed & runtime docs, then overlay fresher Firestore docs
+    for (const d of diskFeedDocs) {
+      const refCode = normalizeReferralCode(d.referralId);
+      if (!d.vendorId || !refCode) continue;
+      byVendorId.set(d.vendorId, {
+        id: d.vendorId,
+        externalVendorId: d.vendorId,
+        referralId: refCode,
+        agentId: `EXT_${refCode}`,
+        agentName: d.agentName || `Agent (${refCode})`,
+        vendorName: d.vendorName,
+        shopName: d.shopName,
+        mobile: d.mobile,
+        whatsapp: d.whatsapp,
+        email: '',
+        category: d.category,
+        tagline: d.tagline,
+        description: d.description,
+        photoUrl: d.logo,
+        logo: d.logo,
+        banner: d.banner,
+        address: d.address,
+        city: d.city,
+        state: d.state,
+        pincode: d.pincode,
+        website: d.website,
+        googleRating: d.googleRating,
+        googleReviewCount: d.googleReviewCount,
+        googleMapsUri: d.googleMapsUri,
+        hasSubscription: d.subscriptionStatus === 'subscribed',
+        subscriptionStatus: d.subscriptionStatus,
+        subscriptionPlan: d.subscriptionPlan,
+        subscriptionAmount: 0,
+        commission: 0,
+        vendorJoinedStatus: d.isActive ? 'Joined' : 'Inactive',
+        verificationStatus: d.verificationStatus,
+        sourceWebsite: d.website,
+        registrationDate: d.createdAt,
+        lastUpdatedDate: d.updatedAt,
+        lastSyncDate: d.updatedAt,
+      });
+    }
+
     for (const rec of runtimeDocs) {
       const key = String(rec.externalVendorId || rec.id);
       if (key) byVendorId.set(key, rec);

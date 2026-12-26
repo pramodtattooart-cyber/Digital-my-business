@@ -6,7 +6,7 @@
     "dev": "NEXT_TELEMETRY_DISABLED=1 NODE_OPTIONS=--max-old-space-size=1536 next dev --turbopack -p 3000 -H 0.0.0.0",
     "genkit:dev": "genkit start -- tsx src/ai/dev.ts",
     "genkit:watch": "genkit start -- tsx --watch src/ai/dev.ts",
-    "build": "NODE_OPTIONS=--max-old-space-size=1536 next build && (if [ -d .next/standalone ]; then cp -r public .next/standalone/public 2>/dev/null || true; mkdir -p .next/standalone/.next && cp -r .next/static .next/standalone/.next/static 2>/dev/null || true; fi)",
+    "build": "NODE_ENV=production NODE_OPTIONS=--max-old-space-size=1536 next build && (if [ -d .next/standalone ]; then cp -r public .next/standalone/public 2>/dev/null || true; mkdir -p .next/standalone/.next && cp -r .next/static .next/standalone/.next/static 2>/dev/null || true; fi)",
     "start": "if [ -f ./server.js ]; then HOSTNAME=0.0.0.0 node ./server.js; elif [ -f ./.next/standalone/server.js ]; then HOSTNAME=0.0.0.0 node ./.next/standalone/server.js; else next start -H 0.0.0.0 -p ${PORT:-3000}; fi",
     "lint": "next lint",
     "typecheck": "tsc --noEmit"

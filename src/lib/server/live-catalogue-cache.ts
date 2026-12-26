@@ -5,6 +5,15 @@ const CACHE_DIR = '/tmp/dmb-live-catalogues';
 const SAFE_VENDOR_ID_RE = /^[a-zA-Z0-9_.\-]{2,128}$/;
 const MAX_SNAPSHOT_BYTES = 2_500_000;
 
+function normalizeSlugCandidate(raw: unknown): string {
+  return String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64);
+}
+
 declare global {
   // eslint-disable-next-line no-var
   var __dmbLiveCatalogueSnapshots: Map<string, Record<string, any>> | undefined;
@@ -131,6 +140,69 @@ export function findServerCatalogueSnapshotByHost(
     }
   } catch {
     // ignore
+  }
+
+  return null;
+}
+
+export function findServerCatalogueSnapshotBySlug(
+  rawSlug: string
+): { vendor: Record<string, any>; vendorId: string } | null {
+  const cleanRaw = String(rawSlug || '').trim();
+  if (!cleanRaw) return null;
+
+  // 1. Direct vendorId match first
+  if (isValidSnapshotVendorId(cleanRaw)) {
+    const direct = readServerCatalogueSnapshot(cleanRaw);
+    if (direct) return { vendor: direct, vendorId: String(direct.vendorId || cleanRaw) };
+  }
+
+  const targetSlug = normalizeSlugCandidate(cleanRaw);
+  if (!targetSlug) return null;
+
+  const matches = (rec: Record<string, any>, fallbackId: string) => {
+    const candidates = [
+      rec?.shopSlug,
+      rec?.verifiedSubdomain,
+      rec?.seoSlug,
+      rec?.storeSlug,
+      rec?.businessName,
+      rec?.name,
+      fallbackId,
+    ]
+      .map((val) => normalizeSlugCandidate(val))
+      .filter(Boolean);
+    return candidates.includes(targetSlug);
+  };
+
+  // 2. Check in-memory snapshots
+  for (const [id, rec] of getMemoryStore().entries()) {
+    if (matches(rec, id)) {
+      return { vendor: rec, vendorId: String(rec.vendorId || id) };
+    }
+  }
+
+  // 3. Check persisted disk snapshots
+  try {
+    if (!fs.existsSync(CACHE_DIR)) return null;
+    const files = fs.readdirSync(CACHE_DIR).filter((f) => f.endsWith('.json')).slice(0, 300);
+    for (const file of files) {
+      try {
+        const raw = fs.readFileSync(path.join(CACHE_DIR, file), 'utf8');
+        const rec = JSON.parse(raw);
+        if (rec && typeof rec === 'object') {
+          const id = String(rec.vendorId || file.replace(/\.json$/, ''));
+          if (matches(rec, id)) {
+            getMemoryStore().set(id, rec);
+            return { vendor: rec, vendorId: id };
+          }
+        }
+      } catch {
+        // skip corrupt file
+      }
+    }
+  } catch {
+    // ignore disk errors
   }
 
   return null;

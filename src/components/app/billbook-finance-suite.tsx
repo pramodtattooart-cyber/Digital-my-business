@@ -47,7 +47,8 @@ import {
   increment,
 } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
-import { BRAND_NAME, resolveBrandLogo } from '@/lib/brand-logo';
+import { BRAND_NAME, resolveBrandLogo, resolveVendorPresentation } from '@/lib/brand-logo';
+import { VendorLogoMark } from '@/components/app/vendor-logo-mark';
 import { cn } from '@/lib/utils';
 import {
   buildClientContactId,
@@ -475,6 +476,36 @@ export default function BillBookFinanceSuite({
     } catch {
       // Ignore storage errors
     }
+
+    const syncLocalBills = () => {
+      try {
+        const bRaw = window.localStorage.getItem(BILLS_LOCAL_KEY);
+        if (bRaw) {
+          const parsed = JSON.parse(bRaw);
+          if (Array.isArray(parsed)) setLocalBills(parsed.map(normalizeBill));
+        }
+      } catch {
+        // Ignore
+      }
+    };
+    const syncLocalExpenses = () => {
+      try {
+        const eRaw = window.localStorage.getItem(EXPENSES_LOCAL_KEY);
+        if (eRaw) {
+          const parsed = JSON.parse(eRaw);
+          if (Array.isArray(parsed)) setLocalExpenses(parsed.map(normalizeExpense));
+        }
+      } catch {
+        // Ignore
+      }
+    };
+
+    window.addEventListener('dmb:bills-updated', syncLocalBills);
+    window.addEventListener('dmb:expenses-updated', syncLocalExpenses);
+    return () => {
+      window.removeEventListener('dmb:bills-updated', syncLocalBills);
+      window.removeEventListener('dmb:expenses-updated', syncLocalExpenses);
+    };
   }, []);
 
   const persistLocalBills = useCallback((next: UnifiedBillRecord[]) => {
@@ -1352,7 +1383,7 @@ export default function BillBookFinanceSuite({
       pdf.setFont('helvetica', 'normal');
       pdf.setFontSize(8);
       pdf.setTextColor(100, 100, 100);
-      pdf.text(bs.footerNote || `Powered by ${BRAND_NAME}`, 105, 285, { align: 'center' });
+      pdf.text(bs.footerNote || `Thank you for your business — ${businessDetails?.name || BRAND_NAME}`, 105, 285, { align: 'center' });
 
       pdf.save(`${b.billNo}_${b.clientName.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`);
       toast({ title: 'Invoice PDF Downloaded ✓' });
@@ -1384,7 +1415,7 @@ export default function BillBookFinanceSuite({
       `*Grand Total: ${formatINRDec(m.grandTotal)}*`,
       `Advance Paid: ${formatINRDec(m.advance)} | Balance Due: ${m.balance <= 0 ? '₹0.00 (PAID)' : formatINRDec(m.balance)}`,
       ``,
-      `Powered by ${BRAND_NAME}`,
+      `Thank you — ${biz}`,
     ]
       .filter(Boolean)
       .join('\n');
@@ -1537,6 +1568,15 @@ export default function BillBookFinanceSuite({
     });
   };
 
+  const vendorBrand = resolveVendorPresentation({
+    businessName: businessDetails?.name,
+    ownerName: businessDetails?.ownerName,
+    logo: businessDetails?.logo,
+    displayName: currentUser?.displayName,
+    photoURL: currentUser?.photoURL,
+    isGuest: isGuestMode || Boolean(currentUser?.isGuest),
+    forceVendorMode: true,
+  });
   const effectiveLogo = resolveBrandLogo(businessDetails?.logo);
   const liveShopPoster = resolvePosterList(businessDetails)[0] || businessDetails?.thumbnailPoster || '';
 
@@ -1547,12 +1587,13 @@ export default function BillBookFinanceSuite({
         <div className="w-full px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-4">
           {/* Brand Lockup */}
           <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
-            <div className="w-24 h-16 sm:w-28 sm:h-[72px] rounded-2xl bg-white border-[3px] border-[#111111] shadow-[4px_4px_0px_#111111] overflow-hidden p-1 shrink-0 flex items-center justify-center">
-              <img
-                src={effectiveLogo}
-                alt={BRAND_NAME}
-                className="w-full h-full object-contain"
-              />
+            <div
+              className={cn(
+                'w-16 h-14 sm:w-20 sm:h-16 rounded-2xl bg-white border-[3px] border-[#111111] shadow-[4px_4px_0px_#111111] overflow-hidden shrink-0 flex items-center justify-center',
+                vendorBrand.imageSrc ? 'p-1' : 'p-0'
+              )}
+            >
+              <VendorLogoMark brand={vendorBrand} initialsClassName="text-xl sm:text-2xl" />
             </div>
             <div className="min-w-0">
               <div className="font-black text-lg sm:text-2xl tracking-tight leading-none uppercase truncate">
@@ -1560,7 +1601,7 @@ export default function BillBookFinanceSuite({
                 <span className="text-[#2f55ff]">FINANCE</span>
               </div>
               <div className="text-xs font-extrabold text-[#00a859] uppercase tracking-wider mt-1 truncate">
-                {BRAND_NAME} · LIVE SYNC
+                {vendorBrand.name} · LIVE SYNC
               </div>
             </div>
           </div>

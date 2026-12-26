@@ -32,8 +32,11 @@ import {
 import { useAppState } from '@/context/app-state-provider';
 import { cn } from '@/lib/utils';
 import AiAgentChatbot from '@/components/app/ai-agent-chatbot';
+import AiAgentRecordsPanel from '@/components/app/ai-agent-records-panel';
+import AiAgentProfileTrainingPanel from '@/components/app/ai-agent-profile-training-panel';
+import { AI_RECORDS_UPDATED_EVENT, readLocalAgentRecords } from '@/lib/ai-agent-records';
 
-type ViewKey = 'profile' | 'chat' | 'wizard' | 'dashboard' | 'admin';
+type ViewKey = 'profile' | 'chat' | 'records' | 'wizard' | 'dashboard' | 'admin';
 type DashTabKey = 'overview' | 'reports' | 'features' | 'expenses' | 'analytics';
 type PlanKey = 'Starter' | 'Growth' | 'Enterprise';
 type ReportFilter = 'Daily' | 'Weekly' | 'Monthly';
@@ -296,6 +299,16 @@ export default function SpecialDesignAiAgentPage() {
     () => `dukaango_ai_agent_v1_${currentUser?.uid || 'guest'}`,
     [currentUser?.uid]
   );
+
+  const [savedRecordsCount, setSavedRecordsCount] = useState(0);
+  useEffect(() => {
+    const syncCount = () => {
+      setSavedRecordsCount(readLocalAgentRecords(storageKey).length);
+    };
+    syncCount();
+    window.addEventListener(AI_RECORDS_UPDATED_EVENT, syncCount);
+    return () => window.removeEventListener(AI_RECORDS_UPDATED_EVENT, syncCount);
+  }, [storageKey]);
 
   const [agent, setAgent] = useState<AiAgentState>(() =>
     createInitialState(
@@ -796,6 +809,7 @@ export default function SpecialDesignAiAgentPage() {
               [
                 ['profile', 'Vendor Profile'],
                 ['chat', '💬 AI Agent Chat'],
+                ['records', `📜 Records${savedRecordsCount > 0 ? ` (${savedRecordsCount})` : ''}`],
                 ['wizard', 'AI Setup Wizard'],
                 ['dashboard', 'Central AI Dashboard'],
                 ['admin', 'Admin Control Panel'],
@@ -850,6 +864,7 @@ export default function SpecialDesignAiAgentPage() {
               [
                 ['profile', 'Vendor Profile Settings'],
                 ['chat', '💬 AI Agent Chat (Give Work)'],
+                ['records', `📜 Chat & Work Records${savedRecordsCount > 0 ? ` (${savedRecordsCount})` : ''}`],
                 ['wizard', 'AI Setup Wizard'],
                 ['dashboard', 'Central AI Dashboard'],
                 ['admin', 'Admin Control Panel'],
@@ -1114,6 +1129,27 @@ export default function SpecialDesignAiAgentPage() {
                 </div>
               </div>
             </div>
+
+            {/* Dedicated AI Agent Profile, Features, Live Access & Training Center */}
+            <AiAgentProfileTrainingPanel
+              aiName={agent.config.aiName}
+              businessName={agent.config.businessName}
+              workingHours={agent.config.workingHours}
+              language={agent.config.language}
+              replyStyle={agent.config.replyStyle}
+              voicePreference={agent.config.voicePreference}
+              remainingCredits={remainingCredits}
+              totalCredits={agent.totalCredits}
+              modules={agent.modules}
+              onAiNameChange={(nextName) => {
+                setAgent((p) => ({ ...p, config: { ...p.config, aiName: nextName } }));
+                showToast(`AI Agent ka naam "${nextName}" set ho gaya!`, 'success');
+              }}
+              onToggleModule={toggleModuleEnabled}
+              onOpenChatWithSkill={openChatbotWithSkill}
+              onOpenAppPage={(page) => setHomeScreen(page)}
+              onNotify={showToast}
+            />
           </section>
         )}
 
@@ -1335,8 +1371,29 @@ export default function SpecialDesignAiAgentPage() {
                       onChange={(e) =>
                         setAgent((p) => ({ ...p, config: { ...p.config, aiName: e.target.value } }))
                       }
+                      placeholder="Roshni, Kavita, Savita, Rita, Geeta..."
                       className="w-full px-4 py-2.5 rounded-xl text-sm font-semibold bg-white/95 border border-sky-200 text-slate-900"
                     />
+                    <div className="flex flex-wrap gap-1.5 mt-2">
+                      {['Roshni', 'Kavita', 'Savita', 'Rita', 'Geeta', 'Priya', 'Pooja', 'Aria'].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => {
+                            setAgent((p) => ({ ...p, config: { ...p.config, aiName: preset } }));
+                            showToast(`AI Assistant ka naam "${preset}" set ho gaya!`, 'success');
+                          }}
+                          className={cn(
+                            'px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition cursor-pointer',
+                            agent.config.aiName.toLowerCase() === preset.toLowerCase()
+                              ? 'bg-sky-600 text-white border-sky-700'
+                              : 'bg-white text-slate-700 border-sky-200 hover:border-sky-500'
+                          )}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-600 mb-1.5">Business Name</label>
@@ -1979,7 +2036,16 @@ export default function SpecialDesignAiAgentPage() {
             {dashTab === 'reports' && (
               <div className={cn(GLASS_CARD, 'p-6 space-y-5')}>
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h3 className="font-black text-slate-900 text-lg">Work Reports &amp; Activity Log</h3>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h3 className="font-black text-slate-900 text-lg">Work Reports &amp; Activity Log</h3>
+                    <button
+                      type="button"
+                      onClick={() => setCurrentView('records')}
+                      className="px-3 py-1 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-black cursor-pointer shadow-sm"
+                    >
+                      📜 Poora Chat Record Dekhein ({savedRecordsCount})
+                    </button>
+                  </div>
                   <div className="flex items-center gap-1.5 bg-white/95 p-1 rounded-xl border border-sky-200">
                     {(['Daily', 'Weekly', 'Monthly'] as ReportFilter[]).map((f) => (
                       <button
@@ -2434,6 +2500,36 @@ export default function SpecialDesignAiAgentPage() {
             onTaskCompleted={handleChatbotTaskCompleted}
             onOpenAppPage={(page) => setHomeScreen(page)}
             onOpenTopUp={() => setTopUpOpen(true)}
+            onChangeAiName={(nextName) => {
+              setAgent((p) => ({ ...p, config: { ...p.config, aiName: nextName } }));
+              showToast(`AI Assistant ka naam "${nextName}" set ho gaya!`, 'success');
+            }}
+            onProfileSynced={(next) => {
+              setAgent((p) => ({
+                ...p,
+                profileOwner: next.ownerName || p.profileOwner,
+                profileCity: next.city || p.profileCity,
+                config: {
+                  ...p.config,
+                  businessName: next.name || p.config.businessName,
+                },
+              }));
+              showToast('Vendor Profile / Settings updated by AI Agent!', 'success');
+            }}
+            onOpenRecords={() => setCurrentView('records')}
+          />
+        )}
+
+        {/* ================================================================ */}
+        {/* VIEW 6: DEDICATED CHAT & WORK RECORDS (PERMANENT HISTORY)        */}
+        {/* ================================================================ */}
+        {currentView === 'records' && (
+          <AiAgentRecordsPanel
+            storageKey={storageKey}
+            businessName={agent.config.businessName}
+            aiName={agent.config.aiName}
+            onOpenAppPage={(page) => setHomeScreen(page)}
+            onGoToChat={(prompt, skillId) => openChatbotWithSkill(skillId || null, prompt || null)}
           />
         )}
       </div>

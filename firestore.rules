@@ -250,19 +250,19 @@ service cloud.firestore {
       // Vendor Private Subcollections (Explicit Allowlist — No Overlap With /items)
       match /{subcollection}/{docId} {
         allow get: if isValidId(userId) && isValidId(docId) &&
-          subcollection in ['categories', 'invoices', 'purchases', 'expenses', 'bookings', 'contacts', 'groups', 'staff', 'stores', 'promotions', 'socialPosts', 'chats', 'config', 'integrations', 'google_sync_history'] &&
+          subcollection in ['categories', 'invoices', 'purchases', 'expenses', 'bookings', 'appointments', 'contacts', 'groups', 'staff', 'stores', 'promotions', 'socialPosts', 'chats', 'ai_agent_records', 'config', 'integrations', 'google_sync_history'] &&
           (isOwner(userId) || isAdmin());
         allow list: if isValidId(userId) &&
-          subcollection in ['categories', 'invoices', 'purchases', 'expenses', 'bookings', 'contacts', 'groups', 'staff', 'stores', 'promotions', 'socialPosts', 'chats', 'config', 'integrations', 'google_sync_history'] &&
+          subcollection in ['categories', 'invoices', 'purchases', 'expenses', 'bookings', 'appointments', 'contacts', 'groups', 'staff', 'stores', 'promotions', 'socialPosts', 'chats', 'ai_agent_records', 'config', 'integrations', 'google_sync_history'] &&
           (isOwner(userId) || isAdmin());
         allow create: if isValidId(userId) && isValidId(docId) &&
-          subcollection in ['categories', 'invoices', 'purchases', 'expenses', 'bookings', 'contacts', 'groups', 'staff', 'stores', 'promotions', 'socialPosts', 'chats', 'config', 'integrations', 'google_sync_history'] &&
+          subcollection in ['categories', 'invoices', 'purchases', 'expenses', 'bookings', 'appointments', 'contacts', 'groups', 'staff', 'stores', 'promotions', 'socialPosts', 'chats', 'ai_agent_records', 'config', 'integrations', 'google_sync_history'] &&
           (isOwner(userId) || isAdmin()) && isValidVendorSubDoc(incoming());
         allow update: if isValidId(userId) && isValidId(docId) &&
-          subcollection in ['categories', 'invoices', 'purchases', 'expenses', 'bookings', 'contacts', 'groups', 'staff', 'stores', 'promotions', 'socialPosts', 'chats', 'config', 'integrations', 'google_sync_history'] &&
+          subcollection in ['categories', 'invoices', 'purchases', 'expenses', 'bookings', 'appointments', 'contacts', 'groups', 'staff', 'stores', 'promotions', 'socialPosts', 'chats', 'ai_agent_records', 'config', 'integrations', 'google_sync_history'] &&
           (isOwner(userId) || isAdmin()) && isValidVendorSubDoc(incoming());
         allow delete: if isValidId(userId) && isValidId(docId) &&
-          subcollection in ['categories', 'invoices', 'purchases', 'expenses', 'bookings', 'contacts', 'groups', 'staff', 'stores', 'promotions', 'socialPosts', 'chats', 'config', 'integrations', 'google_sync_history'] &&
+          subcollection in ['categories', 'invoices', 'purchases', 'expenses', 'bookings', 'appointments', 'contacts', 'groups', 'staff', 'stores', 'promotions', 'socialPosts', 'chats', 'ai_agent_records', 'config', 'integrations', 'google_sync_history'] &&
           (isOwner(userId) || isAdmin());
 
         // Deep nested subcollections (contacts/{id}/notes, contacts/{id}/timeline, chats/{id}/messages)

@@ -36,6 +36,7 @@ import {
   Eye,
   EyeOff,
   Copy,
+  Link2,
 } from 'lucide-react';
 import { useAuth, useFirebase, useUser } from '@/firebase';
 import {
@@ -72,6 +73,7 @@ import NextImage from 'next/image';
 import { useAppState } from '@/context/app-state-provider';
 import { GoogleBusinessMap } from '@/components/app/google-business-map';
 import { VendorLoginCredentialsCard } from '@/components/app/vendor-login-credentials-card';
+import { WebsiteImportDialog } from '@/components/app/website-import-dialog';
 import {
   extractDisplayUserId,
   isSyntheticMobileEmail,
@@ -133,6 +135,7 @@ export function GoogleBusinessSettings() {
 
   // UI & Flow States
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
+  const [isWebsiteImportOpen, setIsWebsiteImportOpen] = useState(false);
   const [importStep, setImportStep] = useState<'search' | 'results' | 'preview' | 'import' | 'final'>('search');
   const [isProcessing, setIsProcessing] = useState(false);
   const [isLoadingDetails, setIsLoadingDetails] = useState(false);
@@ -825,13 +828,22 @@ export function GoogleBusinessSettings() {
               </p>
             </div>
           </div>
-          <Button
-            type="button"
-            onClick={() => openSearchModal(businessDetails.name !== 'Digital My Business' ? businessDetails.name : '')}
-            className="w-full lg:w-auto h-16 px-8 bg-blue-600 hover:bg-blue-700 text-white border-4 border-black rounded-2xl font-black uppercase text-sm tracking-wider shadow-xl transition-all shrink-0"
-          >
-            <Search className="mr-2.5 w-5 h-5" /> Search &amp; Import From Google
-          </Button>
+          <div className="flex flex-col sm:flex-row lg:flex-col gap-3 w-full lg:w-auto shrink-0">
+            <Button
+              type="button"
+              onClick={() => openSearchModal(businessDetails.name !== 'Digital My Business' ? businessDetails.name : '')}
+              className="w-full lg:w-auto h-14 sm:h-16 px-8 bg-blue-600 hover:bg-blue-700 text-white border-4 border-black rounded-2xl font-black uppercase text-sm tracking-wider shadow-xl transition-all shrink-0"
+            >
+              <Search className="mr-2.5 w-5 h-5" /> Search &amp; Import From Google
+            </Button>
+            <Button
+              type="button"
+              onClick={() => setIsWebsiteImportOpen(true)}
+              className="w-full lg:w-auto h-13 px-8 bg-emerald-600 hover:bg-emerald-700 text-white border-4 border-black rounded-2xl font-black uppercase text-xs sm:text-sm tracking-wider shadow-xl transition-all shrink-0"
+            >
+              <Link2 className="mr-2.5 w-5 h-5" /> Direct Website Import
+            </Button>
+          </div>
         </div>
       ) : (
         <div className="space-y-6 animate-in fade-in duration-500">
@@ -996,6 +1008,45 @@ export function GoogleBusinessSettings() {
         </div>
       )}
 
+      {/* ALWAYS-AVAILABLE DIRECT WEBSITE IMPORT MODULE */}
+      <div className="p-6 sm:p-8 bg-gradient-to-br from-emerald-500/10 via-teal-500/5 to-sky-500/10 rounded-[2rem] border-4 border-dashed border-emerald-600/35 hover:border-emerald-600 flex flex-col lg:flex-row items-center justify-between gap-6 transition-all shadow-lg">
+        <div className="flex flex-col sm:flex-row items-center gap-5 text-center sm:text-left">
+          <div className="p-4 bg-emerald-600 text-white rounded-3xl border-4 border-black shadow-xl shrink-0">
+            <Link2 className="w-10 h-10" />
+          </div>
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+              <Badge className="bg-emerald-600 text-white border border-black font-black uppercase text-[10px]">
+                Direct URL Importer
+              </Badge>
+              {(businessDetails as any)?.importedWebsiteUrl && (
+                <Badge className="bg-white text-emerald-700 border border-emerald-600/40 font-bold text-[10px]">
+                  Last Imported ✓
+                </Badge>
+              )}
+            </div>
+            <h4 className="text-lg sm:text-2xl font-black italic uppercase text-foreground tracking-tight leading-tight">
+              IMPORT ANY WEBSITE TO LIVE SHOP
+            </h4>
+            <p className="text-xs font-semibold text-gray-600 dark:text-gray-400 leading-relaxed max-w-xl">
+              Kisi bhi website ka direct link dalein (Shopify, WooCommerce, business ya portfolio site) aur uska <strong>Logo, Banners, Products/Services, Prices, Gallery Photos, Phone, WhatsApp, Address, Social Links &amp; SEO</strong> seedha apni Live Shop Website par import karein.
+            </p>
+            {(businessDetails as any)?.importedWebsiteUrl && (
+              <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 truncate max-w-lg">
+                Source: {(businessDetails as any).importedWebsiteUrl}
+              </p>
+            )}
+          </div>
+        </div>
+        <Button
+          type="button"
+          onClick={() => setIsWebsiteImportOpen(true)}
+          className="w-full lg:w-auto h-14 px-8 bg-emerald-600 hover:bg-emerald-700 text-white border-4 border-black rounded-2xl font-black uppercase text-xs sm:text-sm tracking-wider shadow-[0_5px_0_#000] active:translate-y-0.5 shrink-0"
+        >
+          <Globe className="mr-2 w-5 h-5" /> Import Website URL
+        </Button>
+      </div>
+
       {/* ALWAYS-AVAILABLE VENDOR USER ID, PASSWORD, FORGOT PASSWORD & LOGOUT PANEL */}
       <VendorLoginCredentialsCard
         suggestedEmail={
@@ -1008,6 +1059,13 @@ export function GoogleBusinessSettings() {
         suggestedPhone={integration?.phone || businessDetails.phone || user?.phoneNumber || ''}
         suggestedBusinessName={integration?.businessName || businessDetails.name}
         businessDetailsSnapshot={businessDetails}
+      />
+
+      {/* DIRECT WEBSITE IMPORT WIZARD */}
+      <WebsiteImportDialog
+        open={isWebsiteImportOpen}
+        onOpenChange={setIsWebsiteImportOpen}
+        defaultUrl={integration?.website || businessDetails.website || ''}
       />
 
       {/* FULL GOOGLE BUSINESS SEARCH & IMPORT WIZARD */}

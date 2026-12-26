@@ -170,8 +170,10 @@ export function ReferralManagement() {
   const [selectedAgentId, setSelectedAgentId] = useState<string>('all');
   const [selectedVendor, setSelectedVendor] = useState<ReferredVendorRecord | null>(null);
 
+  const [bulkSyncing, setBulkSyncing] = useState(false);
+
   // Log Filter
-  const [logStatusFilter, setLogStatusFilter] = useState<'all' | 'failed' | 'success'>('all');
+  const [logStatusFilter, setLogStatusFilter] = useState<'all' | 'pending' | 'failed' | 'success'>('all');
 
   // --- REAL-TIME FIRESTORE COLLECTIONS ---
   const referredVendorsQuery = useMemoFirebase(() => {
@@ -604,6 +606,7 @@ export function ReferralManagement() {
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.ok) {
         toast({ title: 'Manual Retry Succeeded ✓', description: `Sync log ${logId} replayed successfully.` });
+        await fetchConfig();
       } else {
         toast({
           variant: 'destructive',
@@ -615,6 +618,42 @@ export function ReferralManagement() {
       toast({ variant: 'destructive', title: 'Retry Error', description: err?.message || 'Retry request failed.' });
     } finally {
       setRetryingLogId(null);
+    }
+  };
+
+  const handleBulkSyncAll = async () => {
+    const idToken = await getAdminBearerToken();
+    if (!idToken) {
+      toast({ variant: 'destructive', title: 'Admin Sign-In Required', description: 'Sign in as Admin to sync all vendors.' });
+      return;
+    }
+    setBulkSyncing(true);
+    try {
+      const res = await fetch('/api/external-referral/sync-all', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        toast({
+          title: 'Bulk Sync Completed',
+          description: `Synced ${data.synced ?? 0}/${data.total ?? 0} vendors to JobConnect Pro (${data.failed ?? 0} failed).`,
+        });
+        await fetchConfig();
+      } else {
+        toast({
+          variant: 'destructive',
+          title: data.missingWebhookSecret ? 'Webhook Secret Required' : 'Bulk Sync Failed',
+          description: data.error || 'Could not sync all vendors to JobConnect Pro.',
+        });
+      }
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Bulk Sync Error', description: err?.message || 'Bulk sync request failed.' });
+    } finally {
+      setBulkSyncing(false);
     }
   };
 
@@ -681,18 +720,22 @@ export function ReferralManagement() {
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.success) {
         toast({
+          variant: data.externalSynced ? 'default' : 'destructive',
           title: data.externalSynced
-            ? 'Synced Live to Job Portal ✓'
-            : 'Updated Locally (Check Webhook Secret)',
+            ? 'Synced Live to JobConnect Pro ✓'
+            : data.status === 'pending'
+            ? 'Queued as Pending (Secret Required)'
+            : 'JobConnect Pro Sync Failed',
           description: data.externalSynced
             ? `${vendor.shopName || vendor.vendorName} synced to Agent ${data.agentName || vendor.referralId} (${targetStatus}).`
-            : data.error || 'Saved in Admin & Local Agent view. Configure EXTERNAL_AGENT_WEBHOOK_SECRET for live cross-project push.',
+            : data.error || 'Saved in Dukaango. Configure EXTERNAL_AGENT_WEBHOOK_SECRET in AI Studio Secrets for live delivery.',
         });
+        await fetchConfig();
       } else {
         toast({
           variant: 'destructive',
-          title: 'Job Portal Sync Failed',
-          description: data.error || 'Could not sync vendor to Job Portal.',
+          title: 'JobConnect Pro Sync Failed',
+          description: data.error || 'Could not sync vendor to JobConnect Pro.',
         });
       }
     } catch (err: any) {
@@ -794,6 +837,32 @@ export function ReferralManagement() {
     () => syncLogs.filter((l) => l.status === 'failed').length,
     [syncLogs]
   );
+
+  const pendingLogCount = useMemo(
+    () => syncLogs.filter((l) => l.status === 'pending').length,
+    [syncLogs]
+  );
+
+  const syncMonitoringStats = useMemo(() => {
+    const totalRegistrations = Math.max(localReferredUsers.length, referredVendors.length);
+    const syncedUsers = localReferredUsers.filter((u: any) => u.referralSyncStatus === 'synced').length;
+    const failedUsers = localReferredUsers.filter((u: any) => u.referralSyncStatus === 'failed').length;
+    const pendingUsers = Math.max(0, localReferredUsers.length - syncedUsers - failedUsers);
+    const successLogs = syncLogs.filter((l) => l.status === 'success').length;
+    const lastSyncDates = [
+      connConfig.lastSuccessfulSyncAt,
+      ...localReferredUsers.map((u: any) => u.referralLastSyncAt),
+      ...syncLogs.map((l) => (l.status === 'success' ? l.createdAt : null)),
+    ].filter(Boolean) as string[];
+    lastSyncDates.sort((a, b) => String(b).localeCompare(String(a)));
+    return {
+      totalRegistrations,
+      syncedCount: localReferredUsers.length > 0 ? syncedUsers : successLogs,
+      pendingCount: localReferredUsers.length > 0 ? pendingUsers : pendingLogCount,
+      failedCount: Math.max(failedUsers, failedLogCount),
+      lastSyncAt: lastSyncDates[0] || null,
+    };
+  }, [localReferredUsers, referredVendors.length, syncLogs, connConfig.lastSuccessfulSyncAt, pendingLogCount, failedLogCount]);
 
   const handleExportCsv = () => {
     if (filteredVendors.length === 0) {
@@ -941,9 +1010,14 @@ export function ReferralManagement() {
           </TabsTrigger>
           <TabsTrigger value="logs" className="rounded-xl px-5 py-2.5 text-xs font-black uppercase tracking-wider">
             <Activity className="w-4 h-4 mr-2" /> Sync Logs &amp; Retries
-            {failedLogCount > 0 && (
-              <span className="ml-2 px-2 py-0.5 text-[10px] rounded-full bg-red-600 text-white">
-                {failedLogCount}
+            {(failedLogCount > 0 || pendingLogCount > 0) && (
+              <span
+                className={cn(
+                  'ml-2 px-2 py-0.5 text-[10px] rounded-full text-white',
+                  failedLogCount > 0 ? 'bg-red-600' : 'bg-amber-500'
+                )}
+              >
+                {failedLogCount + pendingLogCount}
               </span>
             )}
           </TabsTrigger>
@@ -955,6 +1029,31 @@ export function ReferralManagement() {
             <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/40 text-amber-600 dark:text-amber-300 text-xs font-bold flex items-center gap-3">
               <AlertTriangle className="w-5 h-5 shrink-0" />
               <span>{configError}</span>
+            </div>
+          )}
+
+          {!configLoading && !secretFlags.hasOutboundWebhookSecret && !secretFlags.hasOutboundApiKey && (
+            <div className="p-4 rounded-2xl bg-red-500/10 border border-red-500/40 text-red-700 dark:text-red-300 text-xs font-bold flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
+                <div>
+                  <p className="uppercase tracking-wide font-black">JobConnect Pro Delivery Blocked — Secret Missing</p>
+                  <p className="font-medium mt-0.5">
+                    Add <code className="font-mono font-bold">EXTERNAL_AGENT_WEBHOOK_SECRET</code> (matching JobConnect Pro Admin → Website Referral Bridge) in AI Studio Settings → Secrets. Until then, new vendors stay safely queued as <strong>Pending</strong> in Dukaango and can be pushed with one click.
+                  </p>
+                </div>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={bulkSyncing}
+                onClick={handleBulkSyncAll}
+                className="font-bold shrink-0"
+              >
+                {bulkSyncing ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5 mr-1.5" />}
+                Sync All Vendors
+              </Button>
             </div>
           )}
 
@@ -1642,6 +1741,15 @@ export function ReferralManagement() {
 
         {/* TAB 3: SYNC LOGS & FAILED RETRIES */}
         <TabsContent value="logs" className="space-y-4">
+          {/* API Sync Monitoring KPI Strip */}
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+            <SummaryMetric label="Total Registrations" value={syncMonitoringStats.totalRegistrations} icon={Users} accent="text-blue-500" />
+            <SummaryMetric label="Successfully Synced" value={syncMonitoringStats.syncedCount} icon={CheckCircle2} accent="text-emerald-500" />
+            <SummaryMetric label="Pending Sync" value={syncMonitoringStats.pendingCount} icon={Clock} accent="text-amber-500" />
+            <SummaryMetric label="Failed Sync" value={syncMonitoringStats.failedCount} icon={XCircle} accent="text-red-500" />
+            <SummaryMetric label="Last Sync Date" value={formatDateDisplay(syncMonitoringStats.lastSyncAt)} icon={History} accent="text-indigo-500" />
+          </div>
+
           <Card className="bg-card border-2 border-border rounded-3xl shadow-sm overflow-hidden">
             <CardHeader className="border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
@@ -1649,11 +1757,21 @@ export function ReferralManagement() {
                   External Sync Audit Logs ({filteredLogs.length})
                 </CardTitle>
                 <p className="text-xs text-muted-foreground">
-                  Real-time log of all inbound and outbound API events. Failed transactions can be retried manually.
+                  Real-time log of all inbound and outbound API events. Pending and failed transactions can be retried manually.
                 </p>
               </div>
-              <div className="flex gap-2">
-                {(['all', 'failed', 'success'] as const).map((k) => (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={bulkSyncing}
+                  onClick={handleBulkSyncAll}
+                  className="text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white"
+                >
+                  {bulkSyncing ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5 mr-1.5" />}
+                  Sync All to JobConnect Pro
+                </Button>
+                {(['all', 'pending', 'failed', 'success'] as const).map((k) => (
                   <Button
                     key={k}
                     size="sm"
@@ -1722,12 +1840,16 @@ export function ReferralManagement() {
                           <Badge
                             className={cn(
                               'text-[10px] uppercase border-none',
-                              log.status === 'success' ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'
+                              log.status === 'success'
+                                ? 'bg-emerald-600 text-white'
+                                : log.status === 'pending'
+                                ? 'bg-amber-500 text-white'
+                                : 'bg-red-600 text-white'
                             )}
                           >
                             {log.status} {log.httpStatus ? `(${log.httpStatus})` : ''}
                           </Badge>
-                          <div className="text-[10px] text-muted-foreground mt-0.5">Attempts: {log.attempts || 1}</div>
+                          <div className="text-[10px] text-muted-foreground mt-0.5">Attempts: {log.attempts ?? 0}</div>
                         </td>
                         <td className="px-4 py-3 max-w-[260px]">
                           <p className="text-[11px] text-muted-foreground truncate" title={log.errorMessage || log.responseSnippet || ''}>
@@ -1735,7 +1857,7 @@ export function ReferralManagement() {
                           </p>
                         </td>
                         <td className="px-4 py-3 text-right">
-                          {log.status === 'failed' && log.payloadSnapshot ? (
+                          {(log.status === 'failed' || log.status === 'pending') && log.payloadSnapshot ? (
                             <Button
                               size="sm"
                               variant="outline"

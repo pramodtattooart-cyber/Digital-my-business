@@ -307,7 +307,7 @@ export async function connectHomepageReferralClient(
       }),
     });
     const data = await res.json().catch(() => ({ success: false, error: 'Connection failed.' }));
-    const syncedRemote = Boolean(data.jobPortalSynced ?? data.builtInPortalSynced ?? data.externalSynced);
+    const syncedRemote = Boolean(data.jobPortalSynced ?? data.externalSynced);
     return {
       success: Boolean(res.ok && data.success),
       referralId: data.referralId || cleanCode,

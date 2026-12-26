@@ -408,7 +408,52 @@ export async function POST(req: NextRequest) {
       eventId,
     };
 
-    if (conn.enabled && outboundWebhookSecret) {
+    const jpVendorPayload = buildJobPortalVendorSyncPayload(jpInput);
+    const missingEnvVars: string[] = [];
+
+    if (!conn.enabled) {
+      await recordSyncLog(
+        {
+          eventId,
+          direction: 'outbound',
+          endpoint: '/api/referrals/vendor-sync',
+          eventType: input.eventType,
+          sourceWebsite,
+          targetUrl: conn.apiBaseUrl || DEFAULT_EXTERNAL_API_BASE_URL,
+          referralId: effectiveAgent.referralId,
+          agentId: effectiveAgent.agentId,
+          externalVendorId: input.externalVendorId,
+          status: 'pending',
+          httpStatus: 0,
+          attempts: 0,
+          errorMessage: 'External Website Sync is disabled in Admin Panel. Enable Sync and retry.',
+          payloadSnapshot: JSON.stringify(jpVendorPayload),
+        },
+        token
+      ).catch(() => {});
+    } else if (!outboundWebhookSecret) {
+      missingEnvVars.push('EXTERNAL_AGENT_WEBHOOK_SECRET');
+      await recordSyncLog(
+        {
+          eventId,
+          direction: 'outbound',
+          endpoint: '/api/referrals/vendor-sync',
+          eventType: input.eventType,
+          sourceWebsite,
+          targetUrl: `firestore://dukaango-ogv4x/vendors`,
+          referralId: effectiveAgent.referralId,
+          agentId: effectiveAgent.agentId,
+          externalVendorId: input.externalVendorId,
+          status: 'pending',
+          httpStatus: 0,
+          attempts: 0,
+          errorMessage:
+            'EXTERNAL_AGENT_WEBHOOK_SECRET is not configured in server environment. Add the secret from JobConnect Pro Admin → Website Referral Bridge in AI Studio Secrets, then retry sync.',
+          payloadSnapshot: JSON.stringify(jpVendorPayload),
+        },
+        token
+      ).catch(() => {});
+    } else {
       const currentOrigin = req.nextUrl.origin;
       const candidateBaseUrls = Array.from(
         new Set(
@@ -419,9 +464,7 @@ export async function POST(req: NextRequest) {
       );
 
       // 1. Primary: Official JobConnect Pro Vendor Profile Sync API
-      // POST https://ais-pre-6tw4f3thasmq275huwygg6-251363069032.asia-southeast1.run.app/api/referrals/vendor-sync
       // Headers: Content-Type: application/json, x-webhook-secret: <EXTERNAL_AGENT_WEBHOOK_SECRET>
-      const jpVendorPayload = buildJobPortalVendorSyncPayload(jpInput);
       let httpErrorText = '';
       let httpLastStatus = 0;
 
@@ -492,6 +535,7 @@ export async function POST(req: NextRequest) {
               attempts: 1,
               responseSnippet: JSON.stringify({
                 vendorDocId: directRes.vendorDocId,
+                workerSynced: directRes.workerSynced,
                 agentName: directRes.agent?.agentName,
                 eventId,
               }),
@@ -499,12 +543,33 @@ export async function POST(req: NextRequest) {
             token
           ).catch(() => {});
         } else {
+          const failureReason =
+            directRes.error || httpErrorText || 'External Job Portal sync failed.';
           externalSyncResult = {
             ok: false,
             status: directRes.status || httpLastStatus,
             channel: 'dual-channel',
-            error: directRes.error || httpErrorText || 'External Job Portal sync failed.',
+            error: failureReason,
           };
+          await recordSyncLog(
+            {
+              eventId,
+              direction: 'outbound',
+              endpoint: 'job-portal-firestore/vendors+workers',
+              eventType: input.eventType,
+              sourceWebsite,
+              targetUrl: `firestore://dukaango-ogv4x/vendors`,
+              referralId: effectiveAgent.referralId,
+              agentId: effectiveAgent.agentId,
+              externalVendorId: input.externalVendorId,
+              status: 'failed',
+              httpStatus: directRes.status || httpLastStatus || 0,
+              attempts: 2,
+              errorMessage: failureReason,
+              payloadSnapshot: JSON.stringify(jpVendorPayload),
+            },
+            token
+          ).catch(() => {});
         }
       }
 
@@ -545,17 +610,22 @@ export async function POST(req: NextRequest) {
       localAgentName || sanitizeString(input.agentName, 120) || userDoc?.agentName || '';
     const resolvedAgentId =
       effectiveAgent.agentId || sanitizeString(input.agentId, 128) || userDoc?.agentId || '';
-    const overallStatus =
-      externalSyncResult?.ok || builtInPortalSynced || localSynced
-        ? 'synced'
-        : externalSyncResult && !externalSyncResult.ok
-        ? 'failed'
-        : 'local_indexed';
+    const externalSynced = Boolean(externalSyncResult?.ok);
+    const overallStatus: 'synced' | 'failed' | 'pending' = externalSynced
+      ? 'synced'
+      : externalSyncResult && !externalSyncResult.ok
+      ? 'failed'
+      : 'pending';
 
-    const syncErrorMsg =
-      externalSyncResult && !externalSyncResult.ok && !builtInPortalSynced && !localSynced
-        ? externalSyncResult.error || 'External Job Portal sync failed.'
-        : '';
+    const syncErrorMsg = externalSynced
+      ? ''
+      : externalSyncResult?.error
+      ? externalSyncResult.error
+      : !conn.enabled
+      ? 'External sync is disabled in Admin Panel. Vendor saved safely in Dukaango and queued as Pending.'
+      : missingEnvVars.length > 0
+      ? 'Saved safely in Dukaango (Pending JobConnect Pro Sync). Configure EXTERNAL_AGENT_WEBHOOK_SECRET in AI Studio Secrets to deliver live.'
+      : 'Pending delivery to JobConnect Pro.';
 
     await patchFirestoreDoc(
       'users',
@@ -575,10 +645,10 @@ export async function POST(req: NextRequest) {
           lastEventId: eventId,
           lastSyncAt: now,
           status: overallStatus,
-          channel: externalSyncResult?.ok
-            ? externalSyncResult.channel
+          channel: externalSynced
+            ? externalSyncResult!.channel
             : builtInPortalSynced
-            ? 'builtin-job-portal'
+            ? 'local-queued'
             : 'local',
           lastError: syncErrorMsg || null,
         },
@@ -591,15 +661,16 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json(
       {
-        success: localSynced || builtInPortalSynced || Boolean(externalSyncResult?.ok),
+        success: localSynced || builtInPortalSynced || externalSynced,
         eventId,
         localSynced,
         builtInPortalSynced,
-        externalSynced: Boolean(externalSyncResult?.ok),
-        channel: externalSyncResult?.ok
-          ? externalSyncResult.channel
+        externalSynced,
+        missingEnvVars: missingEnvVars.length > 0 ? missingEnvVars : undefined,
+        channel: externalSynced
+          ? externalSyncResult!.channel
           : builtInPortalSynced
-          ? 'builtin-job-portal'
+          ? 'local-queued'
           : localSynced
           ? 'local'
           : 'none',

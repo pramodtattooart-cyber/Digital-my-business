@@ -21,10 +21,37 @@ import {
   ChevronRight,
   SlidersHorizontal,
   Trash2,
+  Pencil,
+  AudioLines,
+  CheckCircle2,
+  Receipt,
+  ShieldCheck,
+  History,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useFirebase, useUser } from '@/firebase';
+import { useAppState, type BusinessDetails } from '@/context/app-state-provider';
 import { addDoc, collection, doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import {
+  buildLiveAppSnapshot,
+  executeAgentActions,
+  type AgentAction,
+  type AgentExecutionContext,
+  type ExecutedActionResult,
+} from '@/lib/ai-agent-actions';
+import {
+  AI_RECORDS_UPDATED_EVENT,
+  readLocalAgentRecords,
+  saveAgentRecord,
+} from '@/lib/ai-agent-records';
+import {
+  AI_TRAINING_UPDATED_EVENT,
+  buildTrainingContextText,
+  isActionAllowedByScopes,
+  loadMergedTrainingProfile,
+  readLocalTrainingProfile,
+  type AiTrainingProfile,
+} from '@/lib/ai-agent-training';
 
 export interface ChatbotModule {
   id: string;
@@ -55,6 +82,7 @@ export interface ChatbotMessage {
   speechSummary?: string;
   nextSteps?: string[];
   creditsCharged?: number;
+  executedActions?: ExecutedActionResult[];
   error?: boolean;
 }
 
@@ -89,7 +117,23 @@ interface AiAgentChatbotProps {
   }) => void;
   onOpenAppPage: (page: string) => void;
   onOpenTopUp: () => void;
+  onChangeAiName?: (nextName: string) => void;
+  onProfileSynced?: (next: BusinessDetails) => void;
+  onOpenRecords?: () => void;
 }
+
+const PRESET_AI_NAMES = [
+  'Roshni',
+  'Kavita',
+  'Savita',
+  'Rita',
+  'Geeta',
+  'Priya',
+  'Pooja',
+  'Neha',
+  'Radha',
+  'Aria',
+];
 
 const SKILL_CATEGORIES: Array<{ key: string; label: string; ids: string[] }> = [
   { key: 'customer', label: 'Customer & Calls', ids: ['whatsapp', 'voice', 'email', 'google'] },
@@ -140,9 +184,23 @@ export default function AiAgentChatbot({
   onTaskCompleted,
   onOpenAppPage,
   onOpenTopUp,
+  onChangeAiName,
+  onProfileSynced,
+  onOpenRecords,
 }: AiAgentChatbotProps) {
   const { user } = useUser();
   const { firestore, areServicesAvailable } = useFirebase();
+  const {
+    businessDetails,
+    setBusinessDetails,
+    appointments,
+    setAppointments,
+    contacts,
+    walletBalance,
+    isGuestMode,
+  } = useAppState();
+  const useCloud = Boolean(areServicesAvailable && firestore && user && !user.isAnonymous && !isGuestMode);
+  const trainingUid = !isGuestMode && user && !user.isAnonymous ? user.uid : null;
 
   const chatStorageKey = `${storageKey}_chat_v1`;
   const [messages, setMessages] = useState<ChatbotMessage[]>([]);
@@ -153,17 +211,71 @@ export default function AiAgentChatbot({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showSkillsMobile, setShowSkillsMobile] = useState(false);
   const [firestoreChatId, setFirestoreChatId] = useState<string | null>(null);
+  const [savedRecordsCount, setSavedRecordsCount] = useState(0);
+  const [trainingProfile, setTrainingProfile] = useState<AiTrainingProfile>(() =>
+    readLocalTrainingProfile(trainingUid, businessName, workingHours)
+  );
+
+  useEffect(() => {
+    let active = true;
+    setTrainingProfile(readLocalTrainingProfile(trainingUid, businessName, workingHours));
+    void loadMergedTrainingProfile({
+      uid: trainingUid,
+      firestore: firestore || null,
+      useCloud,
+      businessName,
+      workingHours,
+    }).then((loaded) => {
+      if (active) setTrainingProfile(loaded);
+    });
+    const onTrainingUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent<AiTrainingProfile>).detail;
+      if (detail) {
+        setTrainingProfile(detail);
+      } else {
+        setTrainingProfile(readLocalTrainingProfile(trainingUid, businessName, workingHours));
+      }
+    };
+    window.addEventListener(AI_TRAINING_UPDATED_EVENT, onTrainingUpdated);
+    return () => {
+      active = false;
+      window.removeEventListener(AI_TRAINING_UPDATED_EVENT, onTrainingUpdated);
+    };
+  }, [trainingUid, firestore, useCloud, businessName, workingHours]);
+
+  useEffect(() => {
+    const syncCount = () => {
+      setSavedRecordsCount(readLocalAgentRecords(storageKey).length);
+    };
+    syncCount();
+    window.addEventListener(AI_RECORDS_UPDATED_EVENT, syncCount);
+    return () => window.removeEventListener(AI_RECORDS_UPDATED_EVENT, syncCount);
+  }, [storageKey]);
 
   // Voice state
   const [autoSpeak, setAutoSpeak] = useState(true);
+  const [autoSendVoice, setAutoSendVoice] = useState(true);
   const [voiceLang, setVoiceLang] = useState<'hi-IN' | 'en-IN'>('hi-IN');
   const [isListening, setIsListening] = useState(false);
+  const [liveTranscript, setLiveTranscript] = useState('');
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+
+  // Custom AI companion name editor
+  const [isNameEditorOpen, setIsNameEditorOpen] = useState(false);
+  const [draftAiName, setDraftAiName] = useState(aiName || 'Roshni');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const transcriptRef = useRef('');
+  const cancelVoiceRef = useRef(false);
+  const handleSendRef = useRef<((overridePrompt?: string) => Promise<void>) | null>(null);
+
+  useEffect(() => {
+    setDraftAiName(aiName || 'Roshni');
+  }, [aiName]);
 
   // Hydrate saved chat history from localStorage
   useEffect(() => {
@@ -216,6 +328,13 @@ export default function AiAgentChatbot({
       } catch {
         // ignore
       }
+      try {
+        if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+          mediaRecorderRef.current.stop();
+        }
+      } catch {
+        // ignore
+      }
     };
   }, []);
 
@@ -244,9 +363,15 @@ export default function AiAgentChatbot({
       utter.rate = 1.0;
       utter.pitch = 1.02;
       const voices = window.speechSynthesis.getVoices();
+      const targetPrefix = targetLang.slice(0, 2).toLowerCase();
       const preferred =
+        voices.find(
+          (v) =>
+            v.lang.toLowerCase() === targetLang.toLowerCase() &&
+            /female|lekha|neerja|kalpana|heera|swara|aditi|kavya|हिन्दी|hindi/i.test(v.name)
+        ) ||
         voices.find((v) => v.lang.toLowerCase() === targetLang.toLowerCase()) ||
-        voices.find((v) => v.lang.toLowerCase().startsWith(targetLang.slice(0, 2))) ||
+        voices.find((v) => v.lang.toLowerCase().startsWith(targetPrefix)) ||
         voices.find((v) => /india|hindi|en-in/i.test(`${v.name} ${v.lang}`));
       if (preferred) utter.voice = preferred;
       utter.onstart = () => setSpeakingId(msgId);
@@ -267,24 +392,65 @@ export default function AiAgentChatbot({
     setSpeakingId(null);
   };
 
-  const toggleListening = () => {
+  const stopListening = (cancel = false) => {
+    cancelVoiceRef.current = cancel;
+    if (cancel) {
+      transcriptRef.current = '';
+      setLiveTranscript('');
+    }
+    try {
+      recognitionRef.current?.stop();
+    } catch {
+      // ignore
+    }
+    try {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+        mediaRecorderRef.current.stop();
+      }
+    } catch {
+      // ignore
+    }
+    setIsListening(false);
+  };
+
+  const toggleListening = async () => {
     setVoiceNotice(null);
     if (isListening) {
-      try {
-        recognitionRef.current?.stop();
-      } catch {
-        // ignore
-      }
-      setIsListening(false);
+      stopListening(false);
       return;
     }
+
+    stopSpeaking();
 
     const SpeechCtor =
       (window as unknown as Record<string, unknown>).SpeechRecognition ||
       (window as unknown as Record<string, unknown>).webkitSpeechRecognition;
+
     if (!SpeechCtor || typeof SpeechCtor !== 'function') {
-      setVoiceNotice('Mic voice input is not supported in this browser. Please type your task instead.');
-      return;
+      // Fallback to MediaRecorder voice recording note
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mediaRec = new MediaRecorder(stream);
+        mediaRecorderRef.current = mediaRec;
+        const chunks: Blob[] = [];
+        mediaRec.ondataavailable = (e) => chunks.push(e.data);
+        mediaRec.onstop = () => {
+          stream.getTracks().forEach((t) => t.stop());
+          mediaRecorderRef.current = null;
+          setIsListening(false);
+          setVoiceNotice('Awaaz record ho gayi! Is browser mein live voice-to-text available nahi hai, kripya message type karke send karein.');
+        };
+        mediaRec.start();
+        setIsListening(true);
+        setVoiceNotice(`${aiName} sun rahi hai... Stop karne ke liye mic ya Done dabayein.`);
+        setTimeout(() => {
+          if (mediaRec.state === 'recording') mediaRec.stop();
+        }, 8000);
+        return;
+      } catch {
+        setVoiceNotice('Voice input ke liye mic permission allow karein, ya neeche type karke seedha baat karein.');
+        return;
+      }
     }
 
     try {
@@ -292,28 +458,57 @@ export default function AiAgentChatbot({
       rec.lang = voiceLang;
       rec.continuous = false;
       rec.interimResults = true;
+      transcriptRef.current = '';
+      cancelVoiceRef.current = false;
+      setLiveTranscript('');
+
       rec.onresult = (event) => {
-        let finalText = '';
+        let combined = '';
         for (let i = 0; i < event.results.length; i++) {
-          finalText += event.results[i][0].transcript;
+          combined += event.results[i][0].transcript;
         }
-        setInput(finalText.trim());
+        const cleaned = combined.trim();
+        transcriptRef.current = cleaned;
+        setLiveTranscript(cleaned);
+        setInput(cleaned);
       };
       rec.onerror = (ev) => {
         setIsListening(false);
         if (ev?.error === 'not-allowed') {
-          setVoiceNotice('Microphone permission blocked. Please allow mic access in your browser.');
-        } else {
-          setVoiceNotice('Could not hear clearly. Please try again.');
+          setVoiceNotice('Mic permission denied. Type karke bhi baat kar sakte hain.');
+        } else if (ev?.error !== 'aborted') {
+          setVoiceNotice('Awaaz saaf sunai nahi di. Dobara mic dabayein.');
         }
       };
-      rec.onend = () => setIsListening(false);
+      rec.onend = () => {
+        setIsListening(false);
+        const captured = transcriptRef.current.trim();
+        const wasCancelled = cancelVoiceRef.current;
+        transcriptRef.current = '';
+        cancelVoiceRef.current = false;
+        setLiveTranscript('');
+        if (!wasCancelled && captured && autoSendVoice) {
+          void handleSendRef.current?.(captured);
+        }
+      };
       recognitionRef.current = rec;
       rec.start();
       setIsListening(true);
     } catch {
       setIsListening(false);
-      setVoiceNotice('Unable to start microphone right now.');
+      setVoiceNotice('Microphone start nahi ho paya.');
+    }
+  };
+
+  const handleSaveCustomName = (nextRaw: string) => {
+    const clean = nextRaw.trim().slice(0, 32);
+    if (!clean) return;
+    setDraftAiName(clean);
+    onChangeAiName?.(clean);
+    setIsNameEditorOpen(false);
+    setVoiceNotice(null);
+    if (autoSpeak) {
+      speakText(`rename-${Date.now()}`, `Namaste! Ab mera naam ${clean} hai. Batayein main aapka kya kaam karoon?`);
     }
   };
 
@@ -408,6 +603,22 @@ export default function AiAgentChatbot({
     void syncMessageToFirestore('user', userMsg.text, userMsg.text);
 
     try {
+      const execCtx: AgentExecutionContext = {
+        firestore: firestore || null,
+        uid: user?.uid || null,
+        useCloud,
+        businessDetails,
+        setBusinessDetails,
+        appointments,
+        setAppointments,
+        contacts,
+        walletBalance,
+        setHomeScreen: onOpenAppPage,
+        onProfileUpdated: onProfileSynced,
+      };
+
+      const liveAppData = await buildLiveAppSnapshot(execCtx);
+
       const res = await fetch('/api/ai-agent/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -415,15 +626,16 @@ export default function AiAgentChatbot({
           prompt: textToSend,
           imageDataUrl: imageToSend || undefined,
           selectedSkill: skillObj?.id || undefined,
+          liveAppData,
           history: messages
             .filter((m) => !m.error)
             .slice(-10)
             .map((m) => ({ role: m.role, text: m.text })),
           businessContext: {
             aiName,
-            businessName,
-            ownerName,
-            city,
+            businessName: liveAppData.vendorProfile.name || businessName,
+            ownerName: liveAppData.vendorProfile.ownerName || ownerName,
+            city: liveAppData.vendorProfile.city || city,
             language,
             replyStyle,
             workingHours,
@@ -433,6 +645,7 @@ export default function AiAgentChatbot({
               name: m.name,
               creditCost: m.creditCost,
             })),
+            trainingContext: buildTrainingContextText(trainingProfile),
           },
         }),
       });
@@ -456,6 +669,36 @@ export default function AiAgentChatbot({
         return;
       }
 
+      // Execute real in-app actions (Bill Book, Finance, Catalog, Client Book, Appointments, Profile, Navigation)
+      const incomingActions: AgentAction[] = Array.isArray(data?.actions) ? data.actions : [];
+      let executedActions: ExecutedActionResult[] = [];
+      let navigateToPage: string | undefined;
+
+      if (incomingActions.length > 0) {
+        const allowedActions: AgentAction[] = [];
+        const blockedResults: ExecutedActionResult[] = [];
+        for (const act of incomingActions) {
+          const check = isActionAllowedByScopes(act.type, trainingProfile.accessScopes);
+          if (check.allowed) {
+            allowedActions.push(act);
+          } else {
+            blockedResults.push({
+              type: act.type,
+              ok: false,
+              summary: `Access disabled in AI Agent Profile & Training: ${check.label}`,
+              details: 'AI Agent Profile & Training Center mein is module ka access ON karein.',
+            });
+          }
+        }
+        if (allowedActions.length > 0) {
+          const execOutcome = await executeAgentActions(allowedActions, execCtx);
+          executedActions = [...blockedResults, ...execOutcome.results];
+          navigateToPage = execOutcome.navigateToPage;
+        } else {
+          executedActions = blockedResults;
+        }
+      }
+
       const resolvedMod = modules.find((m) => m.id === data.moduleId) || skillObj;
       const chargedCost = resolvedMod?.creditCost ?? 2;
 
@@ -473,22 +716,60 @@ export default function AiAgentChatbot({
         speechSummary: data.speechSummary,
         nextSteps: Array.isArray(data.nextSteps) ? data.nextSteps : [],
         creditsCharged: chargedCost,
+        executedActions,
       };
 
       setMessages((prev) => [...prev, aiMsg]);
       void syncMessageToFirestore('model', aiMsg.text);
 
+      // Permanently log full conversation + executed actions to Chat & Work Records
+      const now = new Date();
+      void saveAgentRecord(
+        {
+          id: `rec-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          sessionId: firestoreChatId || chatStorageKey,
+          timestamp: now.toISOString(),
+          dateLabel: now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+          timeLabel: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          aiName,
+          businessName: liveAppData.vendorProfile.name || businessName,
+          userPrompt: userMsg.text,
+          hadImage: Boolean(imageToSend),
+          aiReply: aiMsg.text,
+          taskTitle: aiMsg.taskTitle || 'AI Conversation',
+          moduleId: aiMsg.moduleId || 'billing',
+          moduleName: aiMsg.moduleName || 'AI Agent',
+          creditsCharged: chargedCost,
+          requiresApproval: Boolean(aiMsg.requiresApproval),
+          approvalReason: aiMsg.approvalReason,
+          suggestedAppPage: aiMsg.suggestedAppPage,
+          executedActions,
+        },
+        { firestore: firestore || null, uid: user?.uid || null, useCloud },
+        storageKey
+      );
+
       onTaskCompleted({
-        moduleId: aiMsg.moduleId || 'whatsapp',
+        moduleId: aiMsg.moduleId || 'billing',
         moduleName: aiMsg.moduleName || 'AI Agent Task',
         taskTitle: aiMsg.taskTitle || 'Assigned Work via Chatbot',
         creditCost: chargedCost,
         requiresApproval: Boolean(aiMsg.requiresApproval),
-        resultSummary: aiMsg.speechSummary || 'Draft ready in AI Agent Chatbot',
+        resultSummary:
+          executedActions.length > 0
+            ? executedActions.map((a) => a.summary).join(' | ')
+            : aiMsg.speechSummary || 'Action completed in AI Agent Chatbot',
       });
 
       if (autoSpeak) {
         speakText(aiMsg.id, aiMsg.speechSummary || aiMsg.text);
+      }
+
+      // Navigate cleanly if user explicitly requested opening a page
+      if (navigateToPage) {
+        window.setTimeout(() => {
+          onOpenAppPage(navigateToPage!);
+        }, 700);
       }
     } catch {
       setMessages((prev) => [
@@ -505,6 +786,11 @@ export default function AiAgentChatbot({
       setIsSending(false);
     }
   };
+
+  // Always keep latest handleSend reference for SpeechRecognition auto-send callback
+  useEffect(() => {
+    handleSendRef.current = (overridePrompt?: string) => handleSend(overridePrompt);
+  });
 
   const handleCopy = async (id: string, text: string) => {
     try {
@@ -531,6 +817,7 @@ export default function AiAgentChatbot({
     stopSpeaking();
     setMessages([]);
     setFirestoreChatId(null);
+    setVoiceNotice('Chat screen fresh ho gayi hai. Aapke sabhi purane records "Records" tab mein hamesha surakshit hain!');
     try {
       window.localStorage.removeItem(chatStorageKey);
     } catch {
@@ -654,17 +941,29 @@ export default function AiAgentChatbot({
               <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="text-sm sm:text-base font-black text-[#0F172A] truncate">
                   <span className="text-[#0284C7]">{aiName}</span>{' '}
-                  <span className="text-[#9333EA]">Work</span>{' '}
-                  <span className="text-[#F97316]">Chatbot</span>
+                  <span className="text-[#9333EA]">AI</span>{' '}
+                  <span className="text-[#F97316]">Assistant</span>
                 </h2>
+                <button
+                  type="button"
+                  onClick={() => setIsNameEditorOpen((v) => !v)}
+                  className="h-6 px-2 rounded-full bg-[#EFF6FF] hover:bg-blue-100 border border-[#2563EB]/40 text-[#2563EB] text-[10px] font-black inline-flex items-center gap-1 cursor-pointer"
+                  title="AI ka naam badlein (Roshni, Kavita, Savita, Rita, Geeta...)"
+                >
+                  <Pencil className="w-2.5 h-2.5" />
+                  <span>Naam Badlein</span>
+                </button>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-[#ECFDF5] text-[#059669] border border-[#059669]/40">
-                  {adminGlobalEnabled ? 'Ready' : 'Paused'}
+                  {isListening ? 'Listening...' : speakingId ? 'Speaking...' : adminGlobalEnabled ? 'Ready' : 'Paused'}
                 </span>
               </div>
-              <p className="text-[11px] font-semibold text-slate-600 truncate">
-                {selectedModule
-                  ? `Mode: ${selectedModule.icon} ${selectedModule.name} (-${selectedModule.creditCost} cr)`
-                  : 'Voice + Chat + Photo • Ask in Hindi, Hinglish or English'}
+              <p className="text-[11px] font-semibold text-slate-600 truncate flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#059669] shrink-0" />
+                <span className="truncate">
+                  {selectedModule
+                    ? `Mode: ${selectedModule.icon} ${selectedModule.name} (-${selectedModule.creditCost} cr)`
+                    : `Full Access Active • Bills, Catalog, Finance, Wallet, Clients & Profile`}
+                </span>
               </p>
             </div>
           </div>
@@ -706,12 +1005,24 @@ export default function AiAgentChatbot({
               <span className="hidden sm:inline">{autoSpeak ? 'Voice ON' : 'Voice OFF'}</span>
             </button>
 
+            {onOpenRecords && (
+              <button
+                type="button"
+                onClick={onOpenRecords}
+                className="h-8 px-2.5 rounded-full bg-[#EFF6FF] border-2 border-[#2563EB]/40 text-[#2563EB] text-[10px] font-black inline-flex items-center gap-1 cursor-pointer hover:border-[#2563EB]"
+                title="Poora baat-cheet aur kaam ka record dekhein"
+              >
+                <History className="w-3.5 h-3.5" />
+                <span>Records{savedRecordsCount > 0 ? ` (${savedRecordsCount})` : ''}</span>
+              </button>
+            )}
+
             {messages.length > 0 && (
               <button
                 type="button"
                 onClick={handleClearChat}
                 className="h-8 px-2.5 rounded-full bg-[#FFF1F2] border-2 border-[#E11D48]/40 text-[#E11D48] text-[10px] font-black inline-flex items-center gap-1 cursor-pointer hover:border-[#E11D48]"
-                title="Start fresh chat"
+                title="Start fresh chat (records safe rahenge)"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">New</span>
@@ -719,6 +1030,65 @@ export default function AiAgentChatbot({
             )}
           </div>
         </header>
+
+        {/* Inline Custom AI Name Picker Drawer */}
+        {isNameEditorOpen && (
+          <div className="px-4 py-3 bg-gradient-to-r from-[#EFF6FF] via-[#FAF5FF] to-[#FFF1F2] border-b-2 border-[#2563EB]/25 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-black text-[#0F172A]">
+                Apne AI Assistant ka Naam Chunein ya Likhein
+              </p>
+              <button
+                type="button"
+                onClick={() => setIsNameEditorOpen(false)}
+                className="text-slate-500 hover:text-slate-800 cursor-pointer"
+                aria-label="Close name picker"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {PRESET_AI_NAMES.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => handleSaveCustomName(preset)}
+                  className={cn(
+                    'px-3 py-1 rounded-full text-[11px] font-black border-2 transition cursor-pointer',
+                    aiName.toLowerCase() === preset.toLowerCase()
+                      ? 'bg-[#2563EB] text-white border-[#1D4ED8] shadow-sm'
+                      : 'bg-white text-[#0F172A] border-[#2563EB]/25 hover:border-[#2563EB]'
+                  )}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleSaveCustomName(draftAiName);
+              }}
+              className="flex items-center gap-2"
+            >
+              <input
+                type="text"
+                value={draftAiName}
+                onChange={(e) => setDraftAiName(e.target.value)}
+                placeholder="Custom naam likhein (e.g. Roshni, Kavita, Savita...)"
+                maxLength={32}
+                className="flex-1 h-9 px-3 rounded-xl bg-white border-2 border-[#2563EB]/40 focus:border-[#2563EB] focus:outline-none text-xs font-bold text-[#0F172A]"
+              />
+              <button
+                type="submit"
+                disabled={!draftAiName.trim()}
+                className="h-9 px-4 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-black text-xs cursor-pointer disabled:opacity-50"
+              >
+                Save Name
+              </button>
+            </form>
+          </div>
+        )}
 
         {/* Active Skill Chip Bar */}
         {selectedModule && (
@@ -855,6 +1225,51 @@ export default function AiAgentChatbot({
                       {msg.text}
                     </p>
 
+                    {/* Executed Real In-App Actions Cards */}
+                    {!isUser && !msg.error && msg.executedActions && msg.executedActions.length > 0 && (
+                      <div className="space-y-2 pt-1">
+                        {msg.executedActions.map((act, idx) => (
+                          <div
+                            key={`${act.type}-${idx}`}
+                            className={cn(
+                              'p-3 rounded-2xl border-2 flex flex-wrap items-center justify-between gap-2.5',
+                              act.ok
+                                ? 'bg-[#ECFDF5] border-[#059669]/60 text-[#065F46]'
+                                : 'bg-[#FFF1F2] border-[#E11D48]/60 text-[#9F1239]'
+                            )}
+                          >
+                            <div className="flex items-start gap-2 min-w-0 flex-1">
+                              {act.type === 'CREATE_BILL' && act.ok ? (
+                                <Receipt className="w-4 h-4 text-[#059669] shrink-0 mt-0.5" />
+                              ) : act.ok ? (
+                                <CheckCircle2 className="w-4 h-4 text-[#059669] shrink-0 mt-0.5" />
+                              ) : (
+                                <AlertTriangle className="w-4 h-4 text-[#E11D48] shrink-0 mt-0.5" />
+                              )}
+                              <div className="min-w-0">
+                                <p className="text-xs font-black leading-snug">{act.summary}</p>
+                                {act.details && (
+                                  <p className="text-[11px] font-semibold opacity-90 mt-0.5 leading-snug">
+                                    {act.details}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                            {act.ok && act.targetPage && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenAppPage(act.targetPage!)}
+                                className="h-8 px-3 rounded-full bg-[#059669] hover:bg-emerald-700 text-white text-[10.5px] font-black inline-flex items-center gap-1 shrink-0 cursor-pointer shadow-sm"
+                              >
+                                <span>Open {act.targetPage}</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
                     {/* Approval reason note */}
                     {!isUser && msg.requiresApproval && msg.approvalReason && (
                       <div className="px-3 py-2 rounded-xl bg-[#FFF1F2] border border-[#E11D48]/30 text-[11px] font-semibold text-[#E11D48]">
@@ -969,8 +1384,70 @@ export default function AiAgentChatbot({
           <div ref={endRef} />
         </div>
 
-        {/* Footer Composer */}
-        <footer className="p-3 sm:p-4 bg-white border-t-2 border-[#2563EB]/15 space-y-2.5">
+        {/* Footer Composer with Live Voice Assistant Icon, Waveform & Hands-Free Auto-Send */}
+        <footer className="p-3 sm:p-4 bg-white border-t-2 border-[#2563EB]/20 space-y-2.5">
+          {/* Unified Animated AI Speaking / Listening Motion Card */}
+          {(isListening || speakingId) && (
+            <div className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-[#0F172A] via-[#3B0764] to-[#0C4A6E] text-white shadow-xl border-2 border-cyan-400 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                <div className="relative w-14 h-14 rounded-full bg-gradient-to-tr from-cyan-400 via-fuchsia-500 to-pink-500 p-0.5 shadow-[0_0_24px_rgba(34,211,238,0.65)] shrink-0">
+                  <div className="w-full h-full rounded-full bg-slate-950 flex items-center justify-center text-2xl relative overflow-hidden">
+                    <span className="animate-pulse">🤖</span>
+                    <span className="absolute inset-0 bg-cyan-400/20 rounded-full animate-ping" />
+                  </div>
+                </div>
+                <div className="min-w-0 flex-1 text-left">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-black text-cyan-300 uppercase tracking-wider">
+                      {isListening ? `${aiName} sun rahi hai...` : `${aiName} bol rahi hai...`}
+                    </span>
+                    <div className="flex items-end gap-1 h-4">
+                      <span className="w-1 h-3 bg-cyan-400 rounded-full animate-bounce" />
+                      <span className="w-1 h-4 bg-fuchsia-400 rounded-full animate-pulse" />
+                      <span className="w-1 h-2.5 bg-pink-400 rounded-full animate-bounce" />
+                      <span className="w-1 h-4 bg-emerald-400 rounded-full animate-pulse" />
+                      <span className="w-1 h-3 bg-amber-400 rounded-full animate-bounce" />
+                    </div>
+                  </div>
+                  <p className="text-xs font-semibold text-slate-200 truncate mt-1">
+                    {isListening
+                      ? liveTranscript || 'Aap boliye — bill, catalog, finance, wallet ya profile jo chahiye!'
+                      : 'Awaaz mein live jawab diya ja raha hai...'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {isListening ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => stopListening(true)}
+                      className="h-9 px-3 rounded-full bg-white/15 hover:bg-white/25 border border-white/30 text-white text-xs font-black cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => stopListening(false)}
+                      className="h-9 px-4 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-black inline-flex items-center gap-1.5 shadow-md cursor-pointer"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>Send Now</span>
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={stopSpeaking}
+                    className="h-9 px-4 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-black shadow-md cursor-pointer"
+                  >
+                    Stop Voice
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           {voiceNotice && (
             <div className="px-3 py-2 rounded-2xl bg-[#FFF1F2] border border-[#E11D48]/40 flex items-center justify-between gap-2 text-[11px] font-bold text-[#E11D48]">
               <span>{voiceNotice}</span>
@@ -1003,6 +1480,49 @@ export default function AiAgentChatbot({
               </button>
             </div>
           )}
+
+          {/* Quick Controls Strip: Custom AI Name + Hands-Free Auto-Send */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setAutoSendVoice((v) => !v)}
+                className={cn(
+                  'h-7 px-2.5 rounded-full text-[10px] font-black border inline-flex items-center gap-1 cursor-pointer transition',
+                  autoSendVoice
+                    ? 'bg-[#ECFDF5] border-[#059669] text-[#059669]'
+                    : 'bg-slate-50 border-slate-300 text-slate-600'
+                )}
+                title="Bolne ke baad command apne-aap Gemini ko send hoga"
+              >
+                <Mic className="w-3 h-3" />
+                <span>Auto-Send Voice: {autoSendVoice ? 'ON' : 'OFF'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsNameEditorOpen((v) => !v)}
+                className="h-7 px-2.5 rounded-full text-[10px] font-black bg-[#EFF6FF] border border-[#2563EB]/40 text-[#2563EB] inline-flex items-center gap-1 cursor-pointer hover:bg-blue-100"
+              >
+                <Pencil className="w-3 h-3" />
+                <span>AI Naam: {aiName}</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={toggleListening}
+              className={cn(
+                'h-7 px-3 rounded-full text-[10px] font-black inline-flex items-center gap-1 cursor-pointer border-2 transition',
+                isListening
+                  ? 'bg-[#E11D48] text-white border-[#E11D48] animate-pulse'
+                  : 'bg-gradient-to-r from-[#059669] to-[#0284C7] text-white border-transparent shadow-sm hover:brightness-105'
+              )}
+            >
+              <AudioLines className="w-3 h-3" />
+              <span>{isListening ? 'Listening...' : `Talk to ${aiName}`}</span>
+            </button>
+          </div>
 
           <form
             onSubmit={(e) => {
@@ -1037,7 +1557,7 @@ export default function AiAgentChatbot({
                   ? 'bg-[#E11D48] border-[#E11D48] text-white animate-pulse shadow-[0_0_0_4px_rgba(225,29,72,0.2)]'
                   : 'bg-[#ECFDF5] border-[#059669] text-[#059669] hover:bg-emerald-100'
               )}
-              title={isListening ? 'Stop listening' : `Speak task (${voiceLang})`}
+              title={isListening ? 'Stop & send voice command' : `${aiName} ko bolkar command dein (${voiceLang})`}
             >
               {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
             </button>
@@ -1048,8 +1568,8 @@ export default function AiAgentChatbot({
               onChange={(e) => setInput(e.target.value)}
               placeholder={
                 isListening
-                  ? 'Sun raha hoon... boliye!'
-                  : `${aiName} ko kaam dein (bill, booking, reply, photo scan, tasks)...`
+                  ? `${aiName} sun rahi hai... boliye!`
+                  : `${aiName} ko bolkar ya type karke kaam dein...`
               }
               className="flex-1 h-11 px-4 rounded-full bg-[#F8FAFC] border-2 border-[#2563EB]/35 focus:border-[#2563EB] focus:outline-none text-xs sm:text-sm font-semibold text-[#0F172A] placeholder:text-slate-400 min-w-0"
             />
@@ -1077,7 +1597,7 @@ export default function AiAgentChatbot({
 
           <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] font-bold text-slate-500">
             <span>
-              🪙 Balance: <strong className="text-[#0F172A]">{remainingCredits.toLocaleString()} credits</strong> • Every completed task logs in Work Reports
+              🪙 Balance: <strong className="text-[#0F172A]">{remainingCredits.toLocaleString()} credits</strong> • Voice &amp; chat logs saved in Work Reports
             </span>
             <button
               type="button"

@@ -10,7 +10,11 @@ import {
   upsertExportVendors,
   verifyVendorFeedApiKey,
 } from '@/lib/server/vendor-feed-store';
-import { normalizeReferralCode, sanitizeString } from '@/lib/server/referral-bridge';
+import {
+  normalizeReferralCode,
+  sanitizeString,
+  verifyInboundApiAuth,
+} from '@/lib/server/referral-bridge';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -38,7 +42,7 @@ export async function OPTIONS(req: NextRequest) {
  * GET /api/vendors/feed
  * Query params (all optional):
  * - vendorId=<id>        -> returns single vendor object
- * - referralId=REF-XXXX  -> filter vendors linked to a Referral ID
+ * - referralId=REF-XXXX  -> filter vendors linked to a Referral ID (aliases: referId, ref, code)
  * - city=<city>          -> filter by city (case-insensitive substring)
  * - category=<category>  -> filter by category (case-insensitive substring)
  * - search=<text>        -> search shopName, vendorName, city, category, description
@@ -46,12 +50,14 @@ export async function OPTIONS(req: NextRequest) {
  * - limit=1..200         -> max vendors returned (default 50)
  *
  * Authentication:
- * - x-api-key: <VENDOR_FEED_API_KEY> (or Authorization: Bearer dkg_vfeed_...)
+ * - x-api-key: <VENDOR_SOURCE_API_KEY | VENDOR_FEED_API_KEY | REFERRAL_API_KEY>
+ *   (or Authorization: Bearer dkg_vfeed_... / managed referral API key)
  * - OR verified Admin session (for live testing inside Admin Panel)
  */
 export async function GET(req: NextRequest) {
   let isAdminTester = false;
-  const apiCheck = verifyVendorFeedApiKey(req);
+  const feedKeyCheck = verifyVendorFeedApiKey(req);
+  const apiCheck = feedKeyCheck.ok ? feedKeyCheck : verifyInboundApiAuth(req);
 
   if (!apiCheck.ok) {
     const admin = await verifyAdminRequest(req);
@@ -60,9 +66,9 @@ export async function GET(req: NextRequest) {
         req,
         {
           success: false,
-          error: apiCheck.error || 'Unauthorized',
+          error: feedKeyCheck.error || apiCheck.error || 'Unauthorized',
         },
-        apiCheck.status
+        feedKeyCheck.status === 503 && apiCheck.status === 503 ? 503 : feedKeyCheck.status
       );
     }
     isAdminTester = true;
@@ -86,7 +92,12 @@ export async function GET(req: NextRequest) {
 
     const searchParams = req.nextUrl.searchParams;
     const vendorIdFilter = sanitizeString(searchParams.get('vendorId') || '', 128);
-    const rawReferralId = searchParams.get('referralId') || searchParams.get('ref') || '';
+    const rawReferralId =
+      searchParams.get('referralId') ||
+      searchParams.get('referId') ||
+      searchParams.get('ref') ||
+      searchParams.get('code') ||
+      '';
     const referralIdFilter = rawReferralId ? normalizeReferralCode(rawReferralId) : null;
     const cityFilter = sanitizeString(searchParams.get('city') || '', 80).toLowerCase();
     const categoryFilter = sanitizeString(searchParams.get('category') || '', 80).toLowerCase();

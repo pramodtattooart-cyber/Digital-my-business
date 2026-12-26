@@ -256,6 +256,21 @@ export async function POST(req: NextRequest) {
       ).catch(() => {});
     }
 
+    if (log.externalVendorId && !isTrack) {
+      const updatedAt = new Date().toISOString();
+      await patchFirestoreDoc(
+        'users',
+        log.externalVendorId,
+        {
+          referralSyncStatus: finalOk ? 'synced' : 'failed',
+          referralLastSyncAt: updatedAt,
+          referralSyncError: finalOk ? '' : String(finalBody || '').slice(0, 480),
+        },
+        true,
+        token
+      ).catch(() => {});
+    }
+
     return NextResponse.json(
       {
         ok: finalOk,

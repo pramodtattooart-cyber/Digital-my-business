@@ -377,9 +377,16 @@ export function VendorReferralSyncCard({ localDetails }: VendorReferralSyncCardP
           lastSyncDate: nowIso,
         });
 
-        const isSyncedOk = Boolean(hpRes.success || hpRes.jobPortalSynced || hpRes.builtInPortalSynced);
-        const nextStatus = isSyncedOk ? 'synced' : 'failed';
-        const nextError = isSyncedOk ? '' : hpRes.error || 'Job Portal sync failed.';
+        const isSyncedOk = Boolean(hpRes.jobPortalSynced || hpRes.externalSynced);
+        const nextStatus = isSyncedOk
+          ? 'synced'
+          : hpRes.missingWebhookSecret
+          ? 'pending'
+          : 'failed';
+        const nextError = isSyncedOk
+          ? ''
+          : hpRes.error ||
+            'Saved safely in Dukaango (Pending). JobConnect Pro sync secret is not configured yet.';
 
         setLinkedMeta({
           agentReferralId: code,
@@ -394,13 +401,16 @@ export function VendorReferralSyncCard({ localDetails }: VendorReferralSyncCardP
         if (!silent) {
           if (isSyncedOk) {
             toast({
-              title: 'Vendor Synced Live to Job Portal ✓',
-              description: `Vendor details Agent ${resolvedAgentName} (${code}) ke Job Portal (My Vendors) me live sync ho gaye hain.`,
+              title: 'Vendor Synced Live to JobConnect Pro ✓',
+              description: `Vendor details Agent ${resolvedAgentName} (${code}) ke JobConnect Pro (My Vendors) me live sync ho gaye hain.`,
             });
           } else {
             toast({
-              variant: 'destructive',
-              title: 'Sync Failed',
+              variant: nextStatus === 'pending' ? 'default' : 'destructive',
+              title:
+                nextStatus === 'pending'
+                  ? 'Saved Locally — JobConnect Pro Sync Pending'
+                  : 'Sync Failed',
               description: nextError,
             });
           }
@@ -513,31 +523,41 @@ export function VendorReferralSyncCard({ localDetails }: VendorReferralSyncCardP
         lastSyncDate: nowIso,
       });
 
-      const isLiveSynced = Boolean(
-        syncRes.externalSynced || syncRes.builtInPortalSynced || syncRes.localSynced || syncRes.success
-      );
+      const isLiveSynced = Boolean(syncRes.externalSynced);
+      const nextStatus: 'synced' | 'pending' | 'failed' = isLiveSynced
+        ? 'synced'
+        : syncRes.status === 'pending' || (syncRes.missingEnvVars && syncRes.missingEnvVars.length > 0)
+        ? 'pending'
+        : 'failed';
+      const nextError = isLiveSynced
+        ? ''
+        : syncRes.error ||
+          'Saved safely in Dukaango (Pending). Add EXTERNAL_AGENT_WEBHOOK_SECRET in server secrets to deliver live to JobConnect Pro.';
 
       setLinkedMeta({
         agentReferralId: code,
         agentName: syncRes.agentName || verifiedAgentName || `Agent (${code})`,
         agentId: verifiedAgentId || `EXT_${code}`,
         referralVerifiedAt: linkedMeta.referralVerifiedAt || nowIso,
-        referralSyncStatus: isLiveSynced ? 'synced' : 'failed',
+        referralSyncStatus: nextStatus,
         referralLastSyncAt: nowIso,
-        referralSyncError: isLiveSynced ? '' : syncRes.error || 'Sync failed. Please retry.',
+        referralSyncError: nextError,
       });
 
       if (!silent) {
         if (isLiveSynced) {
           toast({
-            title: 'Full Profile Synced Live to Job Portal ✓',
-            description: `Refer ID ${code} linked — vendor ka poora profile Agent ${syncRes.agentName || verifiedAgentName} ke Job Portal (My Vendors & Live Posts) me live sync ho gaya hai.`,
+            title: 'Full Profile Synced Live to JobConnect Pro ✓',
+            description: `Refer ID ${code} linked — vendor ka poora profile Agent ${syncRes.agentName || verifiedAgentName} ke JobConnect Pro (My Vendors) me live sync ho gaya hai.`,
           });
         } else {
           toast({
-            variant: 'destructive',
-            title: 'Job Portal Sync Failed',
-            description: syncRes.error || 'Vendor sync karte samay error aaya, dobara try karein.',
+            variant: nextStatus === 'pending' ? 'default' : 'destructive',
+            title:
+              nextStatus === 'pending'
+                ? 'Saved Safely — JobConnect Pro Sync Pending'
+                : 'JobConnect Pro Sync Failed',
+            description: nextError,
           });
         }
       }
@@ -660,12 +680,16 @@ export function VendorReferralSyncCard({ localDetails }: VendorReferralSyncCardP
                   'inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border-2 text-xs font-black uppercase tracking-wide',
                   linkedMeta.referralSyncStatus === 'failed'
                     ? 'bg-rose-100 text-rose-950 border-rose-500'
-                    : 'bg-emerald-100 text-emerald-950 border-emerald-500'
+                    : linkedMeta.referralSyncStatus === 'synced'
+                    ? 'bg-emerald-100 text-emerald-950 border-emerald-500'
+                    : 'bg-amber-100 text-amber-950 border-amber-500'
                 )}
               >
                 {linkedMeta.referralSyncStatus === 'failed'
-                  ? 'JOB PORTAL SYNC FAILED — RETRY'
-                  : 'LIVE SYNCED TO JOB PORTAL ✓'}
+                  ? 'JOBCONNECT PRO SYNC FAILED — RETRY'
+                  : linkedMeta.referralSyncStatus === 'synced'
+                  ? 'LIVE SYNCED TO JOBCONNECT PRO ✓'
+                  : 'PENDING JOBCONNECT PRO SYNC'}
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-sky-100 text-sky-950 border-2 border-sky-400 text-xs font-black uppercase tracking-wide">
@@ -806,14 +830,29 @@ export function VendorReferralSyncCard({ localDetails }: VendorReferralSyncCardP
             <p className="text-sm font-black text-sky-950 mt-1">{formattedLastSync}</p>
           </div>
 
-          {linkedMeta.referralSyncStatus === 'failed' && linkedMeta.referralSyncError && (
-            <div className="sm:col-span-3 p-3.5 rounded-xl bg-rose-50 border-2 border-rose-300 flex items-start gap-2.5 text-rose-950">
-              <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-rose-600" />
-              <div className="text-xs sm:text-sm font-extrabold leading-relaxed">
-                <p>{linkedMeta.referralSyncError}</p>
+          {(linkedMeta.referralSyncStatus === 'failed' || linkedMeta.referralSyncStatus === 'pending') &&
+            linkedMeta.referralSyncError && (
+              <div
+                className={cn(
+                  'sm:col-span-3 p-3.5 rounded-xl border-2 flex items-start gap-2.5',
+                  linkedMeta.referralSyncStatus === 'pending'
+                    ? 'bg-amber-50 border-amber-300 text-amber-950'
+                    : 'bg-rose-50 border-rose-300 text-rose-950'
+                )}
+              >
+                <AlertCircle
+                  className={cn(
+                    'w-5 h-5 shrink-0 mt-0.5',
+                    linkedMeta.referralSyncStatus === 'pending'
+                      ? 'text-amber-600'
+                      : 'text-rose-600'
+                  )}
+                />
+                <div className="text-xs sm:text-sm font-extrabold leading-relaxed">
+                  <p>{linkedMeta.referralSyncError}</p>
+                </div>
               </div>
-            </div>
-          )}
+            )}
         </div>
       )}
 
@@ -924,22 +963,50 @@ export function VendorReferralSyncCard({ localDetails }: VendorReferralSyncCardP
                   onClick={() => {
                     const code = linkedMeta.agentReferralId || sanitizeClientReferralCode(referralInput) || 'YOUR_REF_ID';
                     const origin = typeof window !== 'undefined' ? window.location.origin : PRIMARY_SITE_URL;
-                    const apiUrl = `${origin}/api/referrals/vendors?referralId=${encodeURIComponent(code)}`;
+                    const apiUrl = `${origin}/api/agent/my-vendors?referId=${encodeURIComponent(code)}`;
                     navigator.clipboard
                       .writeText(apiUrl)
-                      .then(() => toast({ title: 'Live Vendors API URL Copied ✓', description: apiUrl }))
+                      .then(() => toast({ title: 'My Vendors API URL Copied', description: apiUrl }))
                       .catch(() => {});
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border-2 border-emerald-300 text-emerald-900 font-black uppercase transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border-2 border-emerald-300 text-emerald-900 font-black uppercase transition-colors cursor-pointer"
                 >
                   <Copy className="w-3.5 h-3.5" />
-                  Copy Live Vendors API
+                  Copy My Vendors API
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const code = linkedMeta.agentReferralId || sanitizeClientReferralCode(referralInput) || 'REF-XXXX';
+                    const origin = typeof window !== 'undefined' ? window.location.origin : PRIMARY_SITE_URL;
+                    const snippet = `// Call from your Agent Website backend (keep API key on server)\nconst res = await fetch("${origin}/api/agent/my-vendors?referId=${encodeURIComponent(code)}", {\n  headers: { "x-api-key": process.env.DUKAANGO_REFERRAL_API_KEY }\n});\nconst data = await res.json(); // { success, referId, count, stats, vendors }`;
+                    navigator.clipboard
+                      .writeText(snippet)
+                      .then(() => toast({ title: 'API Integration Code Copied', description: 'Paste this inside your external website backend My Vendors route.' }))
+                      .catch(() => {});
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border-2 border-amber-300 text-amber-900 font-black uppercase transition-colors cursor-pointer"
+                >
+                  <Radio className="w-3.5 h-3.5" />
+                  Copy API Code
                 </button>
               </div>
               <span className="inline-flex items-center gap-1.5 text-slate-600">
                 <Globe className="w-4 h-4 text-indigo-600" />
                 {localDetails?.website || PRIMARY_SITE_URL}
               </span>
+            </div>
+
+            <div className="mt-3 p-3 rounded-xl bg-slate-950 text-slate-100 border-2 border-slate-700 text-[11px] sm:text-xs font-mono space-y-1 overflow-x-auto">
+              <p className="text-emerald-400 font-black uppercase tracking-wider">
+                Agent Website &ldquo;My Vendors&rdquo; API Endpoint
+              </p>
+              <p className="text-amber-300 break-all">
+                GET /api/agent/my-vendors?referId={linkedMeta.agentReferralId || sanitizeClientReferralCode(referralInput) || 'REF-XXXX'}
+              </p>
+              <p className="text-slate-300">
+                Header: <span className="text-sky-300">x-api-key: &lt;YOUR_SERVER_API_KEY&gt;</span> (set in Server Secrets / Admin API Settings)
+              </p>
             </div>
           </div>
         </div>

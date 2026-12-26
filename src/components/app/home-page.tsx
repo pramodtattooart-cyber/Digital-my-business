@@ -27,6 +27,7 @@ import { menuData } from '@/lib/menu-data';
 import { Button } from '@/components/ui/button';
 import Image from 'next/image';
 import placeholderImages from '@/lib/placeholder-images.json';
+import { isSidebarFeatureVisible } from '@/lib/feature-visibility';
 
 const HUB_PASTEL_TONES = [
   'bg-[#EFF6FF] border-[#2563EB] shadow-[0_5px_0_#2563EB] dark:bg-[#141f33]',
@@ -53,7 +54,11 @@ export default function HomePage() {
   ];
 
   const renderCategoryRow = (group: any) => {
-    const items = menuData.filter(item => item.category === group.title);
+    const items = menuData.filter(
+      (item) =>
+        item.category === group.title &&
+        isSidebarFeatureVisible(businessDetails?.featureVisibility, item.label)
+    );
     if (items.length === 0) return null;
 
     return (
@@ -111,13 +116,17 @@ export default function HomePage() {
                   </div>
               </div>
               <div className="flex flex-wrap sm:flex-row gap-3 relative z-10 w-full sm:w-auto justify-center">
-                  <Button
-                    onClick={() => setHomeScreen('Special Design AI Agent')}
-                    className="h-14 sm:h-16 px-7 sm:px-9 theme-btn-3d font-black uppercase text-sm sm:text-base rounded-full inline-flex items-center gap-2.5"
-                  >
-                    <Bot className="w-5 h-5 stroke-[2.8] text-amber-200" /> AI AGENT
-                  </Button>
-                  <Button onClick={() => setHomeScreen('Bill Book')} className="h-14 sm:h-16 px-6 sm:px-8 theme-btn-3d-soft font-black uppercase text-xs sm:text-sm rounded-full">NEW BILLING SIGNAL</Button>
+                  {isSidebarFeatureVisible(businessDetails?.featureVisibility, 'Special Design AI Agent') && (
+                    <Button
+                      onClick={() => setHomeScreen('Special Design AI Agent')}
+                      className="h-14 sm:h-16 px-7 sm:px-9 theme-btn-3d font-black uppercase text-sm sm:text-base rounded-full inline-flex items-center gap-2.5"
+                    >
+                      <Bot className="w-5 h-5 stroke-[2.8] text-amber-200" /> AI AGENT
+                    </Button>
+                  )}
+                  {isSidebarFeatureVisible(businessDetails?.featureVisibility, 'Bill Book') && (
+                    <Button onClick={() => setHomeScreen('Bill Book')} className="h-14 sm:h-16 px-6 sm:px-8 theme-btn-3d-soft font-black uppercase text-xs sm:text-sm rounded-full">NEW BILLING SIGNAL</Button>
+                  )}
               </div>
           </div>
 

@@ -81,7 +81,8 @@ import {
   syncVendorProfileClient,
 } from '@/lib/referral-client';
 import { upsertLocalReferredVendor } from '@/lib/local-referred-vendors-store';
-import { OFFICIAL_BRAND_LOGO, resolveBrandLogo } from '@/lib/brand-logo';
+import { OFFICIAL_BRAND_LOGO, resolveBrandLogo, resolveVendorPresentation } from '@/lib/brand-logo';
+import { VendorLogoMark } from '@/components/app/vendor-logo-mark';
 import { PRIMARY_SITE_URL } from '@/lib/site-config';
 import { GoogleBusinessSettings } from '@/components/app/google-business-settings';
 import { VendorReferralSyncCard, buildFullVendorSyncPayload } from '@/components/app/vendor-referral-sync-card';
@@ -89,6 +90,12 @@ import { VendorSeoManager } from '@/components/app/vendor-seo-manager';
 import { InstagramProfileSettings } from '@/components/app/instagram-profile-settings';
 import { InstagramVideosShowcase } from '@/components/app/instagram-videos-showcase';
 import { extractYouTubeEmbedUrl } from '@/components/app/promo-video-slider';
+import SettingsAiAgentCard from '@/components/app/settings-ai-agent-card';
+import YouTubeImportCard, { type YouTubePromoItem } from '@/components/app/youtube-import-card';
+import SettingsArtistsCard, { type ArtistProfile, type ArtistStripPosition } from '@/components/app/settings-artists-card';
+import type { ArtistStripThemeConfig } from '@/lib/artist-strip-themes';
+import { SettingsFeatureVisibilityCard } from '@/components/app/settings-feature-visibility-card';
+import type { FeatureVisibilityConfig } from '@/lib/feature-visibility';
 import { cn } from '@/lib/utils';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -128,11 +135,7 @@ interface BranchItem {
   status?: string;
 }
 
-interface PromoVideoItem {
-  id: string;
-  title: string;
-  youtubeUrl: string;
-}
+type PromoVideoItem = YouTubePromoItem;
 
 /**
  * Safely updates a nested path immutably without mutating sibling references.
@@ -290,6 +293,8 @@ export default function SettingsPage() {
   const [promoUrl, setPromoUrl] = useState('');
   const [editingPromoId, setEditingPromoId] = useState<string | null>(null);
   const [isSavingPromo, setIsSavingPromo] = useState(false);
+  const [isSavingArtists, setIsSavingArtists] = useState(false);
+  const [isSavingVisibility, setIsSavingVisibility] = useState(false);
 
   // File input refs
   const bannerInputRef = useRef<HTMLInputElement>(null);
@@ -913,6 +918,136 @@ export default function SettingsPage() {
     }
   };
 
+  const persistFeatureVisibilityImmediately = async (
+    nextVisibility: FeatureVisibilityConfig,
+    successTitle: string,
+    successDesc: string
+  ) => {
+    setIsSavingVisibility(true);
+    const nextLocal = setByPath(localDetails, 'featureVisibility', nextVisibility);
+    setLocalDetails(nextLocal);
+    setOriginalDetails((prev: any) => setByPath(prev || {}, 'featureVisibility', nextVisibility));
+    setBusinessDetails((prev: any) => ({
+      ...(prev || {}),
+      featureVisibility: nextVisibility,
+    }));
+
+    try {
+      if (isGuestMode || !firestore || !user?.uid) {
+        if (typeof window !== 'undefined') {
+          const serialized = JSON.stringify({
+            ...(businessDetails || {}),
+            ...nextLocal,
+            featureVisibility: nextVisibility,
+          });
+          window.sessionStorage.setItem('dmb_guest_business_details', serialized);
+          window.localStorage.setItem('dmb_guest_business_details', serialized);
+        }
+        toast({ title: successTitle, description: successDesc });
+        return;
+      }
+
+      await setDoc(
+        doc(firestore, 'users', user.uid),
+        {
+          businessDetails: {
+            featureVisibility: nextVisibility,
+          },
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      toast({ title: successTitle, description: successDesc });
+    } catch (error) {
+      console.error('Feature visibility save error:', error);
+      toast({
+        variant: 'destructive',
+        title: 'Save Failed',
+        description: 'Could not save visibility settings right now. Please try again.',
+      });
+    } finally {
+      setIsSavingVisibility(false);
+    }
+  };
+
+  const persistArtistsImmediately = async (
+    nextArtists: ArtistProfile[],
+    nextPosition: ArtistStripPosition,
+    nextTheme: ArtistStripThemeConfig,
+    successTitle: string,
+    successDesc: string
+  ) => {
+    setIsSavingArtists(true);
+    const nextLocal = setByPath(
+      setByPath(
+        setByPath(localDetails, 'artists', nextArtists),
+        'artistStripPosition',
+        nextPosition
+      ),
+      'artistStripTheme',
+      nextTheme
+    );
+    setLocalDetails(nextLocal);
+    setOriginalDetails((prev: any) =>
+      setByPath(
+        setByPath(
+          setByPath(prev || {}, 'artists', nextArtists),
+          'artistStripPosition',
+          nextPosition
+        ),
+        'artistStripTheme',
+        nextTheme
+      )
+    );
+    setBusinessDetails((prev: any) => ({
+      ...(prev || {}),
+      artists: nextArtists,
+      artistStripPosition: nextPosition,
+      artistStripTheme: nextTheme,
+    }));
+
+    try {
+      if (isGuestMode || !firestore || !user?.uid) {
+        if (typeof window !== 'undefined') {
+          const serialized = JSON.stringify({
+            ...(businessDetails || {}),
+            ...nextLocal,
+            artists: nextArtists,
+            artistStripPosition: nextPosition,
+            artistStripTheme: nextTheme,
+          });
+          window.sessionStorage.setItem('dmb_guest_business_details', serialized);
+          window.localStorage.setItem('dmb_guest_business_details', serialized);
+        }
+        toast({ title: successTitle, description: successDesc });
+        return;
+      }
+
+      await setDoc(
+        doc(firestore, 'users', user.uid),
+        {
+          businessDetails: {
+            artists: nextArtists,
+            artistStripPosition: nextPosition,
+            artistStripTheme: nextTheme,
+          },
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      toast({ title: successTitle, description: successDesc });
+    } catch (error) {
+      console.error('Artist save error:', error);
+      toast({
+        variant: 'destructive',
+        title: 'Save Failed',
+        description: 'Could not save artist details right now. Please try again.',
+      });
+    } finally {
+      setIsSavingArtists(false);
+    }
+  };
+
   const handleAddOrUpdatePromo = async () => {
     const cleanUrl = promoUrl.trim();
     const embed = extractYouTubeEmbedUrl(cleanUrl);
@@ -971,6 +1106,15 @@ export default function SettingsPage() {
   };
 
   const resolvedLogo = resolveBrandLogo(localDetails.logo || OFFICIAL_BRAND_LOGO);
+  const vendorBrand = resolveVendorPresentation({
+    businessName: localDetails.name,
+    ownerName: localDetails.ownerName,
+    logo: localDetails.logo,
+    displayName: currentUser?.displayName || user?.displayName,
+    photoURL: currentUser?.photoURL || user?.photoURL,
+    isGuest: isGuestMode || Boolean(currentUser?.isGuest),
+    forceVendorMode: true,
+  });
   const merchantIdShort = effectiveUid ? effectiveUid.slice(0, 8).toUpperCase() : 'GUEST-01';
   const mapPreviewSrc = useMemo(() => {
     const fallbackAddr = [localDetails.name, localDetails.address, localDetails.city, localDetails.state, localDetails.pincode]
@@ -999,71 +1143,115 @@ export default function SettingsPage() {
   const promosList: PromoVideoItem[] = Array.isArray(localDetails.cinematicPromos) ? localDetails.cinematicPromos : [];
 
   return (
-    <div className="min-h-full bg-gradient-to-b from-[#E5ECF4] via-[#DCE5F0] to-[#D4DFEC] text-slate-950 font-sans pb-28">
-      <div className="max-w-6xl mx-auto px-3 sm:px-5 lg:px-6 py-5 sm:py-7 space-y-6">
+    <div
+      className={cn(
+        'min-h-full bg-gradient-to-b from-[#DDE7F3] via-[#D2DEEC] to-[#C8D6E6] text-[#0F172A] font-sans pb-28 overflow-x-hidden',
+        // Bold, high-contrast 3D typing surfaces for every form field on this page
+        '[&_input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file])]:min-h-[42px]',
+        '[&_input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file])]:bg-white',
+        '[&_input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file])]:text-[#0F172A]',
+        '[&_input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file])]:font-extrabold',
+        '[&_input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file])]:text-[13.5px]',
+        '[&_input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file])]:border-2',
+        '[&_input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file])]:border-[#64748B]',
+        '[&_input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file])]:border-b-[4px]',
+        '[&_input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file])]:border-b-[#1E293B]',
+        '[&_input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file])]:rounded-xl',
+        '[&_input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file])]:shadow-[inset_0_2px_4px_rgba(15,23,42,0.07),0_3px_0_rgba(15,23,42,0.08)]',
+        '[&_input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file])]:placeholder:text-[#475569]',
+        '[&_input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file])]:placeholder:font-bold',
+        '[&_input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):focus]:border-[#2563EB]',
+        '[&_input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):focus]:border-b-[#1E3A8A]',
+        '[&_input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):focus]:ring-2',
+        '[&_input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):focus]:ring-[#93C5FD]/60',
+        // Bold 3D Textareas
+        '[&_textarea]:bg-white [&_textarea]:text-[#0F172A] [&_textarea]:font-extrabold [&_textarea]:text-[13.5px]',
+        '[&_textarea]:border-2 [&_textarea]:border-[#64748B] [&_textarea]:border-b-[4px] [&_textarea]:border-b-[#1E293B] [&_textarea]:rounded-xl',
+        '[&_textarea]:shadow-[inset_0_2px_4px_rgba(15,23,42,0.07),0_3px_0_rgba(15,23,42,0.08)]',
+        '[&_textarea]:placeholder:text-[#475569] [&_textarea]:placeholder:font-bold',
+        '[&_textarea:focus]:border-[#2563EB] [&_textarea:focus]:border-b-[#1E3A8A] [&_textarea:focus]:ring-2 [&_textarea:focus]:ring-[#93C5FD]/60',
+        // Bold 3D Select Dropdowns
+        '[&_button[role=combobox]]:min-h-[42px] [&_button[role=combobox]]:bg-white [&_button[role=combobox]]:text-[#0F172A] [&_button[role=combobox]]:font-extrabold [&_button[role=combobox]]:text-[13.5px]',
+        '[&_button[role=combobox]]:border-2 [&_button[role=combobox]]:border-[#64748B] [&_button[role=combobox]]:border-b-[4px] [&_button[role=combobox]]:border-b-[#1E293B] [&_button[role=combobox]]:rounded-xl',
+        '[&_button[role=combobox]]:shadow-[0_3px_0_rgba(15,23,42,0.1)]',
+        // Crisp Bold Labels & Readable Helper Copy
+        '[&_label]:text-[#0F172A] [&_label]:font-black [&_label]:tracking-[0.03em]',
+        '[&_.text-slate-400]:text-slate-700 [&_.text-slate-400]:font-bold',
+        '[&_.text-slate-500]:text-slate-800 [&_.text-slate-500]:font-bold',
+        '[&_.text-slate-600]:text-slate-800 [&_.text-slate-600]:font-bold',
+        // Elevated 3D look on every section card
+        '[&_section]:border-[3px] [&_section]:border-b-[8px] [&_section]:shadow-[0_8px_0_rgba(15,23,42,0.14),0_18px_32px_rgba(15,23,42,0.12),inset_0_2px_0_rgba(255,255,255,0.95)]'
+      )}
+    >
+      <div className="max-w-6xl mx-auto px-3 sm:px-5 lg:px-6 py-4 sm:py-6 space-y-5 sm:space-y-6">
         {/* TOP PAGE HEADER BAR (3D HIT LOOK) */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-b from-white via-[#FAFDFE] to-[#EEF4FB] border-[3px] border-[#94A3B8] border-b-[7px] border-b-[#64748B] rounded-[26px] p-5 shadow-[0_8px_0_#CBD5E1,0_16px_28px_rgba(15,23,42,0.12)]">
-          <div className="flex items-center gap-3.5">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-b from-white via-[#F4F8FF] to-[#E2EEFF] border-[3px] border-[#1E3A8A] border-b-[8px] border-b-[#0F172A] rounded-[26px] p-4 sm:p-5 shadow-[0_8px_0_#94A3B8,0_18px_32px_rgba(15,23,42,0.18),inset_0_2px_0_rgba(255,255,255,0.95)]">
+          <div className="flex items-center gap-3.5 min-w-0">
             <button
               type="button"
               onClick={() => setHomeScreen('Home')}
-              className="h-12 w-12 rounded-2xl border-[3px] border-[#94A3B8] border-b-[5px] border-b-[#475569] bg-gradient-to-b from-white to-[#EEF2F7] hover:from-[#FEF9C3] hover:to-[#FDE047] flex items-center justify-center transition-all active:translate-y-0.5 shrink-0"
+              className="h-12 w-12 rounded-2xl border-[3px] border-[#1E293B] border-b-[6px] border-b-[#0F172A] bg-gradient-to-b from-white to-[#E2E8F0] hover:from-[#FEF9C3] hover:to-[#FDE047] flex items-center justify-center transition-all active:translate-y-0.5 active:border-b-2 shadow-[0_4px_10px_rgba(15,23,42,0.14)] shrink-0"
               title="Back to Overview"
             >
-              <ArrowLeft className="h-5 w-5 text-slate-950 stroke-[2.75]" />
+              <ArrowLeft className="h-5 w-5 text-slate-950 stroke-[3]" />
             </button>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2.5 flex-wrap">
-                <h1 className="text-2xl sm:text-3xl font-black tracking-tight uppercase text-slate-950 leading-none">
+                <h1 className="text-xl sm:text-3xl font-black tracking-tight uppercase text-[#0F172A] leading-none">
                   BUSINESS PROFILE
                 </h1>
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border-2 border-emerald-600 bg-emerald-200 text-xs font-black uppercase tracking-wider text-emerald-950">
-                  <BadgeCheck className="h-4 w-4" /> {profileCompletion}% READY
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border-2 border-b-[4px] border-[#065F46] bg-gradient-to-b from-[#A7F3D0] to-[#34D399] text-xs font-black uppercase tracking-wider text-[#064E3B] shadow-sm">
+                  <BadgeCheck className="h-4 w-4 stroke-[2.8]" /> {profileCompletion}% READY
                 </span>
               </div>
-              <p className="text-sm font-extrabold text-slate-700 mt-1.5">
-                Configure branding, Agent Refer ID external sync, KYC, payouts, multi-store hubs, online radar &amp; invoice design.
+              <p className="text-xs sm:text-sm font-extrabold text-[#1E293B] mt-1.5 leading-snug">
+                Configure branding, Agent Refer ID sync, KYC, payouts, multi-store hubs, online radar &amp; invoice design.
               </p>
             </div>
           </div>
 
           {/* Verified Merchant 3D Pill Card */}
-          <div className="flex items-center gap-3 bg-gradient-to-b from-white to-[#F1F5F9] border-[3px] border-[#94A3B8] border-b-[5px] border-b-[#64748B] rounded-2xl px-4 py-2.5 self-start md:self-auto shadow-sm">
-            <div className="h-16 w-24 sm:h-[72px] sm:w-28 rounded-2xl border-2 border-slate-400 overflow-hidden bg-white p-1 shrink-0 flex items-center justify-center">
-              <img src={resolvedLogo} alt="Store Logo" className="h-full w-full object-contain" />
+          <div className="flex items-center gap-3 bg-gradient-to-b from-white to-[#E8F0FE] border-[3px] border-[#1E3A8A] border-b-[6px] border-b-[#0F172A] rounded-2xl px-3.5 py-2.5 self-start md:self-auto shadow-[0_4px_12px_rgba(30,58,138,0.14)] max-w-full">
+            <div
+              className={cn(
+                'h-14 w-16 sm:h-16 sm:w-20 rounded-xl border-2 border-[#1E3A8A] overflow-hidden bg-white shrink-0 flex items-center justify-center shadow-[0_2px_0_#1E3A8A]',
+                vendorBrand.imageSrc ? 'p-1' : 'p-0'
+              )}
+            >
+              <VendorLogoMark brand={vendorBrand} initialsClassName="text-lg sm:text-xl" />
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-black text-slate-950 truncate max-w-[180px]">
-                {localDetails.name || 'Your Business Name'}
+              <p className="text-sm font-black text-[#0F172A] uppercase truncate max-w-[175px]">
+                {vendorBrand.name}
               </p>
-              <p className="text-xs font-black text-slate-600 uppercase tracking-wider">
+              <p className="text-xs font-black text-[#1E3A8A] uppercase tracking-wider">
                 ID: #{merchantIdShort}
               </p>
             </div>
-            <span className="h-3 w-3 rounded-full bg-emerald-500 ring-4 ring-emerald-200 shrink-0" title="Merchant Active" />
+            <span className="h-3.5 w-3.5 rounded-full bg-emerald-500 ring-4 ring-emerald-200 shrink-0" title="Merchant Active" />
           </div>
         </div>
 
         {/* ============================================================
             A. MASTER CONTROL CENTER
         ============================================================ */}
-        <section className="bg-gradient-to-b from-white via-[#FAFEFC] to-[#ECFDF5] border-[3px] border-[#6EE7B7] border-b-[8px] border-b-[#10B981] rounded-[26px] shadow-[0_10px_24px_rgba(5,150,105,0.12)] overflow-hidden">
+        <section className="bg-gradient-to-b from-white via-[#F6FEF9] to-[#DCFCE7] border-[3px] border-[#059669] border-b-[8px] border-b-[#064E3B] rounded-[26px] shadow-[0_10px_24px_rgba(5,150,105,0.16)] overflow-hidden">
           <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-start sm:items-center gap-3.5">
-              <div className="h-12 w-12 rounded-xl bg-emerald-500 border-2 border-black flex items-center justify-center shrink-0 shadow-[2px_2px_0px_#000]">
-                <SlidersHorizontal className="h-6 w-6 text-white" />
+              <div className="h-12 w-12 rounded-2xl bg-gradient-to-b from-[#34D399] to-[#059669] border-2 border-b-[5px] border-[#064E3B] flex items-center justify-center shrink-0 shadow-[0_4px_10px_rgba(5,150,105,0.28)]">
+                <SlidersHorizontal className="h-6 w-6 text-white stroke-[2.6]" />
               </div>
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-base sm:text-lg font-black uppercase tracking-tight text-black">
+                  <h2 className="text-base sm:text-lg font-black uppercase tracking-tight text-[#0F172A]">
                     Master Control Center
                   </h2>
-                  <span className="px-2 py-0.5 rounded bg-emerald-100 border border-emerald-700 text-emerald-900 text-xs font-black uppercase">
+                  <span className="px-2.5 py-0.5 rounded-lg bg-emerald-200 border-2 border-[#065F46] text-[#064E3B] text-xs font-black uppercase">
                     {localDetails.onlineRadar?.isLive ? 'SYSTEM LIVE' : 'MAINTENANCE'}
                   </span>
                 </div>
-                <p className="text-xs text-slate-600 font-bold mt-0.5">
-                  Control GST tax engine, delivery rules, store operating hours, Google Business sync & automation protocols.
+                <p className="text-xs sm:text-[13px] text-[#0F172A] font-bold mt-0.5">
+                  Control GST tax engine, delivery rules, store operating hours, Google Business sync &amp; automation protocols.
                 </p>
               </div>
             </div>
@@ -1072,59 +1260,59 @@ export default function SettingsPage() {
               <Button
                 type="button"
                 onClick={() => setShowMasterControls((v) => !v)}
-                className="h-10 px-4 rounded-xl border-2 border-black bg-[#facc15] hover:bg-yellow-300 text-black font-black text-xs uppercase tracking-wider shadow-[2px_2px_0px_#000] active:translate-y-0.5 transition-all"
+                className="h-11 px-5 rounded-xl border-2 border-b-[5px] border-[#0F172A] bg-gradient-to-b from-[#FEF08A] to-[#FACC15] hover:brightness-105 text-[#0F172A] font-black text-xs uppercase tracking-wider shadow-[0_4px_10px_rgba(15,23,42,0.16)] active:translate-y-0.5 active:border-b-2 transition-all"
               >
                 {showMasterControls ? 'CLOSE SETTINGS' : 'OPEN SETTINGS'}
-                <ArrowRight className={cn('h-4 w-4 ml-1.5 transition-transform', showMasterControls && 'rotate-90')} />
+                <ArrowRight className={cn('h-4 w-4 ml-1.5 stroke-[2.8] transition-transform', showMasterControls && 'rotate-90')} />
               </Button>
             </div>
           </div>
 
-          {/* Quick Status Strip */}
-          <div className="px-4 sm:px-5 pb-4 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          {/* 3D Color-Coded Quick Status Strip */}
+          <div className="px-4 sm:px-5 pb-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
             <button
               type="button"
               onClick={() => setHomeScreen('My Catalogue')}
-              className="flex items-center justify-between px-3 py-2 rounded-2xl border-2 border-[#CBD5E1] border-b-[5px] border-b-[#94A3B8] bg-gradient-to-b from-white to-[#F1F5F9] hover:-translate-y-0.5 hover:border-blue-400 transition-all shadow-sm text-left"
+              className="flex items-center justify-between px-3.5 py-3 rounded-2xl border-2 border-[#2563EB] border-b-[6px] border-b-[#1E3A8A] bg-gradient-to-b from-white to-[#DBEAFE] hover:-translate-y-0.5 active:translate-y-0.5 active:border-b-2 transition-all shadow-[0_4px_10px_rgba(37,99,235,0.14)] text-left"
             >
               <div>
-                <p className="text-xs font-bold uppercase text-slate-500">Online Store</p>
-                <p className="text-xs font-black text-black">{localDetails.onlineRadar?.isLive ? 'Active' : 'Paused'}</p>
+                <p className="text-[11px] font-black uppercase text-[#1E3A8A]">Online Store</p>
+                <p className="text-sm font-black text-[#0F172A]">{localDetails.onlineRadar?.isLive ? 'Active' : 'Paused'}</p>
               </div>
-              <Globe className="h-4 w-4 text-blue-600" />
+              <Globe className="h-5 w-5 text-[#1D4ED8] stroke-[2.6]" />
             </button>
             <button
               type="button"
               onClick={() => setHomeScreen('My Wallet')}
-              className="flex items-center justify-between px-3 py-2 rounded-2xl border-2 border-[#CBD5E1] border-b-[5px] border-b-[#94A3B8] bg-gradient-to-b from-white to-[#F1F5F9] hover:-translate-y-0.5 hover:border-blue-400 transition-all shadow-sm text-left"
+              className="flex items-center justify-between px-3.5 py-3 rounded-2xl border-2 border-[#059669] border-b-[6px] border-b-[#064E3B] bg-gradient-to-b from-white to-[#D1FAE5] hover:-translate-y-0.5 active:translate-y-0.5 active:border-b-2 transition-all shadow-[0_4px_10px_rgba(5,150,105,0.14)] text-left"
             >
               <div>
-                <p className="text-xs font-bold uppercase text-slate-500">Wallet Balance</p>
-                <p className="text-xs font-black text-emerald-700">{formatInr(walletBalance)}</p>
+                <p className="text-[11px] font-black uppercase text-[#065F46]">Wallet Balance</p>
+                <p className="text-sm font-black text-[#064E3B]">{formatInr(walletBalance)}</p>
               </div>
-              <Wallet className="h-4 w-4 text-emerald-600" />
+              <Wallet className="h-5 w-5 text-[#059669] stroke-[2.6]" />
             </button>
             <button
               type="button"
               onClick={() => setHomeScreen('Staff Management')}
-              className="flex items-center justify-between px-3 py-2 rounded-2xl border-2 border-[#CBD5E1] border-b-[5px] border-b-[#94A3B8] bg-gradient-to-b from-white to-[#F1F5F9] hover:-translate-y-0.5 hover:border-blue-400 transition-all shadow-sm text-left"
+              className="flex items-center justify-between px-3.5 py-3 rounded-2xl border-2 border-[#0D9488] border-b-[6px] border-b-[#115E59] bg-gradient-to-b from-white to-[#CCFBF1] hover:-translate-y-0.5 active:translate-y-0.5 active:border-b-2 transition-all shadow-[0_4px_10px_rgba(13,148,136,0.14)] text-left"
             >
               <div>
-                <p className="text-xs font-bold uppercase text-slate-500">Team Members</p>
-                <p className="text-xs font-black text-black">{staffCount} Active</p>
+                <p className="text-[11px] font-black uppercase text-[#115E59]">Team Members</p>
+                <p className="text-sm font-black text-[#0F172A]">{staffCount} Active</p>
               </div>
-              <Users className="h-4 w-4 text-teal-600" />
+              <Users className="h-5 w-5 text-[#0D9488] stroke-[2.6]" />
             </button>
             <button
               type="button"
               onClick={() => setHomeScreen('Bill Book')}
-              className="flex items-center justify-between px-3 py-2 rounded-2xl border-2 border-[#CBD5E1] border-b-[5px] border-b-[#94A3B8] bg-gradient-to-b from-white to-[#F1F5F9] hover:-translate-y-0.5 hover:border-blue-400 transition-all shadow-sm text-left"
+              className="flex items-center justify-between px-3.5 py-3 rounded-2xl border-2 border-[#EA580C] border-b-[6px] border-b-[#9A3412] bg-gradient-to-b from-white to-[#FFEDD5] hover:-translate-y-0.5 active:translate-y-0.5 active:border-b-2 transition-all shadow-[0_4px_10px_rgba(234,88,12,0.14)] text-left"
             >
               <div>
-                <p className="text-xs font-bold uppercase text-slate-500">GST / Tax Engine</p>
-                <p className="text-xs font-black text-black">{localDetails.tax?.enabled ? 'GST Active' : 'Standard'}</p>
+                <p className="text-[11px] font-black uppercase text-[#9A3412]">GST / Tax Engine</p>
+                <p className="text-sm font-black text-[#0F172A]">{localDetails.tax?.enabled ? 'GST Active' : 'Standard'}</p>
               </div>
-              <Receipt className="h-4 w-4 text-orange-600" />
+              <Receipt className="h-5 w-5 text-[#EA580C] stroke-[2.6]" />
             </button>
           </div>
 
@@ -1459,12 +1647,12 @@ export default function SettingsPage() {
               {/* Brand Identity Strip */}
               <div className="bg-white px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-t-2 border-black">
                 <div className="flex items-center gap-3.5">
-                  <div className="relative -mt-10 sm:-mt-12 h-20 w-20 sm:h-24 sm:w-24 rounded-2xl border-2 border-black bg-white overflow-hidden shadow-[3px_3px_0px_#0f172a] shrink-0">
-                    <img src={resolvedLogo} alt="Business Logo" className="h-full w-full object-cover" />
+                  <div className="relative -mt-10 sm:-mt-12 h-20 w-20 sm:h-24 sm:w-24 rounded-2xl border-[3px] border-[#0F172A] border-b-[6px] bg-white overflow-hidden shadow-[0_6px_14px_rgba(15,23,42,0.2)] shrink-0">
+                    <VendorLogoMark brand={vendorBrand} imgClassName="object-cover" initialsClassName="text-2xl sm:text-3xl" />
                     <button
                       type="button"
                       onClick={() => logoInputRef.current?.click()}
-                      className="absolute bottom-1 right-1 h-7 w-7 rounded-lg bg-blue-600 hover:bg-blue-700 text-white border border-black flex items-center justify-center"
+                      className="absolute bottom-1 right-1 h-7 w-7 rounded-lg bg-blue-600 hover:bg-blue-700 text-white border-2 border-white flex items-center justify-center shadow-md"
                       title="Change Logo"
                     >
                       <Camera className="h-3.5 w-3.5" />
@@ -2147,6 +2335,22 @@ export default function SettingsPage() {
                 </Button>
               </div>
             </section>
+
+            {/* G2. AI AGENT PROFILE, 19 FEATURES, LIVE ACCESS & TRAINING */}
+            <SettingsAiAgentCard
+              businessName={localDetails.name || ''}
+              onOpenAiAgent={() => setHomeScreen('Special Design AI Agent')}
+              onOpenAppPage={(page) => setHomeScreen(page)}
+            />
+
+            {/* G3. YOUTUBE CHANNEL & VIDEO DATA IMPORT -> LIVE SHOP / MY CATALOGUE */}
+            <YouTubeImportCard
+              savedPromos={promosList}
+              defaultChannelHint={localDetails.socialLinks?.youtube || ''}
+              isSaving={isSavingPromo}
+              onSavePromos={persistPromosImmediately}
+              onOpenLiveShop={() => setHomeScreen('My Catalogue')}
+            />
           </div>
 
           {/* Right Column: H. ONLINE RADAR (DARK NAVY HEADER) */}
@@ -2327,6 +2531,29 @@ export default function SettingsPage() {
 
         {/* LIVE INSTAGRAM VIDEO SLIDERS ON VENDOR BUSINESS PROFILE (RESPECTS VISIBILITY TOGGLE) */}
         <InstagramVideosShowcase location="businessProfile" />
+
+        {/* ARTISTS & TEAM PORTFOLIO + LIVE SHOP PATTI POSITION SETTING */}
+        <SettingsArtistsCard
+          artists={Array.isArray(localDetails.artists) ? localDetails.artists : []}
+          position={
+            localDetails.artistStripPosition === 'top' ||
+            localDetails.artistStripPosition === 'middle' ||
+            localDetails.artistStripPosition === 'bottom'
+              ? localDetails.artistStripPosition
+              : 'bottom'
+          }
+          themeConfig={localDetails.artistStripTheme}
+          isSaving={isSavingArtists}
+          onSave={persistArtistsImmediately}
+          onOpenLiveShop={() => setHomeScreen('My Catalogue')}
+        />
+
+        {/* SIDEBAR & HOME PAGE / LIVE SHOP WEBSITE FEATURE ON/OFF CONTROL */}
+        <SettingsFeatureVisibilityCard
+          value={localDetails.featureVisibility}
+          isSaving={isSavingVisibility}
+          onSave={persistFeatureVisibilityImmediately}
+        />
 
         {/* ============================================================
             I. MULTI-STORE PROTOCOL (YELLOW HEADER)
@@ -2641,6 +2868,11 @@ export default function SettingsPage() {
                               <CheckCircle2 className="h-2.5 w-2.5" /> Saved Live
                             </span>
                           </div>
+                          {video.channelName && (
+                            <p className="text-[11px] font-extrabold text-red-700 truncate">
+                              Channel: {video.channelName}
+                            </p>
+                          )}
                           <p className="text-xs text-slate-500 truncate">{video.youtubeUrl}</p>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">

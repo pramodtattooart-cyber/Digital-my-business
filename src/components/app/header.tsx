@@ -30,7 +30,8 @@ import { signOut } from 'firebase/auth';
 import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import NextImage from 'next/image';
-import { resolveBrandLogo, BRAND_NAME } from '@/lib/brand-logo';
+import { BRAND_NAME, resolveVendorPresentation } from '@/lib/brand-logo';
+import { VendorLogoMark } from '@/components/app/vendor-logo-mark';
 import { useToast } from '@/hooks/use-toast';
 import { PWAInstallButton } from '@/components/app/pwa-install-button';
 import { GlobalBackButton } from '@/components/global/global-back-button';
@@ -131,7 +132,15 @@ export default function AppHeader({ title, children }: { title: string; children
     }
   };
 
-  const effectiveLogo = resolveBrandLogo(businessDetails.logo);
+  const vendorBrand = resolveVendorPresentation({
+    businessName: businessDetails.name,
+    ownerName: businessDetails.ownerName,
+    logo: businessDetails.logo,
+    displayName: currentUser?.displayName,
+    photoURL: currentUser?.photoURL,
+    isGuest: isGuestMode || Boolean(currentUser?.isGuest),
+    forceVendorMode: true,
+  });
   const displayName = (activeOperator?.name || currentUser?.displayName || businessDetails.name || 'VENDOR').split(' ')[0];
   const accountRole = activeOperator
     ? 'Staff Member'
@@ -147,30 +156,33 @@ export default function AppHeader({ title, children }: { title: string; children
 
   return (
     <header className="sticky top-0 z-[200] w-full theme-header shrink-0">
-      <div className="flex h-16 sm:h-[74px] items-center justify-between px-2.5 sm:px-6 w-full gap-2 sm:gap-4">
-        {/* LEFT ZONE: Sidebar trigger + Universal Back + Brand Wordmark */}
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0 min-w-0">
+      <div className="flex h-14 sm:h-[68px] lg:h-[74px] items-center justify-between px-2 sm:px-4 lg:px-6 w-full gap-1.5 sm:gap-3 min-w-0">
+        {/* LEFT ZONE: Sidebar trigger + Universal Back + Vendor/Brand Wordmark */}
+        <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1">
           {children}
           <GlobalBackButton compact />
           <button
             type="button"
             onClick={() => setHomeScreen('Home')}
-            className="flex items-center gap-2 sm:gap-3 cursor-pointer group shrink-0 min-w-0"
+            className="flex items-center gap-2 sm:gap-2.5 cursor-pointer group min-w-0"
           >
             <div
-              className="h-11 w-16 sm:h-13 sm:w-22 relative rounded-xl overflow-hidden border-2 bg-white shadow-sm flex items-center justify-center shrink-0"
+              className={cn(
+                'h-9 w-11 sm:h-11 sm:w-14 lg:h-12 lg:w-16 relative rounded-xl overflow-hidden border-2 bg-white shadow-sm flex items-center justify-center shrink-0',
+                vendorBrand.imageSrc ? 'p-0.5' : 'p-0'
+              )}
               style={{ borderColor: 'var(--brand-border)' }}
             >
-              <NextImage src={effectiveLogo} alt={BRAND_NAME} fill className="object-contain p-0.5" unoptimized />
+              <VendorLogoMark brand={vendorBrand} initialsClassName="text-sm sm:text-base" />
             </div>
-            <span className="hidden md:inline text-sm sm:text-base font-black italic tracking-tight uppercase theme-gradient-text whitespace-nowrap">
-              {BRAND_NAME}
+            <span className="hidden sm:inline text-xs md:text-sm xl:text-base font-black italic tracking-tight uppercase theme-gradient-text whitespace-nowrap truncate max-w-[100px] md:max-w-[130px] lg:max-w-[180px] xl:max-w-[260px]">
+              {vendorBrand.name}
             </span>
           </button>
         </div>
 
         {/* RIGHT ZONE: 3D Global Search + Global Theme + Alerts + All Modules + Profile */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-2 lg:gap-2.5 shrink-0">
           <GlobalSearchButton placeholder="Search..." />
           <GlobalThemeSwitcher compact />
 
@@ -182,7 +194,7 @@ export default function AppHeader({ title, children }: { title: string; children
             type="button"
             onClick={() => setHomeScreen('Appointments')}
             aria-label="Notifications and bookings"
-            className="relative h-10 w-10 rounded-full theme-btn-3d-soft flex items-center justify-center text-primary"
+            className="relative h-9 w-9 sm:h-10 sm:w-10 rounded-full theme-btn-3d-soft flex items-center justify-center text-primary shrink-0"
           >
             <Bell className="w-4 h-4" />
             <span
@@ -197,7 +209,7 @@ export default function AppHeader({ title, children }: { title: string; children
             type="button"
             onClick={() => setHomeScreen(title === 'Business Hub' ? 'Home' : 'Business Hub')}
             aria-label="All Modules"
-            className="hidden sm:flex h-10 w-10 rounded-full theme-btn-3d-soft items-center justify-center text-primary"
+            className="hidden sm:flex h-9 w-9 sm:h-10 sm:w-10 rounded-full theme-btn-3d-soft items-center justify-center text-primary shrink-0"
           >
             <LayoutGrid className="w-4 h-4" />
           </button>
@@ -206,15 +218,15 @@ export default function AppHeader({ title, children }: { title: string; children
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                className="flex items-center gap-2 pl-1.5 pr-2.5 sm:pr-3 py-1 h-10 theme-btn-3d rounded-full cursor-pointer shrink-0"
+                className="flex items-center gap-1.5 sm:gap-2 pl-1 pr-2 sm:pl-1.5 sm:pr-3 py-1 h-9 sm:h-10 theme-btn-3d rounded-full cursor-pointer shrink-0"
               >
-                <Avatar className="h-7 w-7 border border-white/60 rounded-full overflow-hidden">
+                <Avatar className="h-7 w-7 border border-white/60 rounded-full overflow-hidden shrink-0">
                   <AvatarImage src={currentUser?.photoURL} className="object-cover" />
                   <AvatarFallback className="bg-slate-900 text-amber-300 font-black text-[11px]">
                     {displayName[0]?.toUpperCase() || 'V'}
                   </AvatarFallback>
                 </Avatar>
-                <span className="hidden sm:inline text-[11px] font-black uppercase tracking-wide text-white max-w-[96px] truncate">
+                <span className="hidden sm:inline text-[11px] font-black uppercase tracking-wide text-white max-w-[72px] lg:max-w-[96px] truncate">
                   {displayName}
                 </span>
                 <ChevronDown className="w-3.5 h-3.5 text-white/90 shrink-0" />

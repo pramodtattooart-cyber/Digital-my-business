@@ -250,7 +250,7 @@ function WorkspaceContent() {
       <Sidebar
         side="left"
         collapsible="offcanvas"
-        className="border-r-[5px] border-[#94A3B8] dark:border-[#475569] shadow-[10px_0_28px_rgba(15,23,42,0.24),4px_0_0_rgba(100,116,139,0.5)] transition-transform duration-200 z-[1000]"
+        className="border-r-2 border-slate-200 dark:border-slate-700/70 shadow-[6px_0_20px_rgba(15,23,42,0.08)] transition-transform duration-200 z-[1000]"
       >
         <ControlsSidebar
           activeItem={activeItem}
@@ -258,8 +258,8 @@ function WorkspaceContent() {
         />
       </Sidebar>
 
-      <SidebarInset className="theme-page-bg text-foreground overflow-hidden flex flex-col w-full relative">
-        <div className="flex flex-col h-screen overflow-hidden w-full relative">
+      <SidebarInset className="theme-page-bg text-foreground overflow-hidden flex flex-col w-full h-[100dvh] max-h-[100dvh] min-h-0 min-w-0 relative">
+        <div className="flex flex-col h-[100dvh] max-h-[100dvh] overflow-hidden overflow-x-hidden w-full min-h-0 min-w-0 relative">
           {globalConfig?.isGlobalBannerActive && globalConfig?.globalBannerMessage && showBanner && (
             <div className="theme-banner-bar p-2 flex items-center justify-between px-6 z-[600] shrink-0">
               <div className="flex items-center gap-3 text-left">
@@ -377,9 +377,9 @@ function WorkspaceContent() {
             </AppHeader>
           </div>
 
-          <main className="flex-1 overflow-hidden relative bg-background/70 w-full">
-            <div className="absolute inset-0 overflow-y-auto custom-scrollbar w-full">
-              <div className="min-h-full w-full">
+          <main className="flex-1 min-h-0 min-w-0 overflow-hidden relative bg-background/70 w-full overscroll-none">
+            <div className="absolute inset-0 overflow-y-auto overflow-x-hidden overscroll-y-contain custom-scrollbar w-full [-webkit-overflow-scrolling:touch]">
+              <div className="min-h-full w-full min-w-0 overflow-x-hidden">
                 <ModuleErrorBoundary key={activeItem.label} moduleName={activeItem.label}>
                   <PageContent />
                 </ModuleErrorBoundary>

@@ -7,6 +7,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Copy,
+  Download,
   ExternalLink,
   Eye,
   Facebook,
@@ -15,6 +17,9 @@ import {
   Globe,
   Image as ImageIcon,
   Instagram,
+  Link2,
+  Loader2,
+  Mail,
   Map as MapIcon,
   MapPin,
   MessageCircle,
@@ -24,15 +29,20 @@ import {
   Phone,
   Play,
   Plus,
+  QrCode,
   RotateCcw,
   Search,
+  Send,
+  Share2,
   Shield,
   ShoppingBag,
   ShoppingCart,
   Star,
   Trash2,
   Twitter,
+  User,
   Youtube,
+  Check,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -48,13 +58,26 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { resolveVendorCatalogueUrls } from '@/lib/catalogue-sharing';
-import { resolveCatalogueThemeStyles, type CatalogueThemeConfig } from '@/lib/catalogue-themes';
+import { buildSocialShareUrls, resolveVendorCatalogueUrls } from '@/lib/catalogue-sharing';
+import {
+  applyCatalogueThemeCssVariables,
+  resolveCatalogueThemeStyles,
+  type CatalogueThemeConfig,
+} from '@/lib/catalogue-themes';
+import {
+  downloadBrandedQrJpg,
+  downloadBrandedQrPdf,
+  downloadBrandedQrPng,
+  generateBrandedQrDataUrl,
+} from '@/components/app/catalogue-qr-share-studio';
 import {
   PromoVideoSlider,
   getCombinedPromoVideos,
   type PromoVideoEntry,
 } from '@/components/app/promo-video-slider';
+import { ArtistPortfolioStrip } from '@/components/app/artist-portfolio-strip';
+import type { ArtistStripThemeConfig } from '@/lib/artist-strip-themes';
+import { isLiveShopSectionVisible } from '@/lib/feature-visibility';
 import { GoogleBusinessMap } from '@/components/app/google-business-map';
 import { useFirebase, useUser } from '@/firebase';
 import { collection, doc, getDoc, getDocs, limit, query } from 'firebase/firestore';
@@ -84,6 +107,8 @@ export interface PublicCatalogueItem {
   images?: string[];
   variants?: PublicCatalogueVariant[];
   isDhamakaOffer?: boolean;
+  artistId?: string;
+  artistName?: string;
 }
 
 export interface PublicGoogleGalleryPhoto {
@@ -157,6 +182,10 @@ export interface PublicVendorCatalogueRecord {
   socialLinks?: Record<string, string>;
   catalogItems?: PublicCatalogueItem[];
   catalogueTheme?: CatalogueThemeConfig;
+  artists?: Array<{ id?: string; name: string; role?: string; photo?: string }>;
+  artistStripPosition?: 'top' | 'middle' | 'bottom';
+  artistStripTheme?: ArtistStripThemeConfig | null;
+  featureVisibility?: Record<string, any> | null;
   updatedAt?: string;
 }
 
@@ -195,9 +224,11 @@ function sanitizeSafeUrl(raw: unknown): string {
 export function PublicCatalogueView({
   vendor: initialVendor,
   vendorId,
+  shopSlug,
 }: {
   vendor: PublicVendorCatalogueRecord | null;
   vendorId: string;
+  shopSlug?: string;
 }) {
   const { firestore } = useFirebase();
   const { user, isUserLoading } = useUser();
@@ -214,9 +245,12 @@ export function PublicCatalogueView({
   const [dhamakaIndex, setDhamakaIndex] = useState(0);
   const [isDhamakaPaused, setIsDhamakaPaused] = useState(false);
   const [cart, setCart] = useState<PublicCartEntry[]>([]);
+  const [cartHydrated, setCartHydrated] = useState(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [customerEmail, setCustomerEmail] = useState('');
   const [customerNote, setCustomerNote] = useState('');
   const [cartError, setCartError] = useState('');
   const [orderReceipt, setOrderReceipt] = useState<{
@@ -227,21 +261,39 @@ export function PublicCatalogueView({
     whatsappHref: string;
   } | null>(null);
 
+  // Customer Booking Dialog State (matches internal calendar-page fields)
   const [isBookingOpen, setIsBookingOpen] = useState(false);
   const [bookingService, setBookingService] = useState('');
-  const [bookingDate, setBookingDate] = useState('');
-  const [bookingTime, setBookingTime] = useState('');
+  const [bookingServicePrice, setBookingServicePrice] = useState(0);
+  const [bookingDate, setBookingDate] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  });
+  const [bookingTime, setBookingTime] = useState('10:00');
   const [bookingName, setBookingName] = useState('');
   const [bookingPhone, setBookingPhone] = useState('');
+  const [bookingEmail, setBookingEmail] = useState('');
+  const [bookingLocation, setBookingLocation] = useState('');
+  const [bookingNotes, setBookingNotes] = useState('');
   const [bookingError, setBookingError] = useState('');
+  const [isSubmittingBooking, setIsSubmittingBooking] = useState(false);
   const [bookingReceipt, setBookingReceipt] = useState<{
     bookingId: string;
     service: string;
     date: string;
     time: string;
     name: string;
+    status: string;
     whatsappHref: string;
   } | null>(null);
+
+  // Customer Share & QR Dialog State
+  const [isShareOpen, setIsShareOpen] = useState(false);
+  const [isQrOpen, setIsQrOpen] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState('');
+  const [isQrLoading, setIsQrLoading] = useState(false);
+  const [isQrDownloading, setIsQrDownloading] = useState<'png' | 'jpg' | 'pdf' | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   const [activeDetailItem, setActiveDetailItem] = useState<PublicCatalogueItem | null>(null);
   const [selectedDetailImageIdx, setSelectedDetailImageIdx] = useState(0);
@@ -249,8 +301,41 @@ export function PublicCatalogueView({
   const [lightboxPhoto, setLightboxPhoto] = useState<PublicGoogleGalleryPhoto | null>(null);
   const [activePolicyModal, setActivePolicyModal] = useState<PolicyKey | null>(null);
 
+  const [selectedArtist, setSelectedArtist] = useState<{ id?: string; name: string; role?: string; photo?: string } | null>(null);
   const dhamakaSliderRef = useRef<HTMLDivElement | null>(null);
+  const categorySliderRef = useRef<HTMLDivElement | null>(null);
+  const categoryRowRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const catalogueSectionRef = useRef<HTMLElement | null>(null);
   const touchStartXRef = useRef<number | null>(null);
+
+  const scrollCategoriesBy = (direction: 'left' | 'right') => {
+    const el = categorySliderRef.current;
+    if (!el) return;
+    const delta = Math.max(200, Math.round(el.clientWidth * 0.65));
+    el.scrollBy({ left: direction === 'left' ? -delta : delta, behavior: 'smooth' });
+  };
+  const scrollCategoryRowBy = (catName: string, direction: 'left' | 'right') => {
+    const el = categoryRowRefs.current[catName];
+    if (!el) return;
+    const delta = Math.max(260, Math.round(el.clientWidth * 0.72));
+    el.scrollBy({ left: direction === 'left' ? -delta : delta, behavior: 'smooth' });
+  };
+  const openCategoryMoreView = (catName: string) => {
+    setSelectedArtist(null);
+    setActiveCategory(catName);
+    setSearchQuery('');
+    requestAnimationFrame(() => {
+      catalogueSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
+  const openArtistPortfolio = (artist: { id?: string; name: string; role?: string; photo?: string }) => {
+    setSelectedArtist(artist);
+    setActiveCategory('All Items');
+    setSearchQuery('');
+    requestAnimationFrame(() => {
+      catalogueSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -286,17 +371,20 @@ export function PublicCatalogueView({
           }
         }
 
-        // 1b. Live server snapshot lookup (/api/catalogue/publish) for instant cross-device & guest sync
-        if (vendorId && /^[a-zA-Z0-9_.\-]{2,128}$/.test(vendorId)) {
+        // 1b. Live server snapshot lookup (/api/catalogue/publish) supports both vendorId & /shop/<slug>
+        if ((shopSlug || vendorId) && /^[a-zA-Z0-9_.\-]{2,128}$/.test(shopSlug || vendorId)) {
           try {
-            const res = await fetch(`/api/catalogue/publish?vendorId=${encodeURIComponent(vendorId)}`, {
+            const qs = shopSlug
+              ? `slug=${encodeURIComponent(shopSlug)}`
+              : `vendorId=${encodeURIComponent(vendorId)}`;
+            const res = await fetch(`/api/catalogue/publish?${qs}`, {
               cache: 'no-store',
             });
             if (res.ok) {
               const json = await res.json();
               if (active && json?.vendor) {
                 setResolvedVendor({
-                  vendorId,
+                  vendorId: String(json.vendorId || json.vendor.vendorId || vendorId),
                   ...(json.vendor as PublicVendorCatalogueRecord),
                 });
                 setIsHydrating(false);
@@ -337,6 +425,8 @@ export function PublicCatalogueView({
                     images: Array.isArray(data?.images) ? data.images : data?.image ? [data.image] : [],
                     variants: Array.isArray(data?.variants) ? data.variants : [],
                     isDhamakaOffer: Boolean(data?.isDhamakaOffer),
+                    artistId: String(data?.artistId || ''),
+                    artistName: String(data?.artistName || ''),
                   };
                 });
                 const banners: string[] = [];
@@ -384,6 +474,15 @@ export function PublicCatalogueView({
                   socialLinks: biz.socialLinks || {},
                   catalogItems: ownerItems,
                   catalogueTheme: biz.catalogueTheme,
+                  artists: Array.isArray(biz.artists) ? biz.artists : [],
+                  artistStripPosition:
+                    biz.artistStripPosition === 'top' ||
+                    biz.artistStripPosition === 'middle' ||
+                    biz.artistStripPosition === 'bottom'
+                      ? biz.artistStripPosition
+                      : 'bottom',
+                  artistStripTheme: biz.artistStripTheme || null,
+                  featureVisibility: biz.featureVisibility || null,
                 });
                 setIsHydrating(false);
                 return;
@@ -449,8 +548,19 @@ export function PublicCatalogueView({
                     image: String(it.images?.[0] || it.image || ''),
                     images: Array.isArray(it.images) ? it.images : it.image ? [it.image] : [],
                     isDhamakaOffer: Boolean(it.isDhamakaOffer),
+                    artistId: String(it.artistId || ''),
+                    artistName: String(it.artistName || ''),
                   })),
                   catalogueTheme: biz.catalogueTheme,
+                  artists: Array.isArray(biz.artists) ? biz.artists : [],
+                  artistStripPosition:
+                    biz.artistStripPosition === 'top' ||
+                    biz.artistStripPosition === 'middle' ||
+                    biz.artistStripPosition === 'bottom'
+                      ? biz.artistStripPosition
+                      : 'bottom',
+                  artistStripTheme: biz.artistStripTheme || null,
+                  featureVisibility: biz.featureVisibility || null,
                 });
               }
             }
@@ -472,11 +582,68 @@ export function PublicCatalogueView({
   }, [initialVendor, firestore, vendorId, user?.uid, user?.displayName, isUserLoading]);
 
   const vendor = resolvedVendor;
+  const effectiveVendorId = String(vendor?.vendorId || vendorId || 'demo-vendor').trim();
+  const cartStorageKey = `dmb_shop_cart_v1_${effectiveVendorId}`;
 
   const theme = useMemo(
     () => resolveCatalogueThemeStyles(vendor?.catalogueTheme),
     [vendor?.catalogueTheme]
   );
+
+  // Inject vendor's selected 24-theme CSS variables globally across this live shop page
+  useEffect(() => {
+    if (vendor?.catalogueTheme) {
+      applyCatalogueThemeCssVariables(vendor.catalogueTheme);
+    }
+  }, [vendor?.catalogueTheme]);
+
+  // Strict vendor-scoped cart hydration (never mixes items across vendors)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = window.localStorage.getItem(cartStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setCart(parsed.filter((c) => c && c.id && c.qty > 0));
+        } else {
+          setCart([]);
+        }
+      } else {
+        setCart([]);
+      }
+    } catch {
+      setCart([]);
+    } finally {
+      setCartHydrated(true);
+    }
+  }, [cartStorageKey]);
+
+  useEffect(() => {
+    if (!cartHydrated || typeof window === 'undefined') return;
+    try {
+      if (cart.length === 0) {
+        window.localStorage.removeItem(cartStorageKey);
+      } else {
+        window.localStorage.setItem(cartStorageKey, JSON.stringify(cart));
+      }
+    } catch {
+      // ignore quota
+    }
+  }, [cart, cartHydrated, cartStorageKey]);
+
+  // Log real-time share/QR events to vendor dashboard
+  const logShopAnalytics = (
+    channel: 'whatsapp' | 'facebook' | 'instagram' | 'telegram' | 'twitter' | 'copy' | 'native' | 'qrOpens' | 'qrDownloads' | 'qrScans'
+  ) => {
+    if (typeof fetch !== 'function' || !effectiveVendorId) return;
+    void fetch('/api/shop/events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'analytics', vendorId: effectiveVendorId, channel }),
+      keepalive: true,
+    }).catch(() => {});
+  };
 
   const posters = useMemo(() => {
     if (!vendor) return [];
@@ -530,6 +697,74 @@ export function PublicCatalogueView({
     return () => window.clearInterval(interval);
   }, [dhamakaItems.length, isDhamakaPaused]);
 
+  const groupedCategorySections = useMemo(() => {
+    const map = new Map<string, PublicCatalogueItem[]>();
+    items.forEach((item) => {
+      const catName = String(item.category || 'General').trim() || 'General';
+      if (!map.has(catName)) map.set(catName, []);
+      map.get(catName)!.push(item);
+    });
+    return Array.from(map.entries()).map(([name, groupItems]) => ({ name, items: groupItems }));
+  }, [items]);
+
+  const itemMatchesArtist = (item: PublicCatalogueItem, artist: { id?: string; name: string }) => {
+    if (!artist) return false;
+    const itemArtistId = String(item?.artistId || '').trim();
+    const itemArtistName = String(item?.artistName || '').trim().toLowerCase();
+    const targetId = String(artist.id || '').trim();
+    const targetName = String(artist.name || '').trim().toLowerCase();
+    if (targetId && itemArtistId && targetId === itemArtistId) return true;
+    if (targetName && itemArtistName && targetName === itemArtistName) return true;
+    return false;
+  };
+
+  const artistStripPosition: 'top' | 'middle' | 'bottom' =
+    vendor?.artistStripPosition === 'top' ||
+    vendor?.artistStripPosition === 'middle' ||
+    vendor?.artistStripPosition === 'bottom'
+      ? vendor.artistStripPosition
+      : 'bottom';
+
+  const artistsWithCounts = useMemo(() => {
+    const configured = Array.isArray(vendor?.artists) ? vendor!.artists! : [];
+    const list: Array<{ id?: string; name: string; role?: string; photo?: string; workCount: number }> = [];
+    const seenNames = new Set<string>();
+    const seenIds = new Set<string>();
+
+    configured.forEach((a) => {
+      const cleanName = String(a?.name || '').trim();
+      if (!cleanName) return;
+      const workCount = items.filter((it) => itemMatchesArtist(it, { id: a.id, name: cleanName })).length;
+      seenNames.add(cleanName.toLowerCase());
+      if (a.id) seenIds.add(String(a.id));
+      list.push({
+        id: a.id,
+        name: cleanName,
+        role: a.role || '',
+        photo: a.photo || '',
+        workCount,
+      });
+    });
+
+    items.forEach((it) => {
+      const cleanName = String(it?.artistName || '').trim();
+      if (!cleanName) return;
+      const lower = cleanName.toLowerCase();
+      if (seenNames.has(lower) || (it.artistId && seenIds.has(String(it.artistId)))) return;
+      seenNames.add(lower);
+      const workCount = items.filter((x) => itemMatchesArtist(x, { id: it.artistId, name: cleanName })).length;
+      list.push({
+        id: it.artistId || undefined,
+        name: cleanName,
+        role: 'Artist',
+        photo: '',
+        workCount,
+      });
+    });
+
+    return list;
+  }, [vendor?.artists, items]);
+
   const categories = useMemo(() => {
     const counts: Record<string, number> = { 'All Items': items.length };
     items.forEach((item) => {
@@ -543,14 +778,16 @@ export function PublicCatalogueView({
     const q = searchQuery.trim().toLowerCase();
     return items.filter((item) => {
       const matchesCat = activeCategory === 'All Items' || (item.category || 'General') === activeCategory;
+      const matchesArtist = !selectedArtist || itemMatchesArtist(item, selectedArtist);
       const matchesSearch =
         !q ||
         (item.name || '').toLowerCase().includes(q) ||
         (item.description || '').toLowerCase().includes(q) ||
-        (item.category || '').toLowerCase().includes(q);
-      return matchesCat && matchesSearch;
+        (item.category || '').toLowerCase().includes(q) ||
+        (item.artistName || '').toLowerCase().includes(q);
+      return matchesCat && matchesArtist && matchesSearch;
     });
-  }, [items, activeCategory, searchQuery]);
+  }, [items, activeCategory, selectedArtist, searchQuery]);
 
   // Customer-only loading / fallback state when catalogue hasn't been synced yet (ZERO workspace/admin links)
   if (!vendor) {
@@ -729,22 +966,126 @@ export function PublicCatalogueView({
     return `${waBase}?text=${encodeURIComponent(lines.join('\n'))}`;
   };
 
-  const openBookingFor = (serviceLabel = '') => {
+  const openBookingFor = (serviceLabel = '', price = 0) => {
     setBookingService(serviceLabel);
+    setBookingServicePrice(price || 0);
     setBookingError('');
     setBookingReceipt(null);
     setIsBookingOpen(true);
   };
 
-  const handleConfirmOrder = () => {
+  const handleOpenQrModal = async () => {
+    setIsQrOpen(true);
+    logShopAnalytics('qrOpens');
+    if (qrDataUrl) return;
+    setIsQrLoading(true);
+    try {
+      const dataUrl = await generateBrandedQrDataUrl(urls.catalogueUrl, vendor.logo);
+      setQrDataUrl(dataUrl);
+    } catch {
+      setQrDataUrl('');
+    } finally {
+      setIsQrLoading(false);
+    }
+  };
+
+  const handleDownloadCustomerQr = async (format: 'png' | 'jpg' | 'pdf') => {
+    setIsQrDownloading(format);
+    try {
+      const payload = {
+        businessName,
+        catalogueUrl: urls.catalogueUrl,
+        displayHost: urls.displayUrlLabel,
+        logoSrc: vendor.logo,
+        category: vendor.category,
+      };
+      if (format === 'png') await downloadBrandedQrPng(payload);
+      else if (format === 'jpg') await downloadBrandedQrJpg(payload);
+      else await downloadBrandedQrPdf(payload);
+      logShopAnalytics('qrDownloads');
+    } finally {
+      setIsQrDownloading(null);
+    }
+  };
+
+  const handleCopyShopUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(urls.catalogueUrl);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = urls.catalogueUrl;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    setCopiedLink(true);
+    window.setTimeout(() => setCopiedLink(false), 2200);
+    logShopAnalytics('copy');
+  };
+
+  const shareLinks = buildSocialShareUrls({
+    businessName,
+    catalogueUrl: urls.catalogueUrl,
+    tagline: vendor.tagline || vendor.description,
+  });
+
+  const handleNativeCustomerShare = async () => {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `${businessName} — Official Live Shop Website`,
+          text: shareLinks.message,
+          url: urls.catalogueUrl,
+        });
+        logShopAnalytics('native');
+        return;
+      } catch {
+        // fall through to copy
+      }
+    }
+    await handleCopyShopUrl();
+    logShopAnalytics('native');
+  };
+
+  const handleConfirmOrder = async () => {
     if (cart.length === 0) return;
     if (!customerName.trim() || !customerPhone.trim()) {
       setCartError('Please enter your name and mobile number to confirm your order.');
       return;
     }
     setCartError('');
+    setIsSubmittingOrder(true);
     const orderId = `ORD-${Math.floor(100000 + Math.random() * 900000)}`;
     const whatsappHref = buildCartWhatsAppHref();
+
+    try {
+      await fetch('/api/shop/events', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'order',
+          vendorId: effectiveVendorId,
+          orderId,
+          customerName: customerName.trim(),
+          customerPhone: customerPhone.trim(),
+          customerEmail: customerEmail.trim(),
+          customerNote: customerNote.trim(),
+          items: cart.map((c) => ({
+            id: c.id,
+            name: c.name,
+            price: c.price,
+            qty: c.qty,
+            image: c.image,
+          })),
+        }),
+      });
+    } catch {
+      // still show receipt with WhatsApp fallback
+    } finally {
+      setIsSubmittingOrder(false);
+    }
+
     setOrderReceipt({
       orderId,
       total: cartTotal,
@@ -755,20 +1096,53 @@ export function PublicCatalogueView({
     setCart([]);
   };
 
-  const handleConfirmBooking = () => {
+  const handleConfirmBooking = async () => {
     if (!bookingName.trim() || !bookingPhone.trim()) {
       setBookingError('Please enter your name and mobile number to confirm your booking.');
       return;
     }
+    if (!bookingDate.trim()) {
+      setBookingError('Please select a preferred appointment date.');
+      return;
+    }
     setBookingError('');
-    const bookingId = `BK-${Math.floor(100000 + Math.random() * 900000)}`;
+    setIsSubmittingBooking(true);
+    const bookingId = `BK-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const selectedServiceName = bookingService.trim() || `${businessName} Appointment`;
     const whatsappHref = buildBookingWhatsAppHref();
+
+    try {
+      await fetch('/api/shop/events', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'booking',
+          vendorId: effectiveVendorId,
+          bookingCode: bookingId,
+          serviceType: selectedServiceName,
+          servicePrice: bookingServicePrice,
+          date: bookingDate,
+          time: bookingTime || '10:00',
+          name: bookingName.trim(),
+          mobile: bookingPhone.trim(),
+          email: bookingEmail.trim(),
+          location: bookingLocation.trim(),
+          description: bookingNotes.trim(),
+        }),
+      });
+    } catch {
+      // still show receipt with WhatsApp option
+    } finally {
+      setIsSubmittingBooking(false);
+    }
+
     setBookingReceipt({
       bookingId,
-      service: bookingService.trim() || `${businessName} Appointment`,
-      date: bookingDate || 'Flexible Date',
-      time: bookingTime || 'Flexible Time',
+      service: selectedServiceName,
+      date: bookingDate,
+      time: bookingTime || '10:00',
       name: bookingName.trim(),
+      status: 'Pending',
       whatsappHref,
     });
   };
@@ -825,23 +1199,26 @@ export function PublicCatalogueView({
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
 
-      {/* 1. TOP STICKY WEBSITE HEADER (CLIENT LOGO + SEARCH + CART + WHATSAPP — ZERO ADMIN/UPLOAD CONTROLS) */}
+      {/* 1. PREMIUM 3D GRADIENT WEBSITE HEADER (CALL #1 -> WHATSAPP #2 -> SHARE -> QR -> SMART BASKET) */}
       <header
-        className="text-white border-b-[3px] sticky top-0 z-50 shadow-[0_10px_30px_rgba(0,0,0,0.45)]"
+        className="text-white border-b-[4px] sticky top-0 z-50 shadow-[0_14px_34px_rgba(0,0,0,0.42)] backdrop-blur-md"
         style={{ background: theme.headerBg, borderBottomColor: theme.accent }}
       >
-        <div className="max-w-[1400px] mx-auto px-3 sm:px-8 py-2.5 sm:py-3 flex items-center justify-between gap-3">
+        <div className="w-full px-2 sm:px-3 py-2.5 sm:py-3 flex items-center justify-between gap-2.5">
           {/* Client Logo & Store Name */}
           <div className="flex items-center gap-2.5 min-w-0">
             <div
-              className="h-11 sm:h-12 min-w-[44px] max-w-[160px] px-1.5 rounded-xl bg-white border-2 flex items-center justify-center overflow-hidden shrink-0"
-              style={{ borderColor: theme.accentLight, boxShadow: `0 4px 0 ${theme.accentDark}` }}
+              className="h-11 sm:h-12 min-w-[44px] max-w-[155px] px-1.5 rounded-2xl bg-white border-2 flex items-center justify-center overflow-hidden shrink-0 transition-transform hover:scale-[1.03]"
+              style={{
+                borderColor: theme.accentLight,
+                boxShadow: `0 4px 0 ${theme.accentDark}, 0 8px 18px rgba(0,0,0,0.35)`,
+              }}
             >
               {vendor.logo ? (
                 <img
                   src={vendor.logo}
                   alt={businessName}
-                  className="h-9 sm:h-10 w-auto max-w-[145px] object-contain"
+                  className="h-9 sm:h-10 w-auto max-w-[140px] object-contain"
                 />
               ) : (
                 <span className="text-sm font-black text-slate-950 px-2">
@@ -850,64 +1227,92 @@ export function PublicCatalogueView({
               )}
             </div>
             <div className="min-w-0">
-              <p className="text-xs sm:text-base font-black uppercase tracking-tight text-white truncate">
+              <p className="text-xs sm:text-base font-black uppercase tracking-tight text-white truncate drop-shadow-sm">
                 {businessName}
               </p>
-              <span className="text-[10px] font-black uppercase tracking-wider text-emerald-400 flex items-center gap-1">
+              <span className="text-[10px] font-black uppercase tracking-wider text-emerald-300 flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                Official Live Catalogue
+                Live Shop Website
               </span>
             </div>
           </div>
 
           {/* Center Search Bar */}
-          <div className="hidden md:flex flex-1 max-w-md mx-3 relative">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+          <div className="hidden lg:flex flex-1 max-w-md mx-3 relative">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
             <Input
               placeholder="Search products, services, offers..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-10 bg-white/10 border border-white/20 rounded-full pl-10 text-xs font-semibold text-white placeholder:text-gray-400"
+              className="h-10 bg-white/15 border border-white/25 rounded-full pl-10 text-xs font-semibold text-white placeholder:text-slate-300 focus-visible:ring-white/40"
             />
           </div>
 
-          {/* Right Customer Actions (WhatsApp, Call, Cart) */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {/* Right Customer Actions: EXACT ORDER — #1 Call, #2 WhatsApp, Share, QR, Smart Basket (hidden when empty!) */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {cleanPhone && (
+              <a
+                href={`tel:${cleanPhone}`}
+                aria-label={`Call ${businessName}`}
+                className="inline-flex items-center gap-1.5 h-10 px-3 sm:px-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black uppercase text-[11px] border border-blue-300/60 shadow-[0_3px_0_#1E3A8A] active:translate-y-0.5 transition-all"
+              >
+                <Phone className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">Call</span>
+              </a>
+            )}
+
             {waBase && (
               <a
-                href={`${waBase}?text=${encodeURIComponent(`Hi ${businessName}, I am browsing your Live Catalogue (${urls.catalogueUrl}) and have an inquiry.`)}`}
+                href={`${waBase}?text=${encodeURIComponent(`Hi ${businessName}, I am visiting your Live Shop Website (${urls.catalogueUrl}) and have an inquiry.`)}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 h-10 px-3 sm:px-4 rounded-xl bg-[#25D366] hover:bg-[#1EBE5D] text-slate-950 font-black uppercase text-[11px] shadow-[0_3px_0_#15803D]"
+                aria-label={`WhatsApp ${businessName}`}
+                className="inline-flex items-center gap-1.5 h-10 px-3 sm:px-3.5 rounded-xl bg-[#25D366] hover:bg-[#1EBE5D] text-slate-950 font-black uppercase text-[11px] border border-emerald-200/70 shadow-[0_3px_0_#15803D] active:translate-y-0.5 transition-all"
               >
                 <MessageCircle className="w-4 h-4 shrink-0" />
                 <span className="hidden sm:inline">WhatsApp</span>
               </a>
             )}
 
-            {cleanPhone && (
-              <a
-                href={`tel:${cleanPhone}`}
-                className="hidden sm:inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs border border-white/20"
-              >
-                <Phone className="w-3.5 h-3.5 text-amber-400" />
-                Call
-              </a>
-            )}
+            <button
+              type="button"
+              onClick={() => setIsShareOpen(true)}
+              aria-label="Share Website"
+              title="Share Website"
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-2.5 sm:px-3 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white font-black text-[11px] shadow-[0_3px_0_rgba(0,0,0,0.35)] transition-all"
+            >
+              <Share2 className="w-4 h-4" />
+              <span className="hidden md:inline">Share</span>
+            </button>
 
             <button
               type="button"
-              onClick={() => setIsCartOpen(true)}
-              aria-label="Open Cart"
-              className="relative h-10 w-10 sm:h-11 sm:w-11 rounded-xl bg-white/10 hover:bg-white/20 border-2 border-amber-400/50 flex items-center justify-center transition-colors"
+              onClick={() => void handleOpenQrModal()}
+              aria-label="Open QR Code"
+              title="QR Code"
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-2.5 sm:px-3 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white font-black text-[11px] shadow-[0_3px_0_rgba(0,0,0,0.35)] transition-all"
             >
-              <ShoppingCart className="w-5 h-5 text-[#FF8C00]" />
-              {cartCount > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 h-5 min-w-[20px] px-1 bg-red-600 text-white rounded-full text-[10px] font-black flex items-center justify-center border-2 border-[#0c111b]">
-                  {cartCount}
-                </span>
-              )}
+              <QrCode className="w-4 h-4" />
+              <span className="hidden md:inline">QR</span>
             </button>
+
+            {/* SMART BASKET RULE: Strictly HIDDEN when cart is empty (cartCount === 0)! */}
+            {cartCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setIsCartOpen(true)}
+                aria-label={`Open Basket (${cartCount} items)`}
+                className="relative inline-flex items-center gap-1.5 h-10 px-3 rounded-xl font-black text-xs border-2 shadow-lg animate-in zoom-in duration-200"
+                style={{
+                  backgroundColor: theme.accent,
+                  color: theme.onAccentText,
+                  borderColor: '#FFFFFF',
+                }}
+              >
+                <ShoppingCart className="w-4 h-4" />
+                <span className="font-mono">{cartCount}</span>
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -916,6 +1321,7 @@ export function PublicCatalogueView({
         {/* 2. READ-ONLY SLIDING MULTI-POSTER COVER BANNER + GOLDEN RIBBON IDENTITY STRIP */}
         <section className="w-full bg-white border-b-2 border-black/10 shadow-sm">
           {/* Multi-Poster Sliding Cover (ZERO Upload/Manage buttons) */}
+          {isLiveShopSectionVisible(vendor.featureVisibility, 'posterBanner') && (
           <div
             className="relative w-full h-[210px] sm:h-[310px] md:h-[370px] overflow-hidden bg-gradient-to-br from-[#0f172a] via-[#1e293b] to-[#0d1117] select-none"
             onMouseEnter={() => setIsPosterPaused(true)}
@@ -1011,11 +1417,13 @@ export function PublicCatalogueView({
             )}
           </div>
 
+          )}
+
           {/* Dynamic Theme & Design Identity Strip (Synced with Vendor Selected Style & Color Tone) */}
-          <div className="w-full px-3 sm:px-6 py-3 sm:py-4" style={{ backgroundColor: theme.pageBg }}>
+          <div className="w-full px-1 sm:px-2 py-2.5 sm:py-3" style={{ backgroundColor: theme.pageBg }}>
             <div
               className={cn(
-                'max-w-[1400px] mx-auto relative overflow-visible transition-all duration-300',
+                'w-full relative overflow-visible transition-all duration-300',
                 theme.templateMeta.identityVariant === 'classic-ribbon'
                   ? 'rounded-2xl border-[3px] shadow-xl'
                   : theme.templateMeta.identityVariant === 'centered-editorial'
@@ -1157,7 +1565,7 @@ export function PublicCatalogueView({
                     </div>
                   </div>
 
-                  {/* Right / Bottom Column: Bold WhatsApp Above, Book Appointment Middle, Social Icons Below */}
+                  {/* Right / Bottom Column: Call #1 & WhatsApp #2, Book Appointment, Share Website & QR Code */}
                   <div
                     className={cn(
                       'flex flex-col gap-2.5 shrink-0',
@@ -1166,59 +1574,83 @@ export function PublicCatalogueView({
                         : 'items-start md:items-end'
                     )}
                   >
-                    {rawWhatsapp && (
-                      <a
-                        href={waBase || `tel:${rawWhatsapp}`}
-                        target={waBase ? '_blank' : undefined}
-                        rel={waBase ? 'noopener noreferrer' : undefined}
-                        className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-emerald-600/15 border-2 border-emerald-500/60 hover:bg-emerald-600/25 transition-colors"
-                      >
-                        <MessageCircle className="w-4 h-4 text-emerald-500 shrink-0" />
-                        <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-600">
-                          WhatsApp:
-                        </span>
-                        <span
-                          className="text-sm sm:text-base font-black tracking-wide"
-                          style={{ color: theme.textPrimary }}
+                    {/* Exact Required Order: 1. Calling Button, 2. WhatsApp Chat Button */}
+                    <div
+                      className={cn(
+                        'flex flex-wrap items-center gap-2',
+                        theme.templateMeta.identityVariant === 'centered-editorial' && 'justify-center'
+                      )}
+                    >
+                      {cleanPhone && (
+                        <a
+                          href={`tel:${cleanPhone}`}
+                          className="inline-flex items-center gap-2 h-11 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black uppercase text-xs border-2 border-blue-900 shadow-[0_4px_0_#1E3A8A] active:translate-y-0.5 transition-all"
                         >
-                          {rawWhatsapp}
-                        </span>
-                      </a>
-                    )}
+                          <Phone className="w-4 h-4 shrink-0" />
+                          <span>Call Now</span>
+                        </a>
+                      )}
+                      {waBase && (
+                        <a
+                          href={`${waBase}?text=${encodeURIComponent(`Hello ${businessName}, I visited your Live Shop Website (${urls.catalogueUrl}). I would like more details.`)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 h-11 px-4 rounded-xl bg-[#25D366] hover:bg-[#1EBE5D] text-slate-950 font-black uppercase text-xs border-2 border-emerald-900 shadow-[0_4px_0_#15803D] active:translate-y-0.5 transition-all"
+                        >
+                          <MessageCircle className="w-4 h-4 shrink-0" />
+                          <span>WhatsApp Chat</span>
+                        </a>
+                      )}
+                    </div>
 
                     <div
                       className={cn(
-                        'flex flex-wrap items-center gap-2.5',
+                        'flex flex-wrap items-center gap-2',
                         theme.templateMeta.identityVariant === 'centered-editorial' && 'justify-center'
                       )}
                     >
                       <Button
                         type="button"
-                        onClick={() => openBookingFor('General Appointment')}
-                        className="h-11 px-6 font-black uppercase text-xs rounded-full shadow-md border-2"
+                        onClick={() => openBookingFor('General Appointment', 0)}
+                        className="h-10 px-5 font-black uppercase text-xs rounded-full shadow-md border-2"
                         style={{
                           backgroundColor: theme.accent,
                           color: theme.onAccentText,
                           borderColor: theme.accentDark,
                         }}
                       >
-                        Book Appointment
+                        <Calendar className="w-3.5 h-3.5 mr-1.5" /> Book Appointment
                       </Button>
-                      {safeMapsUrl && (
-                        <a
-                          href={safeMapsUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-2 h-11 px-5 font-bold text-xs rounded-full border-2 shadow-sm"
-                          style={{
-                            backgroundColor: theme.cardBg,
-                            color: theme.textPrimary,
-                            borderColor: theme.cardBorder,
-                          }}
-                        >
-                          <MapPin className="w-4 h-4 text-emerald-500" /> View on Google Maps
-                        </a>
-                      )}
+
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setIsShareOpen(true)}
+                        className="h-10 px-4 font-black uppercase text-xs rounded-full border-2 shadow-sm"
+                        style={{
+                          backgroundColor: theme.cardBg,
+                          color: theme.textPrimary,
+                          borderColor: theme.accent,
+                        }}
+                      >
+                        <Share2 className="w-3.5 h-3.5 mr-1.5" style={{ color: theme.accent }} />
+                        Share Website
+                      </Button>
+
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => void handleOpenQrModal()}
+                        className="h-10 px-4 font-black uppercase text-xs rounded-full border-2 shadow-sm"
+                        style={{
+                          backgroundColor: theme.cardBg,
+                          color: theme.textPrimary,
+                          borderColor: theme.cardBorder,
+                        }}
+                      >
+                        <QrCode className="w-3.5 h-3.5 mr-1.5" style={{ color: theme.accent }} />
+                        QR Code
+                      </Button>
                     </div>
 
                     {socialItems.length > 0 && (
@@ -1254,7 +1686,7 @@ export function PublicCatalogueView({
         </section>
 
         {/* Mobile Search Bar */}
-        <div className="md:hidden max-w-[1400px] mx-auto px-4 pt-4">
+        <div className="md:hidden w-full px-2 pt-3">
           <div className="relative">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
             <Input
@@ -1266,9 +1698,24 @@ export function PublicCatalogueView({
           </div>
         </div>
 
+        {/* ARTISTS PORTFOLIO STRIP (TOP POSITION — ONLY IF VENDOR SET POSITION TO TOP) */}
+        {artistStripPosition === 'top' &&
+          artistsWithCounts.length > 0 &&
+          isLiveShopSectionVisible(vendor.featureVisibility, 'artistsStrip') && (
+            <ArtistPortfolioStrip
+              artists={artistsWithCounts}
+              selectedArtistName={selectedArtist?.name}
+              themeConfig={vendor.artistStripTheme}
+              onSelectArtist={openArtistPortfolio}
+              showManageButton={false}
+              className="pt-4 pb-2"
+            />
+          )}
+
         {/* 3. COMPACT FRAMED DHAMAKA OFFER SLIDER BOX */}
-        {dhamakaItems.length > 0 && (
-          <section className="max-w-[1400px] mx-auto px-4 pt-5 pb-2">
+        {dhamakaItems.length > 0 &&
+          isLiveShopSectionVisible(vendor.featureVisibility, 'dhamakaOffers') && (
+          <section className="w-full px-1 sm:px-2 pt-4 pb-2">
             <div
               onMouseEnter={() => setIsDhamakaPaused(true)}
               onMouseLeave={() => setIsDhamakaPaused(false)}
@@ -1399,438 +1846,487 @@ export function PublicCatalogueView({
         )}
 
         {/* 4. YOUTUBE PROMO VIDEO SLIDER RIGHT BELOW DHAMAKA OFFERS (READ-ONLY — NO ADD VIDEO BUTTON) */}
-        {promoVideos.length > 0 && (
+        {promoVideos.length > 0 &&
+          isLiveShopSectionVisible(vendor.featureVisibility, 'promoVideos') && (
           <PromoVideoSlider videos={promoVideos} businessName={businessName} />
         )}
 
-        {/* 5. MAIN CATALOGUE AREA (DYNAMIC 6-DESIGN LAYOUT — 100% READ-ONLY CUSTOMER STOREFRONT) */}
-        <section className="max-w-[1400px] mx-auto px-4 py-10 sm:py-14 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10">
-          {/* Top Segmented Category Bar (Desktop for Editorial/Retail/Minimal + Mobile on all templates) */}
-          {categories.length > 1 && (
-            <div
-              className={cn(
-                'flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
-                theme.templateMeta.layoutMode === 'top-tabs-grid'
-                  ? 'lg:col-span-12 flex-wrap lg:overflow-visible pb-2 border-b'
-                  : 'lg:hidden'
-              )}
-              style={{
-                borderColor: theme.templateMeta.layoutMode === 'top-tabs-grid' ? theme.cardBorder : undefined,
-              }}
-            >
-              {categories.map((cat) => {
-                const isActive = activeCategory === cat.name;
-                return (
-                  <button
-                    key={cat.name}
-                    type="button"
-                    onClick={() => setActiveCategory(cat.name)}
-                    className="px-4 py-2 rounded-full text-xs font-black uppercase whitespace-nowrap border-2 transition-all shrink-0"
-                    style={{
-                      backgroundColor: isActive ? theme.accent : theme.cardBg,
-                      color: isActive ? theme.onAccentText : theme.textPrimary,
-                      borderColor: isActive ? theme.accentDark : theme.cardBorder,
+        {/* ARTISTS PORTFOLIO STRIP (MIDDLE POSITION — ONLY IF VENDOR SET POSITION TO MIDDLE) */}
+        {artistStripPosition === 'middle' &&
+          artistsWithCounts.length > 0 &&
+          isLiveShopSectionVisible(vendor.featureVisibility, 'artistsStrip') && (
+            <ArtistPortfolioStrip
+              artists={artistsWithCounts}
+              selectedArtistName={selectedArtist?.name}
+              themeConfig={vendor.artistStripTheme}
+              onSelectArtist={openArtistPortfolio}
+              showManageButton={false}
+              className="pt-4 pb-1"
+            />
+          )}
+
+        {/* 5. MAIN CATALOGUE AREA — EXACT SAME STACKED 3D CATEGORY PATTI SLIDERS + MORE VIEW FULL GRID AS LIVE SHOP */}
+        {isLiveShopSectionVisible(vendor.featureVisibility, 'catalogueItems') && (
+        <section
+          ref={catalogueSectionRef}
+          className="w-full px-1 sm:px-2 pt-4 pb-12 sm:pb-16 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 scroll-mt-20"
+        >
+          {(() => {
+            const catTones = [
+              { bg: '#EFF6FF', border: '#93C5FD', bevel: '#60A5FA', text: '#1E3A8A', activeBg: '#2563EB', activeBorder: '#1D4ED8', activeBevel: '#1E40AF' },
+              { bg: '#ECFDF5', border: '#6EE7B7', bevel: '#34D399', text: '#065F46', activeBg: '#059669', activeBorder: '#047857', activeBevel: '#065F46' },
+              { bg: '#FFF7ED', border: '#FDBA74', bevel: '#FB923C', text: '#9A3412', activeBg: '#EA580C', activeBorder: '#C2410C', activeBevel: '#9A3412' },
+              { bg: '#FDF2F8', border: '#F9A8D4', bevel: '#F472B6', text: '#9D174D', activeBg: '#DB2777', activeBorder: '#BE185D', activeBevel: '#9D174D' },
+              { bg: '#F5F3FF', border: '#C4B5FD', bevel: '#A78BFA', text: '#5B21B6', activeBg: '#7C3AED', activeBorder: '#6D28D9', activeBevel: '#5B21B6' },
+              { bg: '#FFFBEB', border: '#FCD34D', bevel: '#FBBF24', text: '#92400E', activeBg: '#D97706', activeBorder: '#B45309', activeBevel: '#92400E' },
+            ];
+
+            const renderPublicItemCard = (item: PublicCatalogueItem, sliderMode = false) => {
+              const numericPrice = Number(item.price) || 0;
+              const numericMrp = Number(item.mrp) || 0;
+              const discountPct =
+                numericMrp > numericPrice && numericPrice > 0
+                  ? Math.round(((numericMrp - numericPrice) / numericMrp) * 100)
+                  : 0;
+              const primaryImg = item.images?.[0] || item.image || '';
+              const isPortrait = theme.templateMeta.imageAspect === 'portrait';
+
+              return (
+                <Card
+                  key={item.id}
+                  className={cn(
+                    'overflow-hidden group transition-all flex flex-col h-full relative border-2 shadow-[0_6px_16px_rgba(15,23,42,0.08)]',
+                    sliderMode ? 'w-[215px] sm:w-[245px] lg:w-[260px] shrink-0 snap-start' : '',
+                    theme.cardRadiusClass,
+                    theme.cardFrameClass
+                  )}
+                  style={{
+                    backgroundColor: theme.cardBg,
+                    borderColor: theme.cardBorder,
+                  }}
+                >
+                  <div
+                    className={cn(
+                      'relative overflow-hidden bg-slate-100 cursor-pointer flex items-center justify-center',
+                      sliderMode ? 'aspect-[4/3]' : isPortrait ? 'aspect-[4/5]' : 'aspect-square'
+                    )}
+                    onClick={() => {
+                      setActiveDetailItem(item);
+                      setSelectedDetailImageIdx(0);
+                      setSelectedVariantIdx(null);
                     }}
                   >
-                    {cat.name} ({cat.count})
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Desktop Sticky Sidebar Categories (For Royal Showroom, Noir Studio & Pro Menu List) */}
-          {theme.templateMeta.layoutMode !== 'top-tabs-grid' && (
-            <div className="hidden lg:block lg:col-span-3 space-y-8">
-              <Card
-                className={cn('overflow-hidden text-left h-fit sticky top-24', theme.cardRadiusClass, theme.cardFrameClass)}
-                style={{
-                  backgroundColor: theme.surfaceBg,
-                  borderColor: theme.cardBorder,
-                }}
-              >
-                <div className="p-5 border-b flex items-center gap-3" style={{ borderColor: theme.cardBorder }}>
-                  <h3
-                    className={cn('text-lg flex items-center gap-2.5', theme.headingClass)}
-                    style={{ color: theme.textPrimary }}
-                  >
-                    <ShoppingBag className="w-5 h-5" style={{ color: theme.accent }} /> Categories
-                  </h3>
-                </div>
-                <ScrollArea className="max-h-[600px]">
-                  <div className="p-3 space-y-1">
-                    {categories.map((cat) => {
-                      const isActive = activeCategory === cat.name;
-                      return (
-                        <button
-                          key={cat.name}
-                          type="button"
-                          onClick={() => setActiveCategory(cat.name)}
-                          className={cn(
-                            'w-full flex items-center justify-between p-3.5 rounded-xl cursor-pointer transition-all border-2 text-left',
-                            isActive ? 'shadow-lg scale-[1.02]' : 'border-transparent hover:opacity-85'
-                          )}
-                          style={{
-                            backgroundColor: isActive ? theme.accent : 'transparent',
-                            borderColor: isActive ? theme.accentDark : 'transparent',
-                            color: isActive ? theme.onAccentText : theme.textSecondary,
-                          }}
-                        >
-                          <span className="text-[11px] font-black uppercase tracking-tight truncate">
-                            {cat.name}
-                          </span>
-                          <span
-                            className="text-[9px] font-bold px-2 py-0.5 rounded-full border shrink-0"
-                            style={{
-                              backgroundColor: isActive ? 'rgba(255,255,255,0.2)' : 'transparent',
-                              borderColor: isActive ? 'rgba(255,255,255,0.35)' : theme.cardBorder,
-                              color: isActive ? theme.onAccentText : theme.textSecondary,
-                            }}
-                          >
-                            {cat.count}
-                          </span>
-                        </button>
-                      );
-                    })}
+                    {primaryImg ? (
+                      <img
+                        src={primaryImg}
+                        alt={item.name}
+                        className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-500"
+                      />
+                    ) : (
+                      <Package className="w-12 h-12 text-gray-400" />
+                    )}
+                    {discountPct > 0 && (
+                      <Badge className="absolute top-2.5 right-2.5 bg-emerald-600 text-white border border-white/60 text-[9px] font-black px-2 py-0.5 shadow-md">
+                        {discountPct}% OFF
+                      </Badge>
+                    )}
+                    {!discountPct && item.isDhamakaOffer && (
+                      <div className="absolute top-2.5 right-2.5 flex items-center justify-center w-8 h-8 bg-[#FFCC33] rounded-full border-2 border-black shadow-lg">
+                        <Flame className="w-4 h-4 text-black fill-current" />
+                      </div>
+                    )}
+                    <div className="absolute bottom-2 left-2">
+                      <Badge className="bg-black/75 text-white border-none text-[8px] font-black uppercase px-2 py-0.5 backdrop-blur-sm">
+                        {item.type || 'Product'}
+                      </Badge>
+                    </div>
                   </div>
-                </ScrollArea>
-              </Card>
-            </div>
-          )}
 
-          {/* Items Showcase */}
-          <div
-            className={cn(
-              'space-y-8 text-left',
-              theme.templateMeta.layoutMode === 'top-tabs-grid' ? 'lg:col-span-12' : 'lg:col-span-9'
-            )}
-          >
-            <div className="flex items-center justify-between px-1">
-              <div className="space-y-1">
-                <h2
-                  className={cn('text-2xl sm:text-4xl', theme.headingClass)}
-                  style={{ color: theme.textPrimary }}
-                >
-                  {activeCategory}
-                </h2>
-                <p
-                  className="text-[11px] font-bold uppercase tracking-widest"
-                  style={{ color: theme.textSecondary }}
-                >
-                  {filteredItems.length} Live Products &amp; Services
-                </p>
-              </div>
-            </div>
-
-            {filteredItems.length === 0 ? (
-              <div
-                className="py-14 px-6 text-center border-2 border-dashed rounded-3xl space-y-3"
-                style={{
-                  backgroundColor: theme.surfaceBg,
-                  borderColor: theme.cardBorder,
-                }}
-              >
-                <Package className="w-10 h-10 mx-auto" style={{ color: theme.accent }} />
-                <h3 className="text-lg font-black uppercase" style={{ color: theme.textPrimary }}>
-                  {searchQuery ? 'No matching items found' : 'Catalogue Updating Soon'}
-                </h3>
-                <p className="text-xs sm:text-sm max-w-md mx-auto" style={{ color: theme.textSecondary }}>
-                  {searchQuery
-                    ? 'Try searching with a different keyword or browse All Items.'
-                    : `Contact ${businessName} on WhatsApp for latest prices and service details.`}
-                </p>
-              </div>
-            ) : (
-              <div className={cn('grid', theme.gridColsClass)}>
-                {filteredItems.map((item) => {
-                  const numericPrice = Number(item.price) || 0;
-                  const numericMrp = Number(item.mrp) || 0;
-                  const discountPct =
-                    numericMrp > numericPrice && numericPrice > 0
-                      ? Math.round(((numericMrp - numericPrice) / numericMrp) * 100)
-                      : 0;
-                  const primaryImg = item.images?.[0] || item.image || '';
-                  const isListLayout = theme.templateMeta.layoutMode === 'sidebar-list';
-                  const isPortrait = theme.templateMeta.imageAspect === 'portrait';
-
-                  if (isListLayout) {
-                    return (
-                      <Card
-                        key={item.id}
-                        className={cn('overflow-hidden group transition-all flex flex-row', theme.cardRadiusClass, theme.cardFrameClass)}
-                        style={{
-                          backgroundColor: theme.cardBg,
-                          borderColor: theme.cardBorder,
-                        }}
-                      >
-                        <div
-                          className="relative w-28 sm:w-36 shrink-0 bg-slate-100 cursor-pointer flex items-center justify-center overflow-hidden"
-                          onClick={() => {
-                            setActiveDetailItem(item);
-                            setSelectedDetailImageIdx(0);
-                            setSelectedVariantIdx(null);
-                          }}
-                        >
-                          {primaryImg ? (
-                            <img
-                              src={primaryImg}
-                              alt={item.name}
-                              className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-500"
-                            />
-                          ) : (
-                            <Package className="w-10 h-10 text-gray-400" />
-                          )}
-                          {discountPct > 0 && (
-                            <Badge className="absolute top-2 left-2 bg-emerald-600 text-white border-none text-[8px] font-black px-1.5 py-0.5">
-                              {discountPct}% OFF
-                            </Badge>
-                          )}
-                        </div>
-
-                        <div className="p-3.5 sm:p-4 flex-1 flex flex-col justify-between gap-2 min-w-0">
-                          <div
-                            className="space-y-1 text-left cursor-pointer"
-                            onClick={() => {
-                              setActiveDetailItem(item);
-                              setSelectedDetailImageIdx(0);
-                              setSelectedVariantIdx(null);
-                            }}
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <p
-                                className="text-[9px] font-extrabold uppercase tracking-wider truncate"
-                                style={{ color: theme.accent }}
-                              >
-                                {item.category || 'General'}
-                              </p>
-                              {item.duration && (
-                                <span
-                                  className="inline-flex items-center gap-0.5 text-[10px] font-bold shrink-0"
-                                  style={{ color: theme.textSecondary }}
-                                >
-                                  <Clock className="w-3 h-3" /> {item.duration}
-                                </span>
-                              )}
-                            </div>
-                            <h3
-                              className="text-sm sm:text-base font-black leading-snug line-clamp-1"
-                              style={{ color: theme.textPrimary }}
-                            >
-                              {item.name}
-                            </h3>
-                            {item.description && (
-                              <p
-                                className="text-[11px] leading-snug line-clamp-2"
-                                style={{ color: theme.textSecondary }}
-                              >
-                                {item.description}
-                              </p>
-                            )}
-                          </div>
-
-                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                            <div className="flex items-baseline gap-1.5">
-                              <span
-                                className="text-base sm:text-lg font-black"
-                                style={{ color: theme.accent }}
-                              >
-                                {numericPrice > 0 ? `₹${numericPrice.toLocaleString('en-IN')}` : 'Price on Ask'}
-                              </span>
-                              {numericMrp > numericPrice && (
-                                <span className="text-[10px] opacity-60 line-through" style={{ color: theme.textSecondary }}>
-                                  ₹{numericMrp.toLocaleString('en-IN')}
-                                </span>
-                              )}
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                              <Button
-                                type="button"
-                                size="sm"
-                                onClick={() =>
-                                  addItemToCart({ id: item.id, name: item.name, price: numericPrice, image: primaryImg }, true)
-                                }
-                                className="h-8 px-3 font-black uppercase text-[10px] rounded-lg"
-                                style={{
-                                  backgroundColor: theme.accent,
-                                  color: theme.onAccentText,
-                                }}
-                              >
-                                <ShoppingCart className="w-3 h-3 mr-1" /> Buy
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                onClick={() => openBookingFor(item.name)}
-                                className="h-8 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-black uppercase text-[10px] rounded-lg"
-                              >
-                                <Calendar className="w-3 h-3 mr-1" /> Book
-                              </Button>
-                            </div>
-                          </div>
-                        </div>
-                      </Card>
-                    );
-                  }
-
-                  return (
-                    <Card
-                      key={item.id}
-                      className={cn(
-                        'overflow-hidden group transition-all flex flex-col h-full',
-                        theme.cardRadiusClass,
-                        theme.cardFrameClass
-                      )}
-                      style={{
-                        backgroundColor: theme.cardBg,
-                        borderColor: theme.cardBorder,
+                  <CardContent className="p-3.5 sm:p-4 flex-1 flex flex-col justify-between gap-2.5">
+                    <div
+                      className="space-y-1 text-left overflow-hidden cursor-pointer"
+                      onClick={() => {
+                        setActiveDetailItem(item);
+                        setSelectedDetailImageIdx(0);
+                        setSelectedVariantIdx(null);
                       }}
                     >
-                      <div
-                        className={cn(
-                          'relative overflow-hidden bg-slate-100 cursor-pointer flex items-center justify-center',
-                          isPortrait ? 'aspect-[4/5]' : 'aspect-square'
+                      <p
+                        className="text-[9px] font-extrabold uppercase tracking-wider truncate"
+                        style={{ color: theme.accent }}
+                      >
+                        {item.category || 'General'}
+                      </p>
+                      <h3
+                        className="text-xs sm:text-sm font-black uppercase leading-snug line-clamp-2"
+                        style={{ color: theme.textPrimary }}
+                      >
+                        {item.name}
+                      </h3>
+                      {item.artistName && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openArtistPortfolio({ id: item.artistId, name: item.artistName || '' });
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-100 hover:bg-purple-200 text-purple-900 text-[9px] font-black uppercase cursor-pointer"
+                        >
+                          <User className="w-2.5 h-2.5" /> {item.artistName}
+                        </button>
+                      )}
+                      {item.description && (
+                        <p
+                          className="text-[11px] leading-snug line-clamp-2"
+                          style={{ color: theme.textSecondary }}
+                        >
+                          {item.description}
+                        </p>
+                      )}
+                      <div className="flex flex-wrap items-baseline gap-1.5 pt-0.5">
+                        <span
+                          className="text-base sm:text-lg font-black"
+                          style={{ color: theme.accent }}
+                        >
+                          {numericPrice > 0 ? `₹${numericPrice.toLocaleString('en-IN')}` : 'Price on Ask'}
+                        </span>
+                        {numericMrp > numericPrice && (
+                          <span className="text-[10px] opacity-60 line-through" style={{ color: theme.textSecondary }}>
+                            ₹{numericMrp.toLocaleString('en-IN')}
+                          </span>
                         )}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5 pt-1">
+                      <button
+                        type="button"
                         onClick={() => {
                           setActiveDetailItem(item);
                           setSelectedDetailImageIdx(0);
                           setSelectedVariantIdx(null);
                         }}
+                        className="w-full text-[10px] font-extrabold hover:underline flex items-center justify-center gap-1 cursor-pointer"
+                        style={{ color: theme.accent }}
                       >
-                        {primaryImg ? (
-                          <img
-                            src={primaryImg}
-                            alt={item.name}
-                            className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-500"
-                          />
-                        ) : (
-                          <Package className="w-12 h-12 text-gray-400" />
-                        )}
-                        {discountPct > 0 && (
-                          <Badge className="absolute top-2.5 right-2.5 bg-emerald-600 text-white border border-white/60 text-[9px] font-black px-2 py-0.5 shadow-md">
-                            {discountPct}% OFF
-                          </Badge>
-                        )}
-                        {!discountPct && item.isDhamakaOffer && (
-                          <div className="absolute top-2.5 right-2.5 flex items-center justify-center w-8 h-8 bg-[#FFCC33] rounded-full border-2 border-black shadow-lg">
-                            <Flame className="w-4 h-4 text-black fill-current" />
-                          </div>
-                        )}
-                        <div className="absolute bottom-2 left-2">
-                          <Badge className="bg-black/75 text-white border-none text-[8px] font-black uppercase px-2 py-0.5">
-                            {item.type || 'Product'}
-                          </Badge>
-                        </div>
-                      </div>
-
-                      <CardContent className="p-3.5 sm:p-4 flex-1 flex flex-col justify-between gap-3">
-                        <div
-                          className="space-y-1.5 text-left overflow-hidden cursor-pointer"
-                          onClick={() => {
-                            setActiveDetailItem(item);
-                            setSelectedDetailImageIdx(0);
-                            setSelectedVariantIdx(null);
+                        <Eye className="w-3 h-3" /> View Full Details
+                      </button>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <Button
+                          type="button"
+                          onClick={() =>
+                            addItemToCart({ id: item.id, name: item.name, price: numericPrice, image: primaryImg }, true)
+                          }
+                          className="h-9 font-black uppercase text-[9px] rounded-xl shadow-md px-2"
+                          style={{
+                            backgroundColor: theme.accent,
+                            color: theme.onAccentText,
                           }}
                         >
-                          <p
-                            className="text-[9px] font-extrabold uppercase tracking-wider truncate"
-                            style={{ color: theme.accent }}
-                          >
-                            {item.category || 'General'}
-                          </p>
-                          <h3
-                            className={cn(
-                              'text-xs sm:text-sm leading-snug line-clamp-2',
-                              theme.templateMeta.id === 'editorial-luxury' || theme.templateMeta.id === 'minimal-gallery'
-                                ? 'font-serif font-bold text-sm sm:text-base'
-                                : 'font-black uppercase'
-                            )}
-                            style={{ color: theme.textPrimary }}
-                          >
-                            {item.name}
-                          </h3>
-                          {item.description && (
-                            <p
-                              className="text-[11px] leading-snug line-clamp-2"
-                              style={{ color: theme.textSecondary }}
-                            >
-                              {item.description}
-                            </p>
-                          )}
-                          <div className="flex flex-wrap items-baseline gap-1.5 pt-0.5">
-                            <span
-                              className="text-base sm:text-xl font-black"
-                              style={{ color: theme.accent }}
-                            >
-                              {numericPrice > 0 ? `₹${numericPrice.toLocaleString('en-IN')}` : 'Price on Ask'}
-                            </span>
-                            {numericMrp > numericPrice && (
-                              <span className="text-[10px] opacity-60 line-through" style={{ color: theme.textSecondary }}>
-                                ₹{numericMrp.toLocaleString('en-IN')}
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex flex-wrap items-center gap-1.5 text-[9px] font-bold">
-                            {item.stock && (
-                              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600">
-                                {item.stock}
-                              </span>
-                            )}
-                            {item.duration && (
-                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-600">
-                                <Clock className="w-2.5 h-2.5" /> {item.duration}
-                              </span>
-                            )}
-                          </div>
-                        </div>
+                          <ShoppingCart className="w-3 h-3 mr-1 shrink-0" /> Buy
+                        </Button>
+                        <Button
+                          type="button"
+                          onClick={() => openBookingFor(item.name)}
+                          className="h-9 bg-emerald-600 hover:bg-emerald-700 text-white font-black uppercase text-[9px] rounded-xl shadow-md px-2"
+                        >
+                          <Calendar className="w-3 h-3 mr-1 shrink-0" /> Book
+                        </Button>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            };
 
-                        <div className="space-y-1.5 pt-1">
+            const isShowingAllStacked = activeCategory === 'All Items' && !searchQuery.trim() && !selectedArtist;
+            const activeToneIdx = Math.max(
+              0,
+              groupedCategorySections.findIndex((s) => s.name === activeCategory)
+            );
+            const activeTone = catTones[activeToneIdx % catTones.length];
+
+            return (
+              <>
+                {/* TOP 3D CATEGORY QUICK-JUMP SLIDER PATTI */}
+                {categories.length > 0 && (
+                  <div className="lg:col-span-12">
+                    <div className="rounded-[20px] bg-gradient-to-b from-white via-[#F8FAFC] to-[#EFF6FF] border-2 border-slate-200 border-b-[5px] border-b-slate-300 shadow-[0_6px_16px_rgba(15,23,42,0.08),inset_0_2px_0_rgba(255,255,255,0.9)] px-2.5 sm:px-3.5 py-2.5 flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => scrollCategoriesBy('left')}
+                        aria-label="Scroll categories left"
+                        className="hidden sm:flex w-8 h-8 rounded-xl bg-white hover:bg-slate-50 border-2 border-slate-200 border-b-[3px] border-b-slate-300 text-slate-700 items-center justify-center shrink-0 transition active:translate-y-0.5 cursor-pointer"
+                      >
+                        <ChevronLeft className="w-4 h-4 stroke-[2.8]" />
+                      </button>
+
+                      <div
+                        ref={categorySliderRef}
+                        className="flex-1 flex flex-nowrap items-center gap-2.5 overflow-x-auto scroll-smooth py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                      >
+                        {categories.map((cat, i) => {
+                          const isActive = activeCategory === cat.name && !selectedArtist;
+                          const ct = catTones[i % catTones.length];
+                          return (
+                            <button
+                              key={cat.name}
+                              type="button"
+                              onClick={() => {
+                                setSelectedArtist(null);
+                                setActiveCategory(cat.name);
+                              }}
+                              className={cn(
+                                'px-4 py-2 rounded-2xl border-2 border-b-[4px] whitespace-nowrap shrink-0 flex items-center gap-2 transition-all duration-150 active:translate-y-0.5 cursor-pointer',
+                                isActive
+                                  ? 'text-white shadow-[0_6px_14px_rgba(15,23,42,0.16)] -translate-y-0.5'
+                                  : 'hover:-translate-y-0.5 shadow-[0_3px_8px_rgba(15,23,42,0.06)]'
+                              )}
+                              style={{
+                                backgroundColor: isActive ? ct.activeBg : ct.bg,
+                                borderColor: isActive ? ct.activeBorder : ct.border,
+                                borderBottomColor: isActive ? ct.activeBevel : ct.bevel,
+                                color: isActive ? '#FFFFFF' : ct.text,
+                              }}
+                            >
+                              <span className="text-[12px] sm:text-[13px] font-black uppercase tracking-tight">
+                                {cat.name}
+                              </span>
+                              <span
+                                className="text-[11px] font-black px-2 py-0.5 rounded-full border shrink-0"
+                                style={{
+                                  backgroundColor: isActive ? 'rgba(255,255,255,0.22)' : '#FFFFFF',
+                                  borderColor: isActive ? 'rgba(255,255,255,0.4)' : ct.border,
+                                  color: isActive ? '#FFFFFF' : ct.text,
+                                }}
+                              >
+                                {cat.count}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => scrollCategoriesBy('right')}
+                        aria-label="Scroll categories right"
+                        className="hidden sm:flex w-8 h-8 rounded-xl bg-white hover:bg-slate-50 border-2 border-slate-200 border-b-[3px] border-b-slate-300 text-slate-700 items-center justify-center shrink-0 transition active:translate-y-0.5 cursor-pointer"
+                      >
+                        <ChevronRight className="w-4 h-4 stroke-[2.8]" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* MAIN BODY: STACKED VERTICAL CATEGORY SLIDERS OR MORE VIEW FULL GRID */}
+                <div className="lg:col-span-12 space-y-8 text-left">
+                  {items.length === 0 ? (
+                    <div
+                      className="py-14 px-6 text-center border-2 border-dashed rounded-3xl space-y-3"
+                      style={{ backgroundColor: theme.surfaceBg, borderColor: theme.cardBorder }}
+                    >
+                      <Package className="w-10 h-10 mx-auto" style={{ color: theme.accent }} />
+                      <h3 className="text-lg font-black uppercase" style={{ color: theme.textPrimary }}>
+                        Catalogue Updating Soon
+                      </h3>
+                      <p className="text-xs sm:text-sm max-w-md mx-auto" style={{ color: theme.textSecondary }}>
+                        Contact {businessName} on WhatsApp for latest prices and service details.
+                      </p>
+                    </div>
+                  ) : isShowingAllStacked ? (
+                    <div className="space-y-8">
+                      {groupedCategorySections.map((section, sectionIdx) => {
+                        const ct = catTones[sectionIdx % catTones.length];
+                        return (
+                          <div key={section.name} className="space-y-3.5">
+                            {/* 3D CATEGORY NAME PATTI */}
+                            <div
+                              className="rounded-2xl border-2 border-b-[6px] px-3.5 sm:px-5 py-3 flex items-center justify-between gap-3 shadow-[0_8px_18px_rgba(15,23,42,0.1),inset_0_2px_0_rgba(255,255,255,0.85)]"
+                              style={{
+                                backgroundColor: ct.bg,
+                                borderColor: ct.border,
+                                borderBottomColor: ct.bevel,
+                              }}
+                            >
+                              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                                <span
+                                  className="w-3 h-8 rounded-full shrink-0 shadow-sm"
+                                  style={{ backgroundColor: ct.activeBg }}
+                                  aria-hidden="true"
+                                />
+                                <h3
+                                  className="text-base sm:text-xl font-black uppercase tracking-tight truncate"
+                                  style={{ color: ct.text }}
+                                >
+                                  {section.name}
+                                </h3>
+                                <span
+                                  className="text-[11px] sm:text-xs font-black px-2.5 py-0.5 rounded-full border shrink-0 bg-white"
+                                  style={{ borderColor: ct.border, color: ct.text }}
+                                >
+                                  {section.items.length} {section.items.length === 1 ? 'Item' : 'Items'}
+                                </span>
+                              </div>
+
+                              <div className="flex items-center gap-2 shrink-0">
+                                {section.items.length > 1 && (
+                                  <div className="hidden sm:flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => scrollCategoryRowBy(section.name, 'left')}
+                                      aria-label={`Scroll ${section.name} left`}
+                                      className="w-8 h-8 rounded-xl bg-white hover:bg-slate-50 border-2 border-b-[3px] flex items-center justify-center transition active:translate-y-0.5 cursor-pointer"
+                                      style={{ borderColor: ct.border, borderBottomColor: ct.bevel, color: ct.text }}
+                                    >
+                                      <ChevronLeft className="w-4 h-4 stroke-[2.8]" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => scrollCategoryRowBy(section.name, 'right')}
+                                      aria-label={`Scroll ${section.name} right`}
+                                      className="w-8 h-8 rounded-xl bg-white hover:bg-slate-50 border-2 border-b-[3px] flex items-center justify-center transition active:translate-y-0.5 cursor-pointer"
+                                      style={{ borderColor: ct.border, borderBottomColor: ct.bevel, color: ct.text }}
+                                    >
+                                      <ChevronRight className="w-4 h-4 stroke-[2.8]" />
+                                    </button>
+                                  </div>
+                                )}
+
+                                <button
+                                  type="button"
+                                  onClick={() => openCategoryMoreView(section.name)}
+                                  className="inline-flex items-center gap-1.5 h-9 px-3.5 sm:px-4 rounded-xl text-white text-[11px] sm:text-xs font-black uppercase tracking-wide border-2 border-b-[4px] shadow-md transition-all active:translate-y-0.5 hover:brightness-105 cursor-pointer whitespace-nowrap"
+                                  style={{
+                                    backgroundColor: ct.activeBg,
+                                    borderColor: ct.activeBorder,
+                                    borderBottomColor: ct.activeBevel,
+                                  }}
+                                >
+                                  <span>More View</span>
+                                  <ChevronRight className="w-4 h-4 stroke-[3]" />
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* HORIZONTAL ITEM SLIDER FOR THIS CATEGORY */}
+                            <div
+                              ref={(el) => {
+                                categoryRowRefs.current[section.name] = el;
+                              }}
+                              className="flex flex-nowrap gap-3.5 sm:gap-4 overflow-x-auto scroll-smooth snap-x snap-mandatory pb-2 pt-0.5 [scrollbar-width:thin]"
+                            >
+                              {section.items.map((item) => renderPublicItemCard(item, true))}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="space-y-5">
+                      <div
+                        className="rounded-2xl border-2 border-b-[6px] px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 shadow-[0_8px_20px_rgba(15,23,42,0.12),inset_0_2px_0_rgba(255,255,255,0.85)]"
+                        style={{
+                          backgroundColor: activeTone.bg,
+                          borderColor: activeTone.border,
+                          borderBottomColor: activeTone.bevel,
+                        }}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
                           <button
                             type="button"
                             onClick={() => {
-                              setActiveDetailItem(item);
-                              setSelectedDetailImageIdx(0);
-                              setSelectedVariantIdx(null);
+                              setSelectedArtist(null);
+                              setActiveCategory('All Items');
+                              if (searchQuery) setSearchQuery('');
                             }}
-                            className="w-full text-[10px] font-extrabold hover:underline flex items-center justify-center gap-1"
-                            style={{ color: theme.accent }}
+                            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-white hover:bg-slate-50 border-2 border-b-[4px] text-xs font-black uppercase transition active:translate-y-0.5 cursor-pointer shrink-0"
+                            style={{
+                              borderColor: activeTone.border,
+                              borderBottomColor: activeTone.bevel,
+                              color: activeTone.text,
+                            }}
                           >
-                            <Eye className="w-3 h-3" /> View Full Details
+                            <ChevronLeft className="w-4 h-4 stroke-[2.8]" />
+                            <span>{selectedArtist ? 'All Works' : 'All Categories'}</span>
                           </button>
-                          <div className="grid grid-cols-2 gap-1.5">
-                            <Button
-                              type="button"
-                              onClick={() =>
-                                addItemToCart({ id: item.id, name: item.name, price: numericPrice, image: primaryImg }, true)
-                              }
-                              className="h-9 font-black uppercase text-[9px] rounded-xl shadow-md px-2"
-                              style={{
-                                backgroundColor: theme.accent,
-                                color: theme.onAccentText,
-                              }}
+
+                          {selectedArtist && (
+                            <div className="w-11 h-11 rounded-full border-2 border-purple-500 bg-purple-100 overflow-hidden flex items-center justify-center shrink-0 shadow-sm">
+                              {selectedArtist.photo ? (
+                                <img src={selectedArtist.photo} alt={selectedArtist.name} className="w-full h-full object-cover" />
+                              ) : (
+                                <User className="w-5 h-5 text-purple-600" />
+                              )}
+                            </div>
+                          )}
+
+                          <div className="min-w-0">
+                            <h3
+                              className="text-lg sm:text-2xl font-black uppercase tracking-tight truncate"
+                              style={{ color: activeTone.text }}
                             >
-                              <ShoppingCart className="w-3 h-3 mr-1 shrink-0" /> Buy
-                            </Button>
-                            <Button
-                              type="button"
-                              onClick={() => openBookingFor(item.name)}
-                              className="h-9 bg-emerald-600 hover:bg-emerald-700 text-white font-black uppercase text-[9px] rounded-xl shadow-md px-2"
+                              {selectedArtist
+                                ? `${selectedArtist.name} — Work Portfolio`
+                                : activeCategory === 'All Items'
+                                ? 'Search Results'
+                                : activeCategory}
+                            </h3>
+                            <p
+                              className="text-[11px] font-black uppercase tracking-wider opacity-80"
+                              style={{ color: activeTone.text }}
                             >
-                              <Calendar className="w-3 h-3 mr-1 shrink-0" /> Book
-                            </Button>
+                              {selectedArtist?.role ? `${selectedArtist.role} · ` : ''}Total {filteredItems.length} {filteredItems.length === 1 ? 'Work' : 'Works'} Shown Together
+                            </p>
                           </div>
                         </div>
-                      </CardContent>
-                    </Card>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+
+                        <span
+                          className="px-3.5 py-1.5 rounded-full text-xs font-black uppercase border-2 bg-white shadow-sm shrink-0"
+                          style={{ borderColor: activeTone.border, color: activeTone.text }}
+                        >
+                          {filteredItems.length} Total
+                        </span>
+                      </div>
+
+                      {filteredItems.length > 0 ? (
+                        <div className={cn('grid gap-3.5 sm:gap-5', theme.gridColsClass)}>
+                          {filteredItems.map((item) => renderPublicItemCard(item, false))}
+                        </div>
+                      ) : (
+                        <div
+                          className="py-12 px-6 text-center border-2 border-dashed rounded-3xl space-y-2"
+                          style={{ backgroundColor: theme.surfaceBg, borderColor: theme.cardBorder }}
+                        >
+                          <p className="text-sm font-black uppercase" style={{ color: theme.textPrimary }}>
+                            No matching items found
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedArtist(null);
+                              setActiveCategory('All Items');
+                              setSearchQuery('');
+                            }}
+                            className="text-xs font-black underline cursor-pointer"
+                            style={{ color: theme.accent }}
+                          >
+                            Back to all categories
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </>
+            );
+          })()}
         </section>
+        )}
 
         {/* 6. READ-ONLY INSTAGRAM REELS SHOWCASE (ONLY IF VENDOR ADDED REELS) */}
         {igVideos.length > 0 && (
-          <section className="max-w-[1400px] mx-auto px-4 sm:px-8 py-6 space-y-4">
+          <section className="w-full px-1 sm:px-3 py-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-black/10 pb-3">
               <div className="flex items-center gap-2.5">
                 <span className="h-9 w-9 rounded-xl bg-gradient-to-tr from-[#F58529] via-[#DD2A7B] to-[#8134AF] text-white flex items-center justify-center shadow">
@@ -1894,8 +2390,9 @@ export function PublicCatalogueView({
         )}
 
         {/* 7. READ-ONLY GOOGLE IMPORTED ITEMS & GALLERY (RIGHT ABOVE GOOGLE MAP — ZERO EDIT/MANAGE BUTTONS) */}
-        {googleGallery.length > 0 && (
-          <section className="max-w-[1400px] mx-auto px-4 sm:px-8 pt-8 pb-4 space-y-6">
+        {googleGallery.length > 0 &&
+          isLiveShopSectionVisible(vendor.featureVisibility, 'googleGallery') && (
+          <section className="w-full px-1 sm:px-3 pt-8 pb-4 space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b-2 border-black/10 pb-4">
               <div className="space-y-1 text-left">
                 <div className="flex items-center gap-2">
@@ -1999,11 +2496,25 @@ export function PublicCatalogueView({
             </div>
           </section>
         )}
+        {/* ARTISTS PORTFOLIO STRIP (BOTTOM POSITION RIGHT ABOVE GOOGLE MAP FOOTER — DEFAULT) */}
+        {artistStripPosition === 'bottom' &&
+          artistsWithCounts.length > 0 &&
+          isLiveShopSectionVisible(vendor.featureVisibility, 'artistsStrip') && (
+            <ArtistPortfolioStrip
+              artists={artistsWithCounts}
+              selectedArtistName={selectedArtist?.name}
+              themeConfig={vendor.artistStripTheme}
+              onSelectArtist={openArtistPortfolio}
+              showManageButton={false}
+              className="pt-6 pb-2"
+            />
+          )}
       </main>
 
       {/* 8. DARK WEBSITE FOOTER: FULL-WIDTH GOOGLE MAP + ADDRESS + REVIEWS + OPENING HOURS + READ-ONLY LEGAL POLICIES */}
-      <footer className="bg-[#0d1117] text-white border-t-[6px] border-black mt-10">
-        <div className="max-w-[1400px] mx-auto px-4 sm:px-10 pt-10 sm:pt-14 pb-10 space-y-10">
+      <footer className="bg-[#0d1117] text-white border-t-[6px] border-black mt-8">
+        {isLiveShopSectionVisible(vendor.featureVisibility, 'googleMapFooter') && (
+        <div className="w-full px-2 sm:px-3 pt-8 sm:pt-12 pb-8 space-y-8">
           {/* Interactive Google Map (Shown when coordinates exist — ZERO "Import From Google" settings button!) */}
           {hasGoogleLocation && (
             <div className="space-y-3.5 text-left">
@@ -2193,10 +2704,11 @@ export function PublicCatalogueView({
             </div>
           </div>
         </div>
+        )}
 
         {/* Bottom Read-Only Legal Policy Strip (ZERO Edit Policies button!) */}
         <div className="bg-black/70 border-t border-white/15">
-          <div className="max-w-[1400px] mx-auto px-4 sm:px-10 py-5 flex flex-col md:flex-row items-center justify-between gap-4">
+          <div className="w-full px-2 sm:px-3 py-5 flex flex-col md:flex-row items-center justify-between gap-4">
             <div className="flex flex-wrap items-center justify-center md:justify-start gap-2 sm:gap-3">
               <button
                 type="button"
@@ -2384,10 +2896,10 @@ export function PublicCatalogueView({
         <DialogContent className="max-w-lg bg-white border-4 border-black rounded-3xl p-5 sm:p-6 max-h-[90vh] overflow-y-auto text-slate-950">
           <DialogHeader>
             <DialogTitle className="text-xl font-black uppercase flex items-center gap-2">
-              <ShoppingCart className="w-5 h-5 text-blue-600" /> Your Order Cart ({cartCount})
+              <ShoppingCart className="w-5 h-5" style={{ color: theme.accent }} /> Shopping Basket ({cartCount})
             </DialogTitle>
             <DialogDescription className="text-xs text-slate-500">
-              Review selected items and place your order directly with {businessName}.
+              Review your items and send your order directly to {businessName}.
             </DialogDescription>
           </DialogHeader>
 
@@ -2396,15 +2908,23 @@ export function PublicCatalogueView({
               <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white mx-auto flex items-center justify-center">
                 <BadgeCheck className="w-7 h-7" />
               </div>
-              <h3 className="text-lg font-black uppercase text-emerald-950">Order Confirmed!</h3>
+              <h3 className="text-lg font-black uppercase text-emerald-950">Order Submitted!</h3>
               <p className="text-xs font-bold text-emerald-800">
                 Order ID: <span className="font-mono">{orderReceipt.orderId}</span> • {orderReceipt.count} item(s)
                 {orderReceipt.total > 0 ? ` • ₹${orderReceipt.total.toLocaleString('en-IN')}` : ''}
               </p>
               <p className="text-xs text-slate-600">
-                Thank you, <strong>{orderReceipt.customerName}</strong>. Your order request for {businessName} is ready.
+                Thank you, <strong>{orderReceipt.customerName}</strong>. Your order has been synced directly with {businessName}&apos;s dashboard.
               </p>
               <div className="flex flex-col gap-2 pt-2">
+                {cleanPhone && (
+                  <a
+                    href={`tel:${cleanPhone}`}
+                    className="w-full h-10 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black uppercase text-xs flex items-center justify-center gap-2"
+                  >
+                    <Phone className="w-4 h-4" /> Call {vendor.publicPhone}
+                  </a>
+                )}
                 {orderReceipt.whatsappHref && (
                   <a
                     href={orderReceipt.whatsappHref}
@@ -2413,14 +2933,6 @@ export function PublicCatalogueView({
                     className="w-full h-11 rounded-xl bg-[#25D366] hover:bg-[#1EBE5D] text-slate-950 font-black uppercase text-xs flex items-center justify-center gap-2 shadow-md"
                   >
                     <MessageCircle className="w-4 h-4" /> Send Receipt on WhatsApp
-                  </a>
-                )}
-                {cleanPhone && (
-                  <a
-                    href={`tel:${cleanPhone}`}
-                    className="w-full h-10 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black uppercase text-xs flex items-center justify-center gap-2"
-                  >
-                    <Phone className="w-4 h-4" /> Call {vendor.publicPhone}
                   </a>
                 )}
                 <Button
@@ -2437,10 +2949,17 @@ export function PublicCatalogueView({
               </div>
             </div>
           ) : cart.length === 0 ? (
-            <div className="py-10 text-center space-y-2">
+            <div className="py-10 text-center space-y-3">
               <ShoppingBag className="w-10 h-10 text-slate-300 mx-auto" />
-              <p className="text-sm font-bold text-slate-600">Your cart is empty</p>
-              <p className="text-xs text-slate-400">Tap Buy or + Add on any product to start your order.</p>
+              <p className="text-sm font-bold text-slate-600">Your basket is empty</p>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsCartOpen(false)}
+                className="h-10 rounded-xl font-bold text-xs"
+              >
+                Continue Shopping
+              </Button>
             </div>
           ) : (
             <div className="space-y-4">
@@ -2461,7 +2980,9 @@ export function PublicCatalogueView({
                       <div className="min-w-0">
                         <p className="text-xs font-black text-slate-900 truncate">{entry.name}</p>
                         <p className="text-xs font-bold text-emerald-700">
-                          {entry.price > 0 ? `₹${entry.price.toLocaleString('en-IN')}` : 'Price on Ask'}
+                          {entry.price > 0
+                            ? `₹${entry.price.toLocaleString('en-IN')} × ${entry.qty} = ₹${(entry.price * entry.qty).toLocaleString('en-IN')}`
+                            : 'Price on Ask'}
                         </p>
                       </div>
                     </div>
@@ -2471,34 +2992,42 @@ export function PublicCatalogueView({
                         type="button"
                         onClick={() => updateCartQty(entry.key, -1)}
                         className="h-7 w-7 rounded-lg bg-white border border-slate-300 flex items-center justify-center"
+                        aria-label="Decrease quantity"
                       >
-                        {entry.qty === 1 ? <Trash2 className="w-3.5 h-3.5 text-red-500" /> : <Minus className="w-3.5 h-3.5" />}
+                        <Minus className="w-3.5 h-3.5" />
                       </button>
                       <span className="w-6 text-center text-xs font-black">{entry.qty}</span>
                       <button
                         type="button"
                         onClick={() => updateCartQty(entry.key, 1)}
                         className="h-7 w-7 rounded-lg bg-white border border-slate-300 flex items-center justify-center"
+                        aria-label="Increase quantity"
                       >
                         <Plus className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCart((prev) => prev.filter((c) => c.key !== entry.key))}
+                        className="h-7 w-7 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 flex items-center justify-center ml-0.5"
+                        aria-label="Remove item"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 text-rose-600" />
                       </button>
                     </div>
                   </div>
                 ))}
               </div>
 
-              {cartTotal > 0 && (
-                <div className="flex items-center justify-between px-4 py-3 rounded-2xl bg-amber-50 border-2 border-amber-300">
-                  <span className="text-xs font-black uppercase text-amber-900">Estimated Total</span>
-                  <span className="text-lg font-black text-slate-950 font-mono">
-                    ₹{cartTotal.toLocaleString('en-IN')}
-                  </span>
-                </div>
-              )}
+              <div className="flex items-center justify-between px-4 py-3 rounded-2xl bg-slate-900 text-white">
+                <span className="text-xs font-black uppercase tracking-wider">Total ({cartCount} items)</span>
+                <span className="text-lg font-black font-mono text-amber-300">
+                  {cartTotal > 0 ? `₹${cartTotal.toLocaleString('en-IN')}` : 'Quote on Ask'}
+                </span>
+              </div>
 
               <div className="space-y-2.5 pt-1">
                 <Input
-                  placeholder="Your Name *"
+                  placeholder="Your Full Name *"
                   value={customerName}
                   onChange={(e) => {
                     setCustomerName(e.target.value);
@@ -2506,17 +3035,27 @@ export function PublicCatalogueView({
                   }}
                   className="h-10 rounded-xl border-slate-300 text-xs"
                 />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <Input
+                    type="tel"
+                    placeholder="Mobile Number *"
+                    value={customerPhone}
+                    onChange={(e) => {
+                      setCustomerPhone(e.target.value);
+                      if (cartError) setCartError('');
+                    }}
+                    className="h-10 rounded-xl border-slate-300 text-xs"
+                  />
+                  <Input
+                    type="email"
+                    placeholder="Email (optional)"
+                    value={customerEmail}
+                    onChange={(e) => setCustomerEmail(e.target.value)}
+                    className="h-10 rounded-xl border-slate-300 text-xs"
+                  />
+                </div>
                 <Input
-                  placeholder="Your Mobile Number *"
-                  value={customerPhone}
-                  onChange={(e) => {
-                    setCustomerPhone(e.target.value);
-                    if (cartError) setCartError('');
-                  }}
-                  className="h-10 rounded-xl border-slate-300 text-xs"
-                />
-                <Input
-                  placeholder="Delivery Address or Special Note (optional)"
+                  placeholder="Delivery Address or Note (optional)"
                   value={customerNote}
                   onChange={(e) => setCustomerNote(e.target.value)}
                   className="h-10 rounded-xl border-slate-300 text-xs"
@@ -2527,36 +3066,56 @@ export function PublicCatalogueView({
               <div className="space-y-2">
                 <Button
                   type="button"
-                  onClick={handleConfirmOrder}
-                  className="w-full h-12 rounded-xl bg-black hover:bg-blue-700 text-white font-black uppercase text-xs shadow-lg"
+                  disabled={isSubmittingOrder}
+                  onClick={() => void handleConfirmOrder()}
+                  className="w-full h-12 rounded-xl font-black uppercase text-xs shadow-lg"
+                  style={{
+                    backgroundColor: theme.accent,
+                    color: theme.onAccentText,
+                  }}
                 >
-                  <ShoppingBag className="w-4 h-4 mr-2" /> Confirm &amp; Place Order
+                  {isSubmittingOrder ? (
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  ) : (
+                    <ShoppingBag className="w-4 h-4 mr-2" />
+                  )}
+                  Checkout &amp; Place Order
                 </Button>
 
-                {waBase ? (
-                  <a
-                    href={buildCartWhatsAppHref()}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full h-11 rounded-xl bg-[#25D366] hover:bg-[#1EBE5D] text-slate-950 font-black uppercase text-xs flex items-center justify-center gap-2 shadow-md"
+                <div className="grid grid-cols-2 gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setIsCartOpen(false)}
+                    className="h-10 rounded-xl font-bold text-xs border-slate-300"
                   >
-                    <MessageCircle className="w-4 h-4" /> Send Order on WhatsApp
-                  </a>
-                ) : cleanPhone ? (
-                  <a
-                    href={`tel:${cleanPhone}`}
-                    className="w-full h-11 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black uppercase text-xs flex items-center justify-center gap-2 shadow-md"
-                  >
-                    <Phone className="w-4 h-4" /> Call {vendor.publicPhone} to Order
-                  </a>
-                ) : null}
+                    Continue Shopping
+                  </Button>
+                  {waBase ? (
+                    <a
+                      href={buildCartWhatsAppHref()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="h-10 rounded-xl bg-[#25D366] hover:bg-[#1EBE5D] text-slate-950 font-black uppercase text-[11px] flex items-center justify-center gap-1.5 shadow-sm"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" /> WhatsApp Order
+                    </a>
+                  ) : cleanPhone ? (
+                    <a
+                      href={`tel:${cleanPhone}`}
+                      className="h-10 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black uppercase text-[11px] flex items-center justify-center gap-1.5 shadow-sm"
+                    >
+                      <Phone className="w-3.5 h-3.5" /> Call to Order
+                    </a>
+                  ) : null}
+                </div>
               </div>
             </div>
           )}
         </DialogContent>
       </Dialog>
 
-      {/* CUSTOMER APPOINTMENT BOOKING DIALOG */}
+      {/* CUSTOMER APPOINTMENT BOOKING DIALOG (MATCHES INTERNAL BOOKING SYSTEM) */}
       <Dialog
         open={isBookingOpen}
         onOpenChange={(open) => {
@@ -2567,13 +3126,13 @@ export function PublicCatalogueView({
           }
         }}
       >
-        <DialogContent className="max-w-md bg-white border-4 border-black rounded-3xl p-5 sm:p-6 text-slate-950">
+        <DialogContent className="max-w-lg bg-white border-4 border-black rounded-3xl p-5 sm:p-6 max-h-[92vh] overflow-y-auto text-slate-950">
           <DialogHeader>
             <DialogTitle className="text-xl font-black uppercase flex items-center gap-2">
-              <Calendar className="w-5 h-5 text-blue-600" /> Book Appointment
+              <Calendar className="w-5 h-5" style={{ color: theme.accent }} /> Book Appointment
             </DialogTitle>
             <DialogDescription className="text-xs text-slate-500">
-              Reserve your preferred date &amp; time directly with {businessName}.
+              Select your service, date &amp; time. Bookings sync instantly to {businessName}&apos;s dashboard.
             </DialogDescription>
           </DialogHeader>
 
@@ -2582,16 +3141,29 @@ export function PublicCatalogueView({
               <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white mx-auto flex items-center justify-center">
                 <BadgeCheck className="w-7 h-7" />
               </div>
-              <h3 className="text-lg font-black uppercase text-emerald-950">Booking Confirmed!</h3>
-              <p className="text-xs font-bold text-emerald-800">
-                Ref: <span className="font-mono">{bookingReceipt.bookingId}</span>
-              </p>
+              <h3 className="text-lg font-black uppercase text-emerald-950">Appointment Requested!</h3>
+              <div className="flex items-center justify-center gap-2">
+                <span className="text-xs font-mono font-black px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-900">
+                  #{bookingReceipt.bookingId}
+                </span>
+                <span className="text-[11px] font-black uppercase px-2.5 py-1 rounded-lg bg-amber-100 border border-amber-300 text-amber-900">
+                  Status: {bookingReceipt.status}
+                </span>
+              </div>
               <div className="text-xs text-slate-700 bg-white rounded-xl p-3 border border-emerald-200 space-y-1 text-left">
                 <p><strong>Service:</strong> {bookingReceipt.service}</p>
                 <p><strong>Date &amp; Time:</strong> {bookingReceipt.date} • {bookingReceipt.time}</p>
                 <p><strong>Customer:</strong> {bookingReceipt.name}</p>
               </div>
               <div className="flex flex-col gap-2 pt-1">
+                {cleanPhone && (
+                  <a
+                    href={`tel:${cleanPhone}`}
+                    className="w-full h-10 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black uppercase text-xs flex items-center justify-center gap-2"
+                  >
+                    <Phone className="w-4 h-4" /> Call {vendor.publicPhone}
+                  </a>
+                )}
                 {bookingReceipt.whatsappHref && (
                   <a
                     href={bookingReceipt.whatsappHref}
@@ -2599,15 +3171,7 @@ export function PublicCatalogueView({
                     rel="noopener noreferrer"
                     className="w-full h-11 rounded-xl bg-[#25D366] hover:bg-[#1EBE5D] text-slate-950 font-black uppercase text-xs flex items-center justify-center gap-2 shadow-md"
                   >
-                    <MessageCircle className="w-4 h-4" /> Share Booking on WhatsApp
-                  </a>
-                )}
-                {cleanPhone && (
-                  <a
-                    href={`tel:${cleanPhone}`}
-                    className="w-full h-10 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black uppercase text-xs flex items-center justify-center gap-2"
-                  >
-                    <Phone className="w-4 h-4" /> Call {vendor.publicPhone}
+                    <MessageCircle className="w-4 h-4" /> Confirm on WhatsApp
                   </a>
                 )}
                 <Button
@@ -2625,75 +3189,373 @@ export function PublicCatalogueView({
             </div>
           ) : (
             <div className="space-y-3 pt-1">
-              <Input
-                placeholder="Service / Product Name"
-                value={bookingService}
-                onChange={(e) => setBookingService(e.target.value)}
-                className="h-10 rounded-xl border-slate-300 text-xs font-semibold"
-              />
+              <div className="space-y-1">
+                <label className="text-[11px] font-black uppercase text-slate-700">
+                  Select Service / Item
+                </label>
+                {items.length > 0 ? (
+                  <select
+                    value={bookingService}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setBookingService(val);
+                      const found = items.find((it) => it.name === val);
+                      setBookingServicePrice(found ? Number(found.price) || 0 : 0);
+                    }}
+                    className="w-full h-10 px-3 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900"
+                  >
+                    <option value="">General Appointment / Consultation</option>
+                    {items.map((it) => (
+                      <option key={it.id} value={it.name}>
+                        {it.name}{Number(it.price) > 0 ? ` — ₹${Number(it.price).toLocaleString('en-IN')}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <Input
+                    placeholder="Service / Appointment Purpose"
+                    value={bookingService}
+                    onChange={(e) => setBookingService(e.target.value)}
+                    className="h-10 rounded-xl border-slate-300 text-xs font-semibold"
+                  />
+                )}
+                {bookingServicePrice > 0 && (
+                  <p className="text-[11px] font-black text-emerald-700">
+                    Estimated Price: ₹{bookingServicePrice.toLocaleString('en-IN')}
+                  </p>
+                )}
+              </div>
+
               <div className="grid grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-black uppercase text-slate-700">Date *</label>
+                  <Input
+                    type="date"
+                    value={bookingDate}
+                    onChange={(e) => setBookingDate(e.target.value)}
+                    className="h-10 rounded-xl border-slate-300 text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-black uppercase text-slate-700">Time *</label>
+                  <Input
+                    type="time"
+                    value={bookingTime}
+                    onChange={(e) => setBookingTime(e.target.value)}
+                    className="h-10 rounded-xl border-slate-300 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { label: '10:00 AM', val: '10:00' },
+                  { label: '12:00 PM', val: '12:00' },
+                  { label: '02:00 PM', val: '14:00' },
+                  { label: '04:00 PM', val: '16:00' },
+                  { label: '06:00 PM', val: '18:00' },
+                ].map((slot) => (
+                  <button
+                    key={slot.val}
+                    type="button"
+                    onClick={() => setBookingTime(slot.val)}
+                    className={cn(
+                      'px-2.5 py-1 rounded-lg text-[10px] font-black border transition-all',
+                      bookingTime === slot.val
+                        ? 'text-white border-transparent'
+                        : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
+                    )}
+                    style={
+                      bookingTime === slot.val
+                        ? { backgroundColor: theme.accent, color: theme.onAccentText }
+                        : undefined
+                    }
+                  >
+                    {slot.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <Input
-                  type="date"
-                  value={bookingDate}
-                  onChange={(e) => setBookingDate(e.target.value)}
+                  placeholder="Your Full Name *"
+                  value={bookingName}
+                  onChange={(e) => {
+                    setBookingName(e.target.value);
+                    if (bookingError) setBookingError('');
+                  }}
                   className="h-10 rounded-xl border-slate-300 text-xs"
                 />
                 <Input
-                  type="time"
-                  value={bookingTime}
-                  onChange={(e) => setBookingTime(e.target.value)}
+                  type="tel"
+                  placeholder="Mobile Number *"
+                  value={bookingPhone}
+                  onChange={(e) => {
+                    setBookingPhone(e.target.value);
+                    if (bookingError) setBookingError('');
+                  }}
                   className="h-10 rounded-xl border-slate-300 text-xs"
                 />
               </div>
-              <Input
-                placeholder="Your Name *"
-                value={bookingName}
-                onChange={(e) => {
-                  setBookingName(e.target.value);
-                  if (bookingError) setBookingError('');
-                }}
-                className="h-10 rounded-xl border-slate-300 text-xs"
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <Input
+                  type="email"
+                  placeholder="Email Address (optional)"
+                  value={bookingEmail}
+                  onChange={(e) => setBookingEmail(e.target.value)}
+                  className="h-10 rounded-xl border-slate-300 text-xs"
+                />
+                <Input
+                  placeholder="Location / Area (optional)"
+                  value={bookingLocation}
+                  onChange={(e) => setBookingLocation(e.target.value)}
+                  className="h-10 rounded-xl border-slate-300 text-xs"
+                />
+              </div>
+
+              <textarea
+                rows={2}
+                placeholder="Describe what you need or any special instructions..."
+                value={bookingNotes}
+                onChange={(e) => setBookingNotes(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs resize-none focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
-              <Input
-                placeholder="Your Mobile Number *"
-                value={bookingPhone}
-                onChange={(e) => {
-                  setBookingPhone(e.target.value);
-                  if (bookingError) setBookingError('');
-                }}
-                className="h-10 rounded-xl border-slate-300 text-xs"
-              />
+
               {bookingError && <p className="text-xs font-bold text-rose-600">{bookingError}</p>}
 
               <Button
                 type="button"
-                onClick={handleConfirmBooking}
-                className="w-full h-11 rounded-xl bg-black hover:bg-emerald-700 text-white font-black uppercase text-xs shadow-md"
+                disabled={isSubmittingBooking}
+                onClick={() => void handleConfirmBooking()}
+                className="w-full h-11 rounded-xl font-black uppercase text-xs shadow-md"
+                style={{ backgroundColor: theme.accent, color: theme.onAccentText }}
               >
-                <Calendar className="w-4 h-4 mr-2" /> Confirm Appointment Booking
+                {isSubmittingBooking ? (
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                ) : (
+                  <Calendar className="w-4 h-4 mr-2" />
+                )}
+                Confirm Appointment Booking
               </Button>
 
-              {waBase ? (
+              {waBase && (
                 <a
                   href={buildBookingWhatsAppHref()}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full h-11 rounded-xl bg-[#25D366] hover:bg-[#1EBE5D] text-slate-950 font-black uppercase text-xs flex items-center justify-center gap-2 shadow-md"
+                  className="w-full h-10 rounded-xl bg-[#25D366] hover:bg-[#1EBE5D] text-slate-950 font-black uppercase text-xs flex items-center justify-center gap-2 shadow-sm"
                 >
-                  <MessageCircle className="w-4 h-4" /> Instant Book on WhatsApp
+                  <MessageCircle className="w-4 h-4" /> Quick Book on WhatsApp
                 </a>
-              ) : cleanPhone ? (
-                <a
-                  href={`tel:${cleanPhone}`}
-                  className="w-full h-11 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black uppercase text-xs flex items-center justify-center gap-2 shadow-md"
-                >
-                  <Phone className="w-4 h-4" /> Call to Book ({vendor.publicPhone})
-                </a>
-              ) : null}
+              )}
             </div>
           )}
         </DialogContent>
       </Dialog>
+
+      {/* CUSTOMER SHARE WEBSITE MODAL */}
+      <Dialog open={isShareOpen} onOpenChange={setIsShareOpen}>
+        <DialogContent className="max-w-md bg-white border-4 border-black rounded-3xl p-5 sm:p-6 text-slate-950">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-black uppercase flex items-center gap-2">
+              <Share2 className="w-5 h-5" style={{ color: theme.accent }} /> Share {businessName}
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              Share this Live Shop Website link with friends &amp; family on WhatsApp or social media.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            {/* Share Preview Card (Name + Logo + Custom URL) */}
+            <div className="rounded-2xl border-2 border-slate-200 bg-slate-50 p-3 flex items-center gap-3">
+              <div className="w-14 h-14 rounded-xl bg-white border border-slate-300 overflow-hidden shrink-0 flex items-center justify-center">
+                {vendor.logo ? (
+                  <img src={vendor.logo} alt={businessName} className="w-full h-full object-cover" />
+                ) : (
+                  <span className="font-black text-slate-800">{businessName.slice(0, 2).toUpperCase()}</span>
+                )}
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-black text-slate-950 truncate">{businessName}</p>
+                <p className="text-[11px] font-mono text-blue-700 truncate">{urls.displayUrlLabel}</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              <a
+                href={shareLinks.whatsapp}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => logShopAnalytics('whatsapp')}
+                className="flex flex-col items-center gap-1.5 p-3 rounded-xl bg-[#25D366] text-slate-950 font-black text-[11px] uppercase"
+              >
+                <MessageCircle className="w-5 h-5" /> WhatsApp
+              </a>
+              <a
+                href={shareLinks.facebook}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => logShopAnalytics('facebook')}
+                className="flex flex-col items-center gap-1.5 p-3 rounded-xl bg-[#1877F2] text-white font-black text-[11px] uppercase"
+              >
+                <Facebook className="w-5 h-5" /> Facebook
+              </a>
+              <button
+                type="button"
+                onClick={() => {
+                  void handleCopyShopUrl();
+                  logShopAnalytics('instagram');
+                }}
+                className="flex flex-col items-center gap-1.5 p-3 rounded-xl bg-gradient-to-tr from-[#F58529] via-[#DD2A7B] to-[#8134AF] text-white font-black text-[11px] uppercase"
+              >
+                <Instagram className="w-5 h-5" /> Instagram
+              </button>
+              <a
+                href={shareLinks.telegram}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => logShopAnalytics('telegram')}
+                className="flex flex-col items-center gap-1.5 p-3 rounded-xl bg-[#229ED9] text-white font-black text-[11px] uppercase"
+              >
+                <Send className="w-5 h-5" /> Telegram
+              </a>
+              <a
+                href={shareLinks.twitter}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => logShopAnalytics('twitter')}
+                className="flex flex-col items-center gap-1.5 p-3 rounded-xl bg-slate-900 text-white font-black text-[11px] uppercase"
+              >
+                <Twitter className="w-5 h-5" /> X / Twitter
+              </a>
+              <button
+                type="button"
+                onClick={() => void handleNativeCustomerShare()}
+                className="flex flex-col items-center gap-1.5 p-3 rounded-xl bg-indigo-600 text-white font-black text-[11px] uppercase"
+              >
+                <Share2 className="w-5 h-5" /> More Apps
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                readOnly
+                value={urls.catalogueUrl}
+                className="flex-1 h-10 px-3 rounded-xl border border-slate-300 bg-slate-50 text-xs font-mono text-slate-800"
+              />
+              <Button
+                type="button"
+                onClick={() => void handleCopyShopUrl()}
+                className="h-10 px-4 rounded-xl font-black text-xs"
+                style={{ backgroundColor: theme.accent, color: theme.onAccentText }}
+              >
+                {copiedLink ? <Check className="w-4 h-4 mr-1" /> : <Copy className="w-4 h-4 mr-1" />}
+                {copiedLink ? 'Copied' : 'Copy'}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* CUSTOMER QR CODE MODAL (SCAN + DOWNLOAD PNG / JPG / PDF) */}
+      <Dialog open={isQrOpen} onOpenChange={setIsQrOpen}>
+        <DialogContent className="max-w-md bg-white border-4 border-black rounded-3xl p-5 sm:p-6 text-slate-950">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-black uppercase flex items-center gap-2">
+              <QrCode className="w-5 h-5" style={{ color: theme.accent }} /> Shop QR Code
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              Scan to open {businessName}&apos;s official website directly on any mobile phone.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="flex flex-col items-center space-y-4">
+            <div
+              className="w-56 h-56 rounded-2xl p-3 bg-white border-4 shadow-xl flex items-center justify-center"
+              style={{ borderColor: theme.accent }}
+            >
+              {isQrLoading || !qrDataUrl ? (
+                <Loader2 className="w-8 h-8 animate-spin text-slate-400" />
+              ) : (
+                <img src={qrDataUrl} alt={`${businessName} QR Code`} className="w-full h-full object-contain" />
+              )}
+            </div>
+
+            <p className="text-[11px] font-mono font-bold text-slate-600 text-center break-all">
+              {urls.catalogueUrl}
+            </p>
+
+            <div className="grid grid-cols-3 gap-2 w-full">
+              <Button
+                type="button"
+                disabled={Boolean(isQrDownloading)}
+                onClick={() => void handleDownloadCustomerQr('png')}
+                className="h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-[11px]"
+              >
+                {isQrDownloading === 'png' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5 mr-1" />}
+                PNG
+              </Button>
+              <Button
+                type="button"
+                disabled={Boolean(isQrDownloading)}
+                onClick={() => void handleDownloadCustomerQr('jpg')}
+                className="h-10 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-black text-[11px]"
+              >
+                {isQrDownloading === 'jpg' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImageIcon className="w-3.5 h-3.5 mr-1" />}
+                JPG
+              </Button>
+              <Button
+                type="button"
+                disabled={Boolean(isQrDownloading)}
+                onClick={() => void handleDownloadCustomerQr('pdf')}
+                className="h-10 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-[11px]"
+              >
+                {isQrDownloading === 'pdf' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5 mr-1" />}
+                PDF
+              </Button>
+            </div>
+
+            <a
+              href={shareLinks.whatsapp}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => logShopAnalytics('whatsapp')}
+              className="w-full h-11 rounded-xl bg-[#25D366] hover:bg-[#1EBE5D] text-slate-950 font-black uppercase text-xs flex items-center justify-center gap-2 shadow-sm"
+            >
+              <MessageCircle className="w-4 h-4" /> Share QR Link on WhatsApp
+            </a>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* FLOATING SMART SHOPPING BASKET BAR — STRICTLY HIDDEN WHEN EMPTY (cartCount === 0) */}
+      {cartCount > 0 && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-md animate-in slide-in-from-bottom-4 duration-300">
+          <button
+            type="button"
+            onClick={() => setIsCartOpen(true)}
+            className="w-full h-14 px-5 rounded-2xl border-2 border-white shadow-[0_14px_34px_rgba(0,0,0,0.45)] flex items-center justify-between gap-3"
+            style={{
+              background: theme.ribbonGradient,
+              color: theme.onAccentText,
+            }}
+          >
+            <div className="flex items-center gap-2.5">
+              <span className="h-8 w-8 rounded-xl bg-black/20 flex items-center justify-center font-black text-xs">
+                {cartCount}
+              </span>
+              <span className="font-black uppercase text-xs sm:text-sm tracking-wide">
+                View Basket
+              </span>
+            </div>
+            <span className="font-black font-mono text-sm sm:text-base">
+              {cartTotal > 0 ? `₹${cartTotal.toLocaleString('en-IN')}` : `${cartCount} Item(s)`} →
+            </span>
+          </button>
+        </div>
+      )}
 
       {/* READ-ONLY GALLERY LIGHTBOX */}
       <Dialog open={!!lightboxPhoto} onOpenChange={(open) => !open && setLightboxPhoto(null)}>

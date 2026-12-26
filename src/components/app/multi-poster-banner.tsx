@@ -101,9 +101,10 @@ function compressPosterImage(file: File, maxDim = 1100, quality = 0.72): Promise
 
 interface MultiPosterBannerProps {
   onOpenSettings?: () => void;
+  showControls?: boolean;
 }
 
-export function MultiPosterBanner({ onOpenSettings }: MultiPosterBannerProps) {
+export function MultiPosterBanner({ onOpenSettings, showControls = true }: MultiPosterBannerProps) {
   const { businessDetails, setBusinessDetails, isGuestMode } = useAppState();
   const { firestore } = useFirebase();
   const { user } = useUser();
@@ -397,64 +398,70 @@ export function MultiPosterBanner({ onOpenSettings }: MultiPosterBannerProps) {
               <ImageIcon className="w-8 h-8" />
             </div>
             <p className="text-xs sm:text-sm font-bold text-gray-200 max-w-md">
-              Upload multiple shop posters right here to display an auto-sliding banner.
+              {showControls
+                ? 'Upload multiple shop posters right here to display an auto-sliding banner.'
+                : 'Banner posters can be uploaded from Settings.'}
             </p>
-            <div className="flex flex-wrap items-center justify-center gap-2.5">
-              <Button
-                type="button"
-                size="sm"
-                disabled={isUploading}
-                onClick={() => fileInputRef.current?.click()}
-                className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs rounded-full px-5 shadow-md"
-              >
-                {isUploading ? (
-                  <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
-                ) : (
-                  <Upload className="w-4 h-4 mr-1.5" />
-                )}
-                Upload Multi Posters
-              </Button>
-              {onOpenSettings && (
+            {showControls && (
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
                 <Button
                   type="button"
                   size="sm"
-                  onClick={onOpenSettings}
-                  className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-full px-5"
+                  disabled={isUploading}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs rounded-full px-5 shadow-md"
                 >
-                  Import Poster from Google
+                  {isUploading ? (
+                    <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                  ) : (
+                    <Upload className="w-4 h-4 mr-1.5" />
+                  )}
+                  Upload Multi Posters
                 </Button>
-              )}
-            </div>
+                {onOpenSettings && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={onOpenSettings}
+                    className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-full px-5"
+                  >
+                    Import Poster from Google
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
         )}
 
         {/* Top-Right Floating Multi-Poster Upload & Manage Controls */}
-        <div className="absolute top-3 right-3 sm:top-4 sm:right-6 z-20 flex items-center gap-2">
-          <button
-            type="button"
-            disabled={isUploading || posters.length >= MAX_POSTERS}
-            onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-full bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-950 font-black text-[11px] sm:text-xs uppercase shadow-lg border border-amber-200/80 transition-all"
-          >
-            {isUploading ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Plus className="w-3.5 h-3.5" />
-            )}
-            <span>{posters.length > 0 ? 'Add Posters' : 'Upload Posters'}</span>
-          </button>
-
-          {posters.length > 0 && (
+        {showControls && (
+          <div className="absolute top-3 right-3 sm:top-4 sm:right-6 z-20 flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setIsManagerOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:py-2 rounded-full bg-black/65 hover:bg-black/85 text-white font-bold text-[11px] sm:text-xs border border-white/25 backdrop-blur-md shadow-lg transition-all"
+              disabled={isUploading || posters.length >= MAX_POSTERS}
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-full bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-950 font-black text-[11px] sm:text-xs uppercase shadow-lg border border-amber-200/80 transition-all"
             >
-              <Layers className="w-3.5 h-3.5 text-amber-400" />
-              <span>Manage ({posters.length})</span>
+              {isUploading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Plus className="w-3.5 h-3.5" />
+              )}
+              <span>{posters.length > 0 ? 'Add Posters' : 'Upload Posters'}</span>
             </button>
-          )}
-        </div>
+
+            {posters.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setIsManagerOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:py-2 rounded-full bg-black/65 hover:bg-black/85 text-white font-bold text-[11px] sm:text-xs border border-white/25 backdrop-blur-md shadow-lg transition-all"
+              >
+                <Layers className="w-3.5 h-3.5 text-amber-400" />
+                <span>Manage ({posters.length})</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* MULTI-POSTER MANAGER MODAL */}

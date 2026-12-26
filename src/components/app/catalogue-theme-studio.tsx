@@ -18,6 +18,7 @@ import { useFirebase, useUser } from '@/firebase';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import {
+  applyCatalogueThemeCssVariables,
   CATALOGUE_COLOR_TONES,
   CATALOGUE_SURFACE_MODES,
   CATALOGUE_TEMPLATES,
@@ -164,13 +165,15 @@ export function CatalogueThemeStudio({
       const current = normalizeCatalogueTheme(businessDetails?.catalogueTheme);
       setDraft(current);
       setOriginalTheme(current);
+      applyCatalogueThemeCssVariables(current);
     }
   }, [open, businessDetails?.catalogueTheme]);
 
-  // Apply live preview immediately to the Catalogue page so the vendor can inspect every style live
+  // Apply live preview immediately to the ENTIRE website via CSS variables (no reload!)
   const updateDraft = (patch: Partial<CatalogueThemeConfig>) => {
     const next = normalizeCatalogueTheme({ ...draft, ...patch });
     setDraft(next);
+    applyCatalogueThemeCssVariables(next);
     setBusinessDetails({
       ...(businessDetails || {}),
       catalogueTheme: next,
@@ -178,6 +181,7 @@ export function CatalogueThemeStudio({
   };
 
   const handleCancel = () => {
+    applyCatalogueThemeCssVariables(originalTheme);
     setBusinessDetails({
       ...(businessDetails || {}),
       catalogueTheme: originalTheme,
@@ -194,6 +198,7 @@ export function CatalogueThemeStudio({
     };
 
     try {
+      applyCatalogueThemeCssVariables(finalTheme);
       setBusinessDetails(updatedDetails);
       setOriginalTheme(finalTheme);
 
@@ -215,8 +220,8 @@ export function CatalogueThemeStudio({
           importedGooglePhotos,
         }).catch(() => {});
         toast({
-          title: 'Catalogue Design Saved',
-          description: 'Selected design template, theme & color tone applied.',
+          title: 'Global Theme Applied & Saved',
+          description: 'Selected color theme & layout updated instantly across your website and Live Shop.',
         });
         onOpenChange(false);
         return;
@@ -242,8 +247,8 @@ export function CatalogueThemeStudio({
       });
 
       toast({
-        title: 'Catalogue Design Published Live',
-        description: 'Your Live Shop and shared QR/WhatsApp catalogue now display your chosen template & color tone.',
+        title: 'Global Theme Published Live',
+        description: 'Your 24-theme style now syncs instantly across your Dashboard, Live Shop & shared links.',
       });
       onOpenChange(false);
     } catch (err) {
@@ -268,8 +273,8 @@ export function CatalogueThemeStudio({
         else onOpenChange(true);
       }}
     >
-      <DialogContent className="max-w-4xl max-h-[92vh] overflow-y-auto bg-[#0b1018] text-white border-2 border-amber-500/70 rounded-3xl p-0 shadow-2xl">
-        <div className="h-2 w-full" style={{ background: previewResolved.ribbonGradient }} />
+      <DialogContent className="max-w-5xl max-h-[92vh] overflow-y-auto bg-[#0b1018] text-white border-2 border-amber-500/70 rounded-3xl p-0 shadow-2xl">
+        <div className="h-2.5 w-full" style={{ background: previewResolved.ribbonGradient }} />
 
         <div className="p-5 sm:p-7 space-y-6">
           <DialogHeader className="text-left space-y-1.5">
@@ -286,10 +291,10 @@ export function CatalogueThemeStudio({
                 </div>
                 <div>
                   <DialogTitle className="text-lg sm:text-2xl font-black tracking-tight text-white">
-                    Catalogue Design, Theme &amp; Color Tone Studio
+                    Global 24 Color Theme &amp; Layout Studio
                   </DialogTitle>
                   <DialogDescription className="text-xs sm:text-sm text-slate-400">
-                    Choose from 6 storefront layouts, 8 curated color tones (or any custom brand color), and light/warm/dark themes.
+                    Choose from 6 storefront layouts, 24 instant global color themes (updates entire website without reload), or any custom brand hex color.
                   </DialogDescription>
                 </div>
               </div>
@@ -304,12 +309,169 @@ export function CatalogueThemeStudio({
             </div>
           </DialogHeader>
 
-          {/* 1. 6 DESIGN TEMPLATES */}
+          {/* 1. 24 PREMIUM GLOBAL COLOR THEMES (WITH LIVE CARD & BUTTON PREVIEW) */}
+          <section className="space-y-3 rounded-2xl bg-[#111827] border border-white/10 p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-2">
+                <Palette className="w-4 h-4" />
+                1. Global Color Theme Library (24 Themes — Instant Preview)
+              </h3>
+              <span
+                className="text-[11px] font-black px-2.5 py-1 rounded-lg border"
+                style={{
+                  backgroundColor: `${previewResolved.accent}22`,
+                  borderColor: previewResolved.accent,
+                  color: '#FFFFFF',
+                }}
+              >
+                Active: {previewResolved.toneMeta.name} ({previewResolved.accent})
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+              {CATALOGUE_COLOR_TONES.map((tone, idx) => {
+                const isSelected = !draft.customAccentHex && previewResolved.toneMeta.id === tone.id;
+                const previewBg = tone.isNaturallyDark ? tone.bgDark : tone.bgLight;
+                const previewCard = tone.isNaturallyDark ? '#161F30' : '#FFFFFF';
+                const previewText = tone.isNaturallyDark ? '#F8FAFC' : '#0F172A';
+                const previewBorder = tone.isNaturallyDark ? tone.borderDark : tone.borderLight;
+
+                return (
+                  <button
+                    key={tone.id}
+                    type="button"
+                    onClick={() =>
+                      updateDraft({
+                        colorTone: tone.id as CatalogueColorToneId,
+                        customAccentHex: '',
+                      })
+                    }
+                    className={cn(
+                      'text-left rounded-2xl overflow-hidden border-2 transition-all flex flex-col bg-[#0d1422] hover:scale-[1.01]',
+                      isSelected
+                        ? 'border-white shadow-[0_0_0_2px_rgba(255,255,255,0.3),0_10px_28px_rgba(0,0,0,0.6)]'
+                        : 'border-white/10 hover:border-white/35'
+                    )}
+                  >
+                    {/* Live Header Gradient Bar */}
+                    <div className="h-2.5 w-full" style={{ background: tone.ribbonGradient }} />
+
+                    {/* Mini Live Card + Button Preview */}
+                    <div className="p-2.5 space-y-2" style={{ backgroundColor: previewBg }}>
+                      <div
+                        className="rounded-lg p-2 border space-y-1.5"
+                        style={{ backgroundColor: previewCard, borderColor: previewBorder }}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span
+                            className="text-[10px] font-black truncate"
+                            style={{ color: previewText }}
+                          >
+                            {idx + 1}. {tone.name}
+                          </span>
+                          {isSelected && (
+                            <span
+                              className="w-4 h-4 rounded-full flex items-center justify-center shrink-0"
+                              style={{ backgroundColor: tone.accent, color: tone.onAccentText }}
+                            >
+                              <Check className="w-2.5 h-2.5" />
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Swatches: Primary, Secondary, Background */}
+                        <div className="flex items-center gap-1">
+                          <span
+                            className="h-3.5 w-3.5 rounded-full border border-black/20"
+                            style={{ backgroundColor: tone.accent }}
+                            title="Primary"
+                          />
+                          <span
+                            className="h-3.5 w-3.5 rounded-full border border-black/20"
+                            style={{ backgroundColor: tone.secondary }}
+                            title="Secondary"
+                          />
+                          <span
+                            className="h-3.5 w-3.5 rounded-full border border-black/25"
+                            style={{ backgroundColor: previewBg }}
+                            title="Background"
+                          />
+                          <span
+                            className="ml-auto px-2 py-0.5 rounded text-[9px] font-black uppercase"
+                            style={{
+                              backgroundColor: tone.accent,
+                              color: tone.onAccentText,
+                            }}
+                          >
+                            Button
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Explicit Select / Active Bar */}
+                      <div
+                        className="w-full py-1 rounded-lg text-center text-[10px] font-black uppercase tracking-wider"
+                        style={{
+                          backgroundColor: isSelected ? tone.accent : 'rgba(15,23,42,0.12)',
+                          color: isSelected
+                            ? tone.onAccentText
+                            : tone.isNaturallyDark
+                            ? '#E2E8F0'
+                            : '#1E293B',
+                        }}
+                      >
+                        {isSelected ? '✓ Active Theme' : 'Select Theme'}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Custom Brand Color Picker */}
+            <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-white/10">
+              <label className="text-xs font-bold text-slate-300">Custom Brand Color:</label>
+              <input
+                type="color"
+                value={sanitizeHexColor(draft.customAccentHex) || previewResolved.accent}
+                onChange={(e) => updateDraft({ customAccentHex: e.target.value.toUpperCase() })}
+                className="h-9 w-12 rounded-lg bg-transparent border border-white/25 cursor-pointer"
+                aria-label="Pick custom brand hex color"
+              />
+              <Input
+                value={draft.customAccentHex || ''}
+                onChange={(e) => {
+                  const val = e.target.value.toUpperCase();
+                  if (/^#?[0-9A-F]{0,6}$/.test(val)) {
+                    const formatted = val.startsWith('#') || !val ? val : `#${val}`;
+                    if (formatted.length === 7 || formatted.length === 0) {
+                      updateDraft({ customAccentHex: formatted });
+                    } else {
+                      setDraft((prev) => ({ ...prev, customAccentHex: formatted }));
+                    }
+                  }
+                }}
+                placeholder="#D97706"
+                className="w-32 h-9 bg-black/40 border-white/20 text-white font-mono text-xs rounded-lg"
+              />
+              {draft.customAccentHex && (
+                <button
+                  type="button"
+                  onClick={() => updateDraft({ customAccentHex: '' })}
+                  className="text-xs font-bold text-amber-300 hover:underline"
+                >
+                  Clear Custom Color
+                </button>
+              )}
+            </div>
+          </section>
+
+          {/* 2. 6 DESIGN TEMPLATES */}
           <section className="space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-2">
                 <LayoutTemplate className="w-4 h-4" />
-                1. Choose Storefront Layout &amp; Style (6 Designs)
+                2. Storefront Layout &amp; Style (6 Designs)
               </h3>
               <span className="text-[11px] text-slate-400 font-semibold">
                 Active: {previewResolved.templateMeta.name}
@@ -366,88 +528,6 @@ export function CatalogueThemeStudio({
                   </button>
                 );
               })}
-            </div>
-          </section>
-
-          {/* 2. COLOR TONE PICKER + CUSTOM BRAND HEX */}
-          <section className="space-y-3 rounded-2xl bg-[#111827] border border-white/10 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-2">
-                <Palette className="w-4 h-4" />
-                2. Color Tone &amp; Brand Accent
-              </h3>
-              <span className="text-[11px] font-mono text-slate-300">
-                Active Color: {previewResolved.accent}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              {CATALOGUE_COLOR_TONES.map((tone) => {
-                const isSelected = !draft.customAccentHex && draft.colorTone === tone.id;
-                return (
-                  <button
-                    key={tone.id}
-                    type="button"
-                    onClick={() =>
-                      updateDraft({
-                        colorTone: tone.id as CatalogueColorToneId,
-                        customAccentHex: '',
-                      })
-                    }
-                    className={cn(
-                      'flex items-center gap-2.5 px-3 py-2.5 rounded-xl border-2 text-left transition-all',
-                      isSelected
-                        ? 'bg-white/10 border-white text-white shadow'
-                        : 'bg-black/30 border-white/10 text-slate-300 hover:border-white/30'
-                    )}
-                  >
-                    <span
-                      className="w-6 h-6 rounded-lg shrink-0 border border-white/30 flex items-center justify-center"
-                      style={{ backgroundColor: tone.accent, color: tone.onAccentText }}
-                    >
-                      {isSelected && <Check className="w-3.5 h-3.5" />}
-                    </span>
-                    <span className="text-xs font-bold truncate">{tone.name}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Custom Brand Color Picker */}
-            <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-white/10">
-              <label className="text-xs font-bold text-slate-300">Custom Brand Color:</label>
-              <input
-                type="color"
-                value={sanitizeHexColor(draft.customAccentHex) || previewResolved.accent}
-                onChange={(e) => updateDraft({ customAccentHex: e.target.value.toUpperCase() })}
-                className="h-9 w-12 rounded-lg bg-transparent border border-white/25 cursor-pointer"
-                aria-label="Pick custom brand hex color"
-              />
-              <Input
-                value={draft.customAccentHex || ''}
-                onChange={(e) => {
-                  const val = e.target.value.toUpperCase();
-                  if (/^#?[0-9A-F]{0,6}$/.test(val)) {
-                    const formatted = val.startsWith('#') || !val ? val : `#${val}`;
-                    if (formatted.length === 7 || formatted.length === 0) {
-                      updateDraft({ customAccentHex: formatted });
-                    } else {
-                      setDraft((prev) => ({ ...prev, customAccentHex: formatted }));
-                    }
-                  }
-                }}
-                placeholder="#D97706"
-                className="w-32 h-9 bg-black/40 border-white/20 text-white font-mono text-xs rounded-lg"
-              />
-              {draft.customAccentHex && (
-                <button
-                  type="button"
-                  onClick={() => updateDraft({ customAccentHex: '' })}
-                  className="text-xs font-bold text-amber-300 hover:underline"
-                >
-                  Clear Custom Color
-                </button>
-              )}
             </div>
           </section>
 
@@ -517,7 +597,7 @@ export function CatalogueThemeStudio({
 
           <DialogFooter className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10">
             <p className="text-xs text-slate-400">
-              Changes preview live on your catalogue and automatically sync to your shared QR &amp; WhatsApp links on save.
+              Selected theme updates the entire website instantaneously and saves permanently for your store.
             </p>
             <div className="flex items-center gap-2.5">
               <Button

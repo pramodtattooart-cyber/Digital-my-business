@@ -12,6 +12,7 @@ export interface CatalogueShareAnalytics {
   copy: number;
   native: number;
   qrDownloads: number;
+  qrOpens: number;
   qrScans: number;
   lastSharedAt?: string;
 }
@@ -37,6 +38,14 @@ export interface ResolvedCatalogueUrls {
   domainStatus: VendorDomainStatus;
   /** Relative SSR path on the active app host for instant live preview */
   previewPath: string;
+  /** Clean business-name storefront path (e.g. /shop/pramod-tattoo-studio) */
+  shopPath: string;
+  /** Full clean business-name storefront URL */
+  shopUrl: string;
+  /** Clean slug used in /shop/<slug> */
+  shopSlug: string;
+  /** Backward-compatible /catalogue/<vendorId> URL */
+  legacyCatalogueUrl: string;
   /** Relative path to the dynamic server-side 1200x630 OG thumbnail PNG */
   ogImagePath: string;
 }
@@ -191,6 +200,8 @@ export function resolveVendorCatalogueUrls(
   const useVerifiedCustomDomain = Boolean(customDomain) && domainStatus === 'VERIFIED';
 
   const previewPath = `/catalogue/${encodeURIComponent(safeVendorId)}`;
+  const shopSlug = subdomainSlug;
+  const shopPath = `/shop/${encodeURIComponent(shopSlug)}`;
   const ogImagePath = `/api/catalogue/${encodeURIComponent(safeVendorId)}/og`;
 
   const browserOrigin =
@@ -204,13 +215,15 @@ export function resolveVendorCatalogueUrls(
     activeLiveHost = PRIMARY_DOMAIN;
   }
 
+  const shopUrl = `${activePublicOrigin}${shopPath}`;
+  const legacyCatalogueUrl = `${activePublicOrigin}${previewPath}`;
   const displayHost = useVerifiedCustomDomain ? customDomain : activeLiveHost;
   const catalogueUrl = useVerifiedCustomDomain
     ? `https://${customDomain}/catalogue`
-    : `${activePublicOrigin}${previewPath}`;
+    : shopUrl;
   const displayUrlLabel = useVerifiedCustomDomain
     ? `${customDomain}/catalogue`
-    : `${activeLiveHost}${previewPath}`;
+    : `${activeLiveHost}${shopPath}`;
 
   return {
     catalogueUrl,
@@ -223,6 +236,10 @@ export function resolveVendorCatalogueUrls(
     brandedSubdomainUrl,
     domainStatus,
     previewPath,
+    shopPath,
+    shopUrl,
+    shopSlug,
+    legacyCatalogueUrl,
     ogImagePath,
   };
 }
@@ -266,6 +283,7 @@ export function normalizeShareAnalytics(raw?: any): CatalogueShareAnalytics {
   const copy = Number(base.copy || 0);
   const native = Number(base.native || 0);
   const qrDownloads = Number(base.qrDownloads || 0);
+  const qrOpens = Number(base.qrOpens || 0);
   const qrScans = Number(base.qrScans || 0);
   const computedTotal = whatsapp + facebook + instagram + telegram + twitter + copy + native;
 
@@ -279,6 +297,7 @@ export function normalizeShareAnalytics(raw?: any): CatalogueShareAnalytics {
     copy,
     native,
     qrDownloads,
+    qrOpens,
     qrScans,
   };
   if (typeof base.lastSharedAt === 'string' && base.lastSharedAt.trim()) {
