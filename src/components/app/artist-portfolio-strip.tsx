@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useRef } from 'react';
-import { ChevronLeft, ChevronRight, Palette, User, Users } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, Palette, User, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
     resolveArtistStripTheme,
@@ -23,6 +23,7 @@ interface ArtistPortfolioStripProps {
     onSelectArtist: (artist: ArtistStripItem) => void;
     onManageSettings?: () => void;
     showManageButton?: boolean;
+    onBookAppointment?: () => void;
     className?: string;
 }
 
@@ -33,6 +34,7 @@ export function ArtistPortfolioStrip({
     onSelectArtist,
     onManageSettings,
     showManageButton = false,
+    onBookAppointment,
     className,
 }: ArtistPortfolioStripProps) {
     const sliderRef = useRef<HTMLDivElement | null>(null);
@@ -201,6 +203,19 @@ export function ArtistPortfolioStrip({
                     </div>
                 )}
             </div>
+
+            {onBookAppointment && (
+                <div className="mt-4 sm:mt-5 flex justify-center">
+                    <button
+                        type="button"
+                        onClick={onBookAppointment}
+                        className="w-full sm:w-auto sm:min-w-[360px] h-14 sm:h-16 px-8 sm:px-12 rounded-2xl bg-gradient-to-r from-sky-400 via-sky-300 to-pink-300 hover:from-sky-300 hover:via-pink-200 hover:to-pink-400 text-slate-950 font-black uppercase text-base sm:text-xl tracking-wide border-2 border-sky-600 border-b-[6px] border-b-pink-500 shadow-[0_10px_28px_rgba(56,189,248,0.38),0_6px_18px_rgba(244,114,182,0.32)] active:translate-y-0.5 transition-all cursor-pointer inline-flex items-center justify-center gap-3"
+                    >
+                        <Calendar className="w-6 h-6 sm:w-7 sm:h-7 shrink-0 stroke-[2.5]" />
+                        <span>Book Appointment</span>
+                    </button>
+                </div>
+            )}
         </section>
     );
 }

@@ -32,6 +32,10 @@ import {
   type JobPortalVendorInput,
 } from '@/lib/server/job-portal-bridge';
 import { upsertExportVendors } from '@/lib/server/vendor-feed-store';
+import {
+  dispatchAgentWebhookEvent,
+  type AgentWebhookEvent,
+} from '@/lib/server/agent-webhook-store';
 
 export const dynamic = 'force-dynamic';
 
@@ -352,6 +356,25 @@ export async function POST(req: NextRequest) {
     } catch {
       // Non-fatal cache update
     }
+
+    // Non-blocking outbound webhook dispatch to configured Agent Website
+    const webhookEvent: AgentWebhookEvent =
+      input.eventType === 'vendor_joined'
+        ? 'vendor.created'
+        : input.eventType === 'vendor_verified'
+          ? 'vendor.verified'
+          : input.eventType === 'subscription_updated'
+            ? 'vendor.subscription_updated'
+            : 'vendor.profile_updated';
+    void dispatchAgentWebhookEvent({
+      event: webhookEvent,
+      vendor: {
+        ...localReferredPayload,
+        vendorId: input.externalVendorId,
+        agentName: effectiveAgent.agentName,
+      },
+      eventId,
+    }).catch(() => {});
 
     let externalSyncResult: { ok: boolean; status: number; channel?: string; error?: string } | null =
       null;

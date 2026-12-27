@@ -4,7 +4,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { AdminAccessProvider, useCollection, useDoc, useFirebase, useMemoFirebase, useUser, useAuth } from '@/firebase';
-import { collection, doc, getDoc, onSnapshot, orderBy, query, serverTimestamp, setDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc } from 'firebase/firestore';
 import {
   EmailAuthProvider,
   GoogleAuthProvider,
@@ -96,6 +96,7 @@ import { ReferralManagement } from '@/components/admin/referral-management';
 import { InstagramIntegrationControl } from '@/components/admin/instagram-integration-control';
 import { CatalogueDomainManager } from '@/components/admin/catalogue-domain-manager';
 import { VendorExportApi } from '@/components/admin/vendor-export-api';
+import { WebhookSettings } from '@/components/admin/webhook-settings';
 import {
   AdminCloudStoreSync,
   AdminOnboardingOverview,
@@ -642,9 +643,121 @@ export default function AdminPage() {
     return query(collection(firestore, 'subscription_plans'), orderBy('price', 'asc'));
   }, [firestore, areServicesAvailable, canReadAdminFirestore]);
 
+  const adsRef = useMemoFirebase(() => {
+    if (!firestore || !areServicesAvailable || !canReadAdminFirestore) return null;
+    return collection(firestore, 'ads');
+  }, [firestore, areServicesAvailable, canReadAdminFirestore]);
+
+  const couponsRef = useMemoFirebase(() => {
+    if (!firestore || !areServicesAvailable || !canReadAdminFirestore) return null;
+    return collection(firestore, 'coupons');
+  }, [firestore, areServicesAvailable, canReadAdminFirestore]);
+
+  const adminsListRef = useMemoFirebase(() => {
+    if (!firestore || !areServicesAvailable || !canReadAdminFirestore) return null;
+    return collection(firestore, 'admins');
+  }, [firestore, areServicesAvailable, canReadAdminFirestore]);
+
+  const auditLogsRef = useMemoFirebase(() => {
+    if (!firestore || !areServicesAvailable || !canReadAdminFirestore) return null;
+    return query(collection(firestore, 'api_audit_logs'), orderBy('createdAt', 'desc'), limit(100));
+  }, [firestore, areServicesAvailable, canReadAdminFirestore]);
+
+  const adminSessionsRef = useMemoFirebase(() => {
+    if (!firestore || !areServicesAvailable || !canReadAdminFirestore) return null;
+    return query(collection(firestore, 'admin_sessions'), orderBy('timestamp', 'desc'), limit(50));
+  }, [firestore, areServicesAvailable, canReadAdminFirestore]);
+
   const { data: vendors, isLoading: isVendorsLoading } = useCollection<any>(vendorsRef);
   const { data: vendorRequests, isLoading: isRequestsLoading } = useCollection<any>(vendorRequestsRef);
   const { data: subscriptionPlans } = useCollection<any>(plansRef);
+  const { data: liveAds } = useCollection<any>(adsRef);
+  const { data: liveCoupons } = useCollection<any>(couponsRef);
+  const { data: liveAdmins } = useCollection<any>(adminsListRef);
+  const { data: liveAuditLogs } = useCollection<any>(auditLogsRef);
+  const { data: liveAdminSessions } = useCollection<any>(adminSessionsRef);
+
+  // Live backend integration probes for sidebar status badges
+  const [integrationHealth, setIntegrationHealth] = useState<{
+    apiHealthy: boolean | null;
+    apiLatencyMs: number | null;
+    instagramEnabled: boolean | null;
+    instagramConnected: number;
+    feedApiEnabled: boolean | null;
+    feedApiHasKey: boolean;
+    webhookEnabled: boolean | null;
+    webhookHasUrl: boolean;
+    referralEnabled: boolean | null;
+  }>({
+    apiHealthy: null,
+    apiLatencyMs: null,
+    instagramEnabled: null,
+    instagramConnected: 0,
+    feedApiEnabled: null,
+    feedApiHasKey: false,
+    webhookEnabled: null,
+    webhookHasUrl: false,
+    referralEnabled: null,
+  });
+
+  useEffect(() => {
+    if (!isVerifiedAdmin) return;
+    let active = true;
+    const probeAll = async () => {
+      const headers: Record<string, string> = {};
+      if (user) {
+        try {
+          const idToken = await user.getIdToken();
+          if (idToken) headers.Authorization = `Bearer ${idToken}`;
+        } catch {
+          // Fall through
+        }
+      }
+      if (!headers.Authorization) {
+        const memToken = getInMemoryAdminToken();
+        if (memToken) headers.Authorization = `Bearer ${memToken}`;
+      }
+
+      const apiStart = performance.now();
+      const [dirRes, igRes, feedRes, whRes, refRes] = await Promise.all([
+        fetch('/api/vendors/directory', { cache: 'no-store' }).catch(() => null),
+        fetch('/api/instagram/admin', { headers, cache: 'no-store' }).catch(() => null),
+        fetch('/api/vendors/feed/config', { headers, cache: 'no-store' }).catch(() => null),
+        fetch('/api/admin/webhooks', { headers, cache: 'no-store' }).catch(() => null),
+        fetch('/api/external-referral/config', { headers, cache: 'no-store' }).catch(() => null),
+      ]);
+      const apiLatencyMs = Math.max(1, Math.round(performance.now() - apiStart));
+
+      const [igData, feedData, whData, refData] = await Promise.all([
+        igRes && igRes.ok ? igRes.json().catch(() => null) : Promise.resolve(null),
+        feedRes && feedRes.ok ? feedRes.json().catch(() => null) : Promise.resolve(null),
+        whRes && whRes.ok ? whRes.json().catch(() => null) : Promise.resolve(null),
+        refRes && refRes.ok ? refRes.json().catch(() => null) : Promise.resolve(null),
+      ]);
+
+      if (!active) return;
+      setIntegrationHealth({
+        apiHealthy: Boolean(dirRes && dirRes.ok),
+        apiLatencyMs,
+        instagramEnabled: igData?.settings ? Boolean(igData.settings.enabled) : null,
+        instagramConnected: Array.isArray(igData?.connectedAccounts)
+          ? igData.connectedAccounts.filter((a: any) => a.status === 'connected').length
+          : 0,
+        feedApiEnabled: feedData?.config ? Boolean(feedData.config.enabled) : null,
+        feedApiHasKey: Boolean(feedData?.config?.hasApiKey),
+        webhookEnabled: whData?.config ? Boolean(whData.config.enabled) : null,
+        webhookHasUrl: Boolean(whData?.config?.targetUrl),
+        referralEnabled: refData?.config ? Boolean(refData.config.enabled) : null,
+      });
+    };
+
+    void probeAll();
+    const timer = window.setInterval(() => void probeAll(), 60_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [isVerifiedAdmin, user]);
 
   // Unified live vendor subcollections + global platform data aggregator
   const vendorData = useAdminVendorData(firestore, vendors, canReadAdminFirestore);
@@ -867,6 +980,39 @@ export default function AdminPage() {
     );
 
     const gwCount = stats.gatewaySummary.enabledCount;
+    const vendorList = vendors || [];
+
+    const googleConnectedCount = vendorList.filter(
+      (v: any) =>
+        v.integrations?.googleBusiness?.status === 'Connected' ||
+        Boolean(v.businessDetails?.googlePlaceId)
+    ).length;
+
+    const syncedStoresCount = vendorList.filter(
+      (v: any) => v.businessDetails?.name && resolveVendorApprovalStatus(v) === 'Approved'
+    ).length;
+
+    const domainLinkedCount = vendorList.filter(
+      (v: any) => Boolean(v.businessDetails?.website || v.slug || v.storeSlug)
+    ).length;
+
+    const activeAdsCount = (liveAds || []).filter(
+      (a: any) => a.isActive === true || a.status === 'active'
+    ).length;
+
+    const activeCouponsCount = (liveCoupons || []).filter(
+      (c: any) => c.isActive !== false
+    ).length;
+
+    const socialLinkedCount = socialCfg
+      ? Object.entries(socialCfg).filter(
+          ([k, val]) => k !== 'updatedAt' && typeof val === 'string' && val.trim().length > 0
+        ).length
+      : 0;
+
+    const totalLogCount = (liveAuditLogs?.length || 0) + (liveAdminSessions?.length || 0);
+    const adminCount = Math.max(1, liveAdmins?.length || 0);
+    const seoScoreVal = Number(seoCfg?.seoScore || 0);
 
     const map: Record<string, ModuleLiveState> = {
       dashboard: {
@@ -888,14 +1034,17 @@ export default function AdminPage() {
         badge: `${activeFeatureCount}/${totalFeatures}`,
         detail: `${activeFeatureCount} vendor features live, ${lockedFeatureCount} locked`,
       },
-      reports: { status: 'live', badge: 'Live' },
+      reports: {
+        status: 'live',
+        badge: stats.totalOrders > 0 ? `${stats.totalOrders} Inv` : `${stats.totalVendors} Stores`,
+      },
 
       plans: {
         status: stats.totalPlans > 0 ? 'live' : 'setup',
         badge: stats.totalPlans > 0 ? `${stats.totalPlans} Plans` : 'Setup',
       },
       subscribers: {
-        status: 'live',
+        status: stats.activeSubs > 0 ? 'live' : 'setup',
         badge: `${stats.activeSubs}`,
       },
       gateways: {
@@ -908,11 +1057,11 @@ export default function AdminPage() {
       },
       payments: {
         status: isCheckoutLive ? 'live' : 'off',
-        badge: isCheckoutLive ? 'Live' : 'Frozen',
+        badge: isCheckoutLive ? `${stats.totalOrders}` : 'Frozen',
       },
       finance: {
         status: locks['Finance'] === false ? 'off' : 'live',
-        badge: locks['Finance'] === false ? 'Locked' : 'Live',
+        badge: locks['Finance'] === false ? 'Locked' : `₹${stats.revenueFormatted}`,
       },
 
       products: {
@@ -933,39 +1082,133 @@ export default function AdminPage() {
         badge: isBookingsLive && locks['Appointments'] !== false ? `${stats.totalBookings}` : 'Paused',
       },
       website: {
-        status: isMaintenance ? 'off' : 'live',
-        badge: isMaintenance ? 'Paused' : 'Live',
+        status: isMaintenance ? 'off' : configDocs.website ? 'live' : 'setup',
+        badge: isMaintenance ? 'Paused' : configDocs.website ? 'Live' : 'Setup',
       },
-      seo: { status: hasSeo ? 'live' : 'setup', badge: hasSeo ? 'Live' : 'Setup' },
+      'catalogue-domains': {
+        status: domainLinkedCount > 0 ? 'live' : 'setup',
+        badge: domainLinkedCount > 0 ? `${domainLinkedCount} Live` : 'Setup',
+      },
+      seo: {
+        status: hasSeo ? 'live' : 'setup',
+        badge: hasSeo ? (seoScoreVal > 0 ? `${seoScoreVal}%` : 'Live') : 'Setup',
+      },
       ads: {
-        status: locks['Promotion Hub'] === false ? 'off' : 'live',
-        badge: locks['Promotion Hub'] === false ? 'Locked' : 'Live',
+        status: locks['Promotion Hub'] === false ? 'off' : activeAdsCount > 0 ? 'live' : 'setup',
+        badge: locks['Promotion Hub'] === false ? 'Locked' : `${activeAdsCount} Live`,
       },
       coupons: {
-        status: locks['Promotion Hub'] === false ? 'off' : 'live',
-        badge: locks['Promotion Hub'] === false ? 'Locked' : 'Live',
+        status: locks['Promotion Hub'] === false ? 'off' : activeCouponsCount > 0 ? 'live' : 'setup',
+        badge: locks['Promotion Hub'] === false ? 'Locked' : `${activeCouponsCount} Live`,
       },
-      notifications: { status: 'live', badge: isGlobalBanner ? 'Active' : 'Live' },
+      notifications: {
+        status: 'live',
+        badge: isGlobalBanner || globalCfg.latestBroadcast ? 'Active' : 'Ready',
+      },
       social: {
-        status: locks['Multi Social Media Post'] === false ? 'off' : hasSocial ? 'live' : 'setup',
+        status:
+          locks['Multi Social Media Post'] === false
+            ? 'off'
+            : hasSocial && socialLinkedCount > 0
+            ? 'live'
+            : 'setup',
         badge:
-          locks['Multi Social Media Post'] === false ? 'Locked' : hasSocial ? 'Live' : 'Setup',
+          locks['Multi Social Media Post'] === false
+            ? 'Locked'
+            : socialLinkedCount > 0
+            ? `${socialLinkedCount} Links`
+            : 'Setup',
       },
 
-      'google-hub': { status: 'live', badge: 'Live' },
-      'instagram-sync': { status: 'live', badge: 'Live' },
-      'dukaango-hub': { status: 'live', badge: 'Live' },
-      'vendor-feed-api': { status: 'live', badge: 'API' },
-      referrals: { status: 'live', badge: 'Live' },
+      'google-hub': {
+        status: googleConnectedCount > 0 ? 'live' : 'setup',
+        badge: googleConnectedCount > 0 ? `${googleConnectedCount} Live` : 'Setup',
+      },
+      'instagram-sync': {
+        status:
+          integrationHealth.instagramEnabled === false
+            ? 'off'
+            : integrationHealth.instagramConnected > 0
+            ? 'live'
+            : 'setup',
+        badge:
+          integrationHealth.instagramEnabled === false
+            ? 'Off'
+            : integrationHealth.instagramConnected > 0
+            ? `${integrationHealth.instagramConnected} Live`
+            : 'Setup',
+      },
+      'dukaango-hub': {
+        status: syncedStoresCount > 0 ? 'live' : 'setup',
+        badge: syncedStoresCount > 0 ? `${syncedStoresCount} Synced` : 'Setup',
+      },
+      'vendor-feed-api': {
+        status:
+          integrationHealth.feedApiEnabled === false
+            ? 'off'
+            : integrationHealth.feedApiHasKey
+            ? 'live'
+            : 'setup',
+        badge:
+          integrationHealth.feedApiEnabled === false
+            ? 'Paused'
+            : integrationHealth.feedApiHasKey
+            ? 'Live'
+            : 'Setup',
+      },
+      'webhook-settings': {
+        status:
+          integrationHealth.webhookEnabled && integrationHealth.webhookHasUrl
+            ? 'live'
+            : integrationHealth.webhookHasUrl
+            ? 'off'
+            : 'setup',
+        badge:
+          integrationHealth.webhookEnabled && integrationHealth.webhookHasUrl
+            ? 'Live'
+            : integrationHealth.webhookHasUrl
+            ? 'Paused'
+            : 'Setup',
+      },
+      referrals: {
+        status:
+          integrationHealth.referralEnabled === true
+            ? 'live'
+            : integrationHealth.referralEnabled === false
+            ? 'off'
+            : 'setup',
+        badge:
+          integrationHealth.referralEnabled === true
+            ? 'Live'
+            : integrationHealth.referralEnabled === false
+            ? 'Off'
+            : 'Setup',
+      },
       onboarding: {
         status: stats.pendingApprovals > 0 ? 'attention' : 'live',
-        badge: stats.pendingApprovals > 0 ? `${stats.pendingApprovals}` : 'Live',
+        badge: stats.pendingApprovals > 0 ? `${stats.pendingApprovals}` : 'Clear',
       },
 
       apis: { status: hasApis ? 'live' : 'setup', badge: hasApis ? 'Live' : 'Setup' },
-      health: { status: 'live', badge: 'Live' },
-      security: { status: 'live', badge: 'Live' },
-      logs: { status: 'live', badge: 'Live' },
+      health: {
+        status:
+          integrationHealth.apiHealthy === false
+            ? 'attention'
+            : integrationHealth.apiHealthy === true
+            ? 'live'
+            : 'setup',
+        badge:
+          integrationHealth.apiHealthy === false
+            ? 'Check'
+            : integrationHealth.apiLatencyMs
+            ? `${integrationHealth.apiLatencyMs}ms`
+            : 'Check',
+      },
+      security: {
+        status: stats.suspendedVendors > 0 ? 'attention' : 'live',
+        badge: stats.suspendedVendors > 0 ? `${stats.suspendedVendors} Alert` : `${adminCount} Admin`,
+      },
+      logs: { status: 'live', badge: `${totalLogCount}` },
       settings: {
         status: isMaintenance ? 'off' : 'live',
         badge: isMaintenance ? 'Maint' : 'Normal',
@@ -985,7 +1228,18 @@ export default function AdminPage() {
         activeGateways: gwCount,
       },
     };
-  }, [configDocs, stats, vendorData.categories.length]);
+  }, [
+    configDocs,
+    stats,
+    vendorData.categories.length,
+    vendors,
+    liveAds,
+    liveCoupons,
+    liveAdmins,
+    liveAuditLogs,
+    liveAdminSessions,
+    integrationHealth,
+  ]);
 
   const isPrimaryDataLoading = isVendorsLoading || isProductsLoading || isOrdersLoading;
 
@@ -1314,6 +1568,8 @@ export default function AdminPage() {
         return <ReferralManagement />;
       case 'vendor-feed-api':
         return <VendorExportApi vendors={vendors || []} />;
+      case 'webhook-settings':
+        return <WebhookSettings vendors={vendors || []} />;
       case 'instagram-sync':
         return <InstagramIntegrationControl />;
       case 'dukaango-hub':

@@ -9,6 +9,7 @@ import {
   getMergedExportVendors,
   upsertExportVendors,
 } from '@/lib/server/vendor-feed-store';
+import { dispatchAgentWebhookEvent } from '@/lib/server/agent-webhook-store';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -74,14 +75,19 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Vendor payload is required.' }, { status: 400 });
   }
 
-  const res = upsertExportVendors([
-    {
-      ...singleVendor,
-      vendorId: signedInUser.uid,
-      uid: signedInUser.uid,
-      id: signedInUser.uid,
-    },
-  ]);
+  const mergedSingleVendor = {
+    ...singleVendor,
+    vendorId: signedInUser.uid,
+    uid: signedInUser.uid,
+    id: signedInUser.uid,
+  };
+  const res = upsertExportVendors([mergedSingleVendor]);
+
+  // Non-blocking outbound webhook dispatch to configured Agent Website
+  void dispatchAgentWebhookEvent({
+    event: 'vendor.profile_updated',
+    vendor: mergedSingleVendor,
+  }).catch(() => {});
 
   return NextResponse.json(
     {

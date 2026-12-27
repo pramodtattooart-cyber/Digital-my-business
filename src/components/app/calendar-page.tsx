@@ -783,8 +783,8 @@ export default function CalendarPage() {
                     className={cn(
                       'px-3 py-1.5 rounded-xl text-xs font-black border-2 transition-all cursor-pointer',
                       formTime === slot.value
-                        ? 'bg-blue-600 text-white border-blue-900 shadow-sm'
-                        : 'bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-white/15 hover:border-blue-500'
+                        ? 'bg-gradient-to-r from-sky-400 via-sky-300 to-pink-300 text-slate-950 border-sky-600 shadow-sm'
+                        : 'bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-white/15 hover:border-sky-400'
                     )}
                   >
                     {slot.label}
@@ -896,9 +896,9 @@ export default function CalendarPage() {
                   type="button"
                   disabled={isUploadingImages || formImages.length >= MAX_IMAGES}
                   onClick={() => fileInputRef.current?.click()}
-                  className="w-full p-5 sm:p-6 rounded-2xl border-[3px] border-dashed border-blue-500/70 bg-blue-50/60 hover:bg-blue-50 dark:bg-blue-950/25 dark:hover:bg-blue-950/40 transition-all flex flex-col items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="w-full p-5 sm:p-6 rounded-2xl border-[3px] border-dashed border-sky-400/80 bg-gradient-to-br from-sky-50/90 via-white to-pink-50/90 hover:from-sky-100/80 hover:to-pink-100/80 dark:from-sky-950/30 dark:via-slate-900/40 dark:to-pink-950/30 transition-all flex flex-col items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  <div className="w-12 h-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-md">
+                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-400 via-sky-300 to-pink-300 text-slate-950 border border-sky-500/40 flex items-center justify-center shadow-md">
                     {isUploadingImages ? (
                       <Loader2 className="w-6 h-6 animate-spin" />
                     ) : (
@@ -998,7 +998,7 @@ export default function CalendarPage() {
                 <Button
                   type="submit"
                   disabled={isSaving}
-                  className="flex-1 min-w-[200px] h-13 bg-gradient-to-b from-blue-500 to-blue-700 hover:from-blue-400 hover:to-blue-600 text-white font-black uppercase text-sm rounded-2xl border-2 border-blue-900 border-b-[5px] shadow-lg cursor-pointer"
+                  className="flex-1 min-w-[200px] h-13 bg-gradient-to-r from-sky-400 via-sky-300 to-pink-300 hover:from-sky-300 hover:via-pink-200 hover:to-pink-400 text-slate-950 font-black uppercase text-sm rounded-2xl border-2 border-sky-600 border-b-[5px] border-b-pink-500 shadow-[0_8px_22px_rgba(56,189,248,0.38),0_4px_14px_rgba(244,114,182,0.32)] active:translate-y-0.5 transition-all cursor-pointer"
                 >
                   {isSaving ? (
                     <Loader2 className="w-5 h-5 mr-2 animate-spin" />

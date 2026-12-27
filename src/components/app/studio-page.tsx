@@ -858,7 +858,7 @@ export default function StudioPage() {
                                             'flex gap-5',
                                             theme.templateMeta.identityVariant === 'centered-editorial'
                                                 ? 'flex-col items-center text-center'
-                                                : 'flex-col md:flex-row md:items-center justify-between'
+                                                : 'flex-col md:flex-row md:items-end justify-between'
                                         )}
                                     >
                                         {/* LEFT / CENTER: CORNER CIRCULAR LOGO + BUSINESS NAME & DETAILS */}
@@ -870,32 +870,63 @@ export default function StudioPage() {
                                                     : 'flex-col sm:flex-row sm:items-start text-left'
                                             )}
                                         >
-                                            {/* CORNER CIRCULAR LOGO OVERLAPPING POSTER CORNER */}
+                                            {/* CORNER CIRCULAR LOGO OVERLAPPING POSTER CORNER + QR CODE BUTTON DIRECTLY BELOW LOGO */}
                                             <div
                                                 className={cn(
-                                                    'relative shrink-0 z-10 w-24 h-24 sm:w-32 sm:h-32 md:w-36 md:h-36',
+                                                    'flex flex-col items-center gap-2.5 shrink-0 z-10',
                                                     theme.templateMeta.identityVariant === 'centered-editorial'
                                                         ? '-mt-16 sm:-mt-20'
                                                         : '-mt-14 sm:-mt-20'
                                                 )}
                                             >
-                                                <div
-                                                    className="w-full h-full rounded-full border-4 bg-white shadow-2xl overflow-hidden"
-                                                    style={{ borderColor: theme.accent }}
-                                                >
-                                                    <img
-                                                        src={businessDetails.logo || dukaangoLogo}
-                                                        alt={businessDetails.name || "Business Logo"}
-                                                        className="w-full h-full object-cover"
-                                                    />
-                                                </div>
-                                                {businessDetails.googlePlaceId && (
-                                                    <span
-                                                        title="Google Verified Business"
-                                                        className="absolute bottom-1 right-1 w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-blue-600 text-white flex items-center justify-center border-2 border-white shadow-md"
+                                                <div className="relative w-24 h-24 sm:w-32 sm:h-32 md:w-36 md:h-36">
+                                                    <div
+                                                        className="w-full h-full rounded-full border-4 bg-white shadow-2xl overflow-hidden"
+                                                        style={{ borderColor: theme.accent }}
                                                     >
-                                                        <BadgeCheck className="w-4 h-4" />
-                                                    </span>
+                                                        <img
+                                                            src={businessDetails.logo || dukaangoLogo}
+                                                            alt={businessDetails.name || "Business Logo"}
+                                                            className="w-full h-full object-cover"
+                                                        />
+                                                    </div>
+                                                    {businessDetails.googlePlaceId && (
+                                                        <span
+                                                            title="Google Verified Business"
+                                                            className="absolute bottom-1 right-1 w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-blue-600 text-white flex items-center justify-center border-2 border-white shadow-md"
+                                                        >
+                                                            <BadgeCheck className="w-4 h-4" />
+                                                        </span>
+                                                    )}
+                                                </div>
+
+                                                {isLiveShopSectionVisible(businessDetails?.featureVisibility, 'shareAndQrBar') && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openShareStudio('qr')}
+                                                        className="inline-flex items-center justify-center gap-2 h-12 sm:h-14 px-6 sm:px-8 rounded-2xl bg-gradient-to-b from-amber-300 via-amber-400 to-amber-500 hover:from-amber-200 hover:to-amber-400 text-slate-950 font-black uppercase text-sm sm:text-base tracking-wide border-2 border-amber-100 shadow-[0_5px_0_#92400E,0_10px_20px_rgba(146,64,14,0.32)] active:translate-y-0.5 transition-all cursor-pointer"
+                                                    >
+                                                        <QrCode className="w-5 h-5 sm:w-6 sm:h-6 shrink-0 stroke-[2.6]" />
+                                                        <span>QR Code</span>
+                                                    </button>
+                                                )}
+
+                                                {typeof businessDetails.googleRating === 'number' && (
+                                                    <div className="flex flex-col items-center text-center leading-tight pt-1">
+                                                        <span
+                                                            className="inline-flex items-center justify-center gap-1 text-sm sm:text-base font-black"
+                                                            style={{ color: theme.accent }}
+                                                        >
+                                                            <Star className="w-4 h-4 fill-current shrink-0" />
+                                                            <span>{businessDetails.googleRating}</span>
+                                                        </span>
+                                                        <span
+                                                            className="text-[11px] sm:text-xs font-bold opacity-85"
+                                                            style={{ color: theme.textSecondary }}
+                                                        >
+                                                            ({businessDetails.googleReviewCount || 0} Google Reviews)
+                                                        </span>
+                                                    </div>
                                                 )}
                                             </div>
 
@@ -909,10 +940,14 @@ export default function StudioPage() {
                                                 >
                                                     <h1
                                                         className={cn(
-                                                            'text-2xl sm:text-4xl leading-tight',
+                                                            'inline-block py-0.5 text-3xl sm:text-5xl md:text-[54px] font-black leading-[1.08] tracking-tight bg-gradient-to-r from-[#0284C7] via-[#EC4899] to-[#7C3AED] bg-clip-text text-transparent select-text',
                                                             theme.headingClass
                                                         )}
-                                                        style={{ color: theme.textPrimary }}
+                                                        style={{
+                                                            WebkitTextStroke: '0.6px rgba(15,23,42,0.22)',
+                                                            filter:
+                                                                'drop-shadow(0 1px 0 rgba(30,27,75,0.85)) drop-shadow(0 2px 0 rgba(49,46,129,0.72)) drop-shadow(0 3px 0 rgba(131,24,67,0.45)) drop-shadow(0 6px 10px rgba(2,132,199,0.32))',
+                                                        }}
                                                     >
                                                         {businessDetails.name || 'MY CATALOGUE'}
                                                     </h1>
@@ -925,30 +960,6 @@ export default function StudioPage() {
                                                             }}
                                                         >
                                                             {businessDetails.category}
-                                                        </span>
-                                                    )}
-                                                </div>
-
-                                                <div
-                                                    className={cn(
-                                                        'flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:text-sm font-semibold',
-                                                        theme.templateMeta.identityVariant === 'centered-editorial' && 'justify-center'
-                                                    )}
-                                                    style={{ color: theme.textSecondary }}
-                                                >
-                                                    {typeof businessDetails.googleRating === 'number' && (
-                                                        <span className="inline-flex items-center gap-1 font-bold" style={{ color: theme.accent }}>
-                                                            <Star className="w-4 h-4 fill-current" />
-                                                            {businessDetails.googleRating}
-                                                            <span className="font-normal opacity-80">
-                                                                ({businessDetails.googleReviewCount || 0} Google Reviews)
-                                                            </span>
-                                                        </span>
-                                                    )}
-                                                    {businessDetails.address && (
-                                                        <span className="inline-flex items-center gap-1.5 max-w-xl">
-                                                            <MapPin className="w-3.5 h-3.5 text-red-500 shrink-0" />
-                                                            <span className="truncate">{businessDetails.address}</span>
                                                         </span>
                                                     )}
                                                 </div>
@@ -967,7 +978,7 @@ export default function StudioPage() {
                                             </div>
                                         </div>
 
-                                        {/* RIGHT COLUMN: BOLD WHATSAPP NUMBER ABOVE, BOOK APPOINTMENT MIDDLE, SOCIAL MEDIA ICONS BELOW */}
+                                        {/* RIGHT COLUMN: BOOK APPOINTMENT ON TOP, ALL OTHER BUTTONS BELOW (BIG WHATSAPP + BIG WEBSITE + MAPS & SOCIALS) */}
                                         {(() => {
                                             const rawWhatsapp = String(
                                                 businessDetails.onlineRadar?.whatsappNumber ||
@@ -1048,126 +1059,48 @@ export default function StudioPage() {
                                                     alwaysShow: true,
                                                 },
                                                 {
-                                                    key: 'whatsapp',
-                                                    label: 'WhatsApp',
-                                                    href: whatsappHref,
-                                                    bgClass: 'bg-[#25D366] hover:bg-[#1EBE5D] text-white border-[#168A41]',
-                                                    icon: <MessageCircle className="w-4 h-4" />,
-                                                    alwaysShow: true,
-                                                },
-                                                {
                                                     key: 'twitter',
                                                     label: 'Twitter / X',
                                                     href: twUrl,
                                                     bgClass: 'bg-slate-900 hover:bg-black text-white border-slate-700',
                                                     icon: <Twitter className="w-4 h-4" />,
                                                 },
-                                                {
-                                                    key: 'website',
-                                                    label: 'Website',
-                                                    href: webUrl,
-                                                    bgClass: 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-800',
-                                                    icon: <Globe className="w-4 h-4" />,
-                                                },
-                                            ].filter((item) => item.alwaysShow || Boolean(item.href));
+                                            ].filter((item) => Boolean(item.href));
 
                                             return (
                                                 <div
                                                     className={cn(
-                                                        'flex flex-col gap-2.5 shrink-0',
+                                                        'flex flex-col gap-3 shrink-0',
                                                         theme.templateMeta.identityVariant === 'centered-editorial'
                                                             ? 'items-center'
                                                             : 'items-start md:items-end'
                                                     )}
                                                 >
-                                                    {/* 1. BOLD WHATSAPP NUMBER ABOVE BOOK APPOINTMENT */}
-                                                    {rawWhatsapp ? (
-                                                        <a
-                                                            href={whatsappHref || `tel:${rawWhatsapp}`}
-                                                            target={whatsappHref ? '_blank' : undefined}
-                                                            rel={whatsappHref ? 'noopener noreferrer' : undefined}
-                                                            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-emerald-600/15 border-2 border-emerald-500/60 hover:bg-emerald-600/25 transition-colors"
-                                                        >
-                                                            <MessageCircle className="w-4 h-4 text-emerald-500 shrink-0" />
-                                                            <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-300">
-                                                                WhatsApp:
-                                                            </span>
-                                                            <span
-                                                                className="text-sm sm:text-base font-black tracking-wide"
-                                                                style={{ color: theme.textPrimary }}
-                                                            >
-                                                                {rawWhatsapp}
-                                                            </span>
-                                                        </a>
-                                                    ) : null}
-
-                                                    {/* BIG BOLD SHARE WEBSITE & QR CODE BUTTONS (SOCIAL MEDIA SHARING) */}
-                                                    {isLiveShopSectionVisible(businessDetails?.featureVisibility, 'shareAndQrBar') && (
+                                                    {/* 1. VIEW ON GOOGLE MAPS & OTHER SOCIAL ICONS ON TOP */}
+                                                    {(businessDetails.googleMapsUri || socialItems.length > 0) && (
                                                         <div
                                                             className={cn(
-                                                                'flex flex-wrap items-center gap-2.5 sm:gap-3 pt-0.5',
+                                                                'flex flex-wrap items-center gap-2',
                                                                 theme.templateMeta.identityVariant === 'centered-editorial' && 'justify-center'
                                                             )}
                                                         >
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => openShareStudio('share')}
-                                                                className="inline-flex items-center justify-center gap-2 h-12 sm:h-14 px-5 sm:px-7 rounded-2xl bg-gradient-to-b from-blue-500 to-indigo-700 hover:from-blue-400 hover:to-indigo-600 text-white font-black uppercase text-xs sm:text-sm tracking-wide border-2 border-blue-200 shadow-[0_5px_0_#1E3A8A,0_10px_20px_rgba(30,58,138,0.3)] active:translate-y-1 transition-all cursor-pointer"
-                                                            >
-                                                                <Share2 className="w-5 h-5 shrink-0 stroke-[2.6]" />
-                                                                <span>Share Website</span>
-                                                            </button>
+                                                            {businessDetails.googleMapsUri && (
+                                                                <a
+                                                                    href={businessDetails.googleMapsUri}
+                                                                    target="_blank"
+                                                                    rel="noopener noreferrer"
+                                                                    className="inline-flex items-center gap-2 h-10 px-4 font-bold text-xs rounded-full border-2 transition-all shadow-sm"
+                                                                    style={{
+                                                                        backgroundColor: theme.cardBg,
+                                                                        color: theme.textPrimary,
+                                                                        borderColor: theme.cardBorder,
+                                                                    }}
+                                                                >
+                                                                    <MapPin className="w-4 h-4 text-emerald-500" /> View on Google Maps
+                                                                </a>
+                                                            )}
 
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => openShareStudio('qr')}
-                                                                className="inline-flex items-center justify-center gap-2 h-12 sm:h-14 px-5 sm:px-7 rounded-2xl bg-gradient-to-b from-amber-300 via-amber-400 to-amber-500 hover:from-amber-200 hover:to-amber-400 text-slate-950 font-black uppercase text-xs sm:text-sm tracking-wide border-2 border-amber-100 shadow-[0_5px_0_#92400E,0_10px_20px_rgba(146,64,14,0.28)] active:translate-y-1 transition-all cursor-pointer"
-                                                            >
-                                                                <QrCode className="w-5 h-5 shrink-0 stroke-[2.6]" />
-                                                                <span>QR Code</span>
-                                                            </button>
-                                                        </div>
-                                                    )}
-
-                                                    {/* 2. BOOK APPOINTMENT & GOOGLE MAPS BUTTONS */}
-                                                    <div
-                                                        className={cn(
-                                                            'flex flex-wrap items-center gap-2.5',
-                                                            theme.templateMeta.identityVariant === 'centered-editorial' && 'justify-center'
-                                                        )}
-                                                    >
-                                                        <Button
-                                                            onClick={() => setHomeScreen('Appointments')}
-                                                            className="h-11 px-6 font-black uppercase text-xs rounded-full shadow-md border-2 transition-all"
-                                                            style={{
-                                                                backgroundColor: theme.accent,
-                                                                color: theme.onAccentText,
-                                                                borderColor: theme.accentDark,
-                                                            }}
-                                                        >
-                                                            Book Appointment
-                                                        </Button>
-                                                        {businessDetails.googleMapsUri && (
-                                                            <a
-                                                                href={businessDetails.googleMapsUri}
-                                                                target="_blank"
-                                                                rel="noopener noreferrer"
-                                                                className="inline-flex items-center gap-2 h-11 px-5 font-bold text-xs rounded-full border-2 transition-all shadow-sm"
-                                                                style={{
-                                                                    backgroundColor: theme.cardBg,
-                                                                    color: theme.textPrimary,
-                                                                    borderColor: theme.cardBorder,
-                                                                }}
-                                                            >
-                                                                <MapPin className="w-4 h-4 text-emerald-500" /> View on Google Maps
-                                                            </a>
-                                                        )}
-                                                    </div>
-
-                                                    {/* 3. SOCIAL MEDIA ICONS BELOW BOOK APPOINTMENT */}
-                                                    {socialItems.some((item) => Boolean(item.href)) && (
-                                                        <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                                                            {socialItems.filter((item) => Boolean(item.href)).map((item) => (
+                                                            {socialItems.map((item) => (
                                                                 <a
                                                                     key={item.key}
                                                                     href={item.href}
@@ -1176,7 +1109,7 @@ export default function StudioPage() {
                                                                     title={item.label}
                                                                     aria-label={item.label}
                                                                     className={cn(
-                                                                        'h-9 w-9 rounded-xl border-2 flex items-center justify-center shadow-sm transition-transform hover:scale-110',
+                                                                        'h-10 w-10 rounded-xl border-2 flex items-center justify-center shadow-sm transition-transform hover:scale-110',
                                                                         item.bgClass
                                                                     )}
                                                                 >
@@ -1185,10 +1118,85 @@ export default function StudioPage() {
                                                             ))}
                                                         </div>
                                                     )}
+
+                                                    {/* 2. BIG WHATSAPP + BIG WEBSITE BUTTONS ALIGNED ON BOOK APPOINTMENT LINE */}
+                                                    <div
+                                                        className={cn(
+                                                            'flex flex-wrap items-center gap-3',
+                                                            theme.templateMeta.identityVariant === 'centered-editorial' && 'justify-center'
+                                                        )}
+                                                    >
+                                                        {rawWhatsapp ? (
+                                                            <a
+                                                                href={whatsappHref || `tel:${rawWhatsapp}`}
+                                                                target={whatsappHref ? '_blank' : undefined}
+                                                                rel={whatsappHref ? 'noopener noreferrer' : undefined}
+                                                                className="inline-flex items-center justify-center gap-2.5 h-14 sm:h-16 px-6 sm:px-8 rounded-2xl bg-gradient-to-b from-[#25D366] via-[#20BD5A] to-[#15803D] hover:from-[#2EE070] hover:to-[#16A34A] text-white font-black uppercase text-sm sm:text-base tracking-wide border-2 border-emerald-200 shadow-[0_6px_0_#14532D,0_12px_24px_rgba(22,163,74,0.35)] active:translate-y-1 transition-all cursor-pointer"
+                                                            >
+                                                                <MessageCircle className="w-6 h-6 shrink-0 stroke-[2.6]" />
+                                                                <span className="flex flex-col items-start leading-tight">
+                                                                    <span className="text-[10px] font-extrabold opacity-95">WhatsApp</span>
+                                                                    <span className="text-sm sm:text-base font-black tracking-wide">
+                                                                        {rawWhatsapp}
+                                                                    </span>
+                                                                </span>
+                                                            </a>
+                                                        ) : null}
+
+                                                        {isLiveShopSectionVisible(businessDetails?.featureVisibility, 'shareAndQrBar') && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openShareStudio('share')}
+                                                                className="inline-flex items-center justify-center gap-2.5 h-14 sm:h-16 px-7 sm:px-9 rounded-2xl bg-gradient-to-b from-blue-500 via-blue-600 to-indigo-700 hover:from-blue-400 hover:to-indigo-600 text-white font-black uppercase text-sm sm:text-base tracking-wide border-2 border-blue-200 shadow-[0_6px_0_#1E3A8A,0_12px_24px_rgba(30,58,138,0.35)] active:translate-y-1 transition-all cursor-pointer"
+                                                            >
+                                                                <Share2 className="w-6 h-6 shrink-0 stroke-[2.6]" />
+                                                                <span>Share Website</span>
+                                                            </button>
+                                                        )}
+
+                                                        {webUrl && (
+                                                            <a
+                                                                href={webUrl}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                className="inline-flex items-center justify-center gap-2.5 h-14 sm:h-16 px-6 sm:px-8 rounded-2xl bg-gradient-to-b from-indigo-500 via-indigo-600 to-violet-700 hover:from-indigo-400 hover:to-violet-600 text-white font-black uppercase text-sm sm:text-base tracking-wide border-2 border-indigo-200 shadow-[0_6px_0_#312E81,0_12px_24px_rgba(67,56,202,0.35)] active:translate-y-1 transition-all cursor-pointer"
+                                                            >
+                                                                <Globe className="w-6 h-6 shrink-0 stroke-[2.6]" />
+                                                                <span>Website</span>
+                                                            </a>
+                                                        )}
+                                                    </div>
                                                 </div>
                                             );
                                         })()}
                                     </div>
+
+                                    {/* FULL-WIDTH READABLE BUSINESS ADDRESS STRIP BELOW BUTTONS */}
+                                    {businessDetails.address && (
+                                        <div
+                                            className={cn(
+                                                'mt-4 pt-3.5 border-t flex items-start gap-2',
+                                                theme.templateMeta.identityVariant === 'centered-editorial'
+                                                    ? 'justify-center text-center'
+                                                    : 'justify-start text-left'
+                                            )}
+                                            style={{ borderColor: theme.cardBorder }}
+                                        >
+                                            <MapPin className="w-4 h-4 sm:w-5 sm:h-5 text-red-500 shrink-0 mt-0.5" />
+                                            <p
+                                                className="text-xs sm:text-sm font-bold leading-relaxed break-words"
+                                                style={{ color: theme.textPrimary }}
+                                            >
+                                                <span
+                                                    className="uppercase tracking-wider text-[11px] font-black mr-1.5"
+                                                    style={{ color: theme.accent }}
+                                                >
+                                                    Address:
+                                                </span>
+                                                {businessDetails.address}
+                                            </p>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         </div>
@@ -1202,6 +1210,7 @@ export default function StudioPage() {
                             selectedArtistName={selectedArtist?.name}
                             themeConfig={businessDetails.artistStripTheme}
                             onSelectArtist={openArtistPortfolio}
+                            onBookAppointment={() => setHomeScreen('Appointments')}
                             className="pt-5 pb-2"
                         />
                     )}
@@ -1443,6 +1452,7 @@ export default function StudioPage() {
                             selectedArtistName={selectedArtist?.name}
                             themeConfig={businessDetails.artistStripTheme}
                             onSelectArtist={openArtistPortfolio}
+                            onBookAppointment={() => setHomeScreen('Appointments')}
                             className="pt-5 pb-1"
                         />
                     )}
@@ -2232,8 +2242,22 @@ export default function StudioPage() {
                             selectedArtistName={selectedArtist?.name}
                             themeConfig={businessDetails.artistStripTheme}
                             onSelectArtist={openArtistPortfolio}
+                            onBookAppointment={() => setHomeScreen('Appointments')}
                             className="pt-8 pb-2"
                         />
+                    )}
+
+                    {!isLiveShopSectionVisible(businessDetails?.featureVisibility, 'artistsStrip') && (
+                        <div className="w-full px-1 sm:px-2 pt-6 pb-2 flex justify-center">
+                            <button
+                                type="button"
+                                onClick={() => setHomeScreen('Appointments')}
+                                className="w-full sm:w-auto sm:min-w-[360px] h-14 sm:h-16 px-8 sm:px-12 rounded-2xl bg-gradient-to-r from-sky-400 via-sky-300 to-pink-300 hover:from-sky-300 hover:via-pink-200 hover:to-pink-400 text-slate-950 font-black uppercase text-base sm:text-xl tracking-wide border-2 border-sky-600 border-b-[6px] border-b-pink-500 shadow-[0_10px_28px_rgba(56,189,248,0.38),0_6px_18px_rgba(244,114,182,0.32)] active:translate-y-0.5 transition-all cursor-pointer inline-flex items-center justify-center gap-3"
+                            >
+                                <Calendar className="w-6 h-6 sm:w-7 sm:h-7 shrink-0 stroke-[2.5]" />
+                                <span>Book Appointment</span>
+                            </button>
+                        </div>
                     )}
 
                     {/* 🔱 MY CATALOGUE FOOTER — LARGE FULL-WIDTH GOOGLE MAP ON TOP, ADDRESS & RATING BELOW, LEGAL POLICY STRIP AT BOTTOM 🔱 */}

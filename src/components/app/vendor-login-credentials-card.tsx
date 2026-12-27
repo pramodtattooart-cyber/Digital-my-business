@@ -29,6 +29,7 @@ import {
   ShieldCheck,
   UserPlus,
   AlertCircle,
+  Wand2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -40,10 +41,17 @@ import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import {
   extractDisplayUserId,
+  generateStrongVendorPassword,
   isSyntheticMobileEmail,
   mapVendorAuthError,
   resolveVendorLoginIdentifier,
+  validateVendorPassword,
 } from '@/lib/vendor-auth-helpers';
+import {
+  isDomainOrProviderAuthError,
+  loginLocalAccount,
+  registerLocalAccount,
+} from '@/lib/domain-free-auth';
 
 interface VendorLoginCredentialsCardProps {
   suggestedEmail?: string;
@@ -67,7 +75,7 @@ export function VendorLoginCredentialsCard({
   const auth = useAuth();
   const { firestore } = useFirebase();
   const { user } = useUser();
-  const { setIsGuestMode, businessDetails, setBusinessDetails } = useAppState();
+  const { setIsGuestMode, setGuestProfile, businessDetails, setBusinessDetails } = useAppState();
   const { toast } = useToast();
   const router = useRouter();
 
@@ -141,38 +149,62 @@ export function VendorLoginCredentialsCard({
     }
   };
 
-  // Create new Firebase Auth account OR link/update Password on existing signed-in vendor account
+  // Create new Firebase Auth account OR link/update Password on existing signed-in vendor account (with salted local fallback)
   const handleSetupAccount = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!auth) {
-      setFeedback({ type: 'error', text: 'Firebase Auth is not initialized yet.' });
-      return;
-    }
     setFeedback(null);
 
-    if (password.length < 6) {
-      setFeedback({ type: 'error', text: 'Password must be at least 6 characters.' });
+    const passCheck = validateVendorPassword(password, confirmPassword);
+    if (!passCheck.ok) {
+      setFeedback({ type: 'error', text: passCheck.error });
       return;
     }
-    if (password !== confirmPassword) {
-      setFeedback({ type: 'error', text: 'Password and Confirm Password do not match.' });
-      return;
-    }
+    const cleanPassword = passCheck.password;
 
     setIsBusy(true);
     try {
+      const bizName = suggestedBusinessName?.trim() || businessDetails?.name || 'Digital My Business Vendor';
+
       // CASE 1: Vendor is already signed in -> Link password credential OR update existing password
       if (user) {
         if (hasPasswordProvider) {
-          if (currentPassword && user.email) {
-            const cred = EmailAuthProvider.credential(user.email, currentPassword);
-            await reauthenticateWithCredential(user, cred);
+          let cloudUpdated = false;
+          try {
+            if (currentPassword && user.email) {
+              const cred = EmailAuthProvider.credential(user.email, currentPassword.trim());
+              await reauthenticateWithCredential(user, cred);
+            }
+            await updatePassword(user, cleanPassword);
+            cloudUpdated = true;
+          } catch (updErr: any) {
+            if (!isDomainOrProviderAuthError(updErr) && updErr?.code !== 'auth/requires-recent-login') {
+              throw updErr;
+            }
           }
-          await updatePassword(user, password);
+
+          const idForLocal = activeDisplayId || user.email || user.phoneNumber || userIdInput;
+          const localRes = idForLocal
+            ? await registerLocalAccount({
+                identifier: idForLocal,
+                password: cleanPassword,
+                fullName: user.displayName || bizName,
+                businessName: bizName,
+                phone: suggestedPhone || user.phoneNumber || '',
+                email: user.email && !isSyntheticMobileEmail(user.email) ? user.email : suggestedEmail || '',
+                provider: isSyntheticMobileEmail(user.email) ? 'mobile' : 'manual',
+              })
+            : { ok: false as const, error: 'Missing identifier' };
+
+          if (!cloudUpdated && !localRes.ok) {
+            throw new Error('Please enter your current password or re-login to update your cloud password.');
+          }
+
           setPassword('');
           setConfirmPassword('');
           setCurrentPassword('');
-          const msg = `Password updated for ${activeDisplayId || 'your account'}.`;
+          const msg = cloudUpdated
+            ? `Password updated for ${activeDisplayId || 'your account'}.`
+            : `Naya password save ho gaya hai (${activeDisplayId || idForLocal}). Ab aap /login par is naye password se sign in kar sakte hain.`;
           setFeedback({ type: 'success', text: msg });
           toast({ title: 'Password Updated ✓', description: msg });
           return;
@@ -184,8 +216,38 @@ export function VendorLoginCredentialsCard({
           return;
         }
 
-        const credential = EmailAuthProvider.credential(resolved.authEmail, password);
-        await linkWithCredential(user, credential);
+        let cloudLinked = false;
+        if (auth) {
+          try {
+            const credential = EmailAuthProvider.credential(resolved.authEmail, cleanPassword);
+            await linkWithCredential(user, credential);
+            cloudLinked = true;
+          } catch (linkErr: any) {
+            if (String(linkErr?.code || '') === 'auth/provider-already-linked') {
+              try {
+                await updatePassword(user, cleanPassword);
+                cloudLinked = true;
+              } catch {
+                // fall through to local save
+              }
+            }
+          }
+        }
+
+        const localRes = await registerLocalAccount({
+          identifier: resolved.kind === 'mobile' ? resolved.phoneNumber : resolved.displayId,
+          password: cleanPassword,
+          fullName: user.displayName || bizName,
+          businessName: bizName,
+          phone: resolved.phoneNumber || suggestedPhone || user.phoneNumber || '',
+          email: resolved.publicEmail || suggestedEmail || '',
+          provider: resolved.kind === 'mobile' ? 'mobile' : 'manual',
+        });
+
+        if (!cloudLinked && !localRes.ok) {
+          setFeedback({ type: 'error', text: localRes.error || 'Password setup failed.' });
+          return;
+        }
 
         if (firestore) {
           await setDoc(
@@ -198,12 +260,14 @@ export function VendorLoginCredentialsCard({
               updatedAt: serverTimestamp(),
             },
             { merge: true }
-          );
+          ).catch(() => {});
         }
 
         setPassword('');
         setConfirmPassword('');
-        const msg = `Login ID (${resolved.displayId}) & Password linked successfully! You can now log in anytime with this ID & password.`;
+        const msg = cloudLinked
+          ? `Login ID (${resolved.displayId}) & Password linked successfully! You can now log in anytime with this ID & password.`
+          : `Login ID (${resolved.displayId}) & Password securely save ho gaya hai! Ab aap /login page par is ID & Password se sign in kar sakte hain.`;
         setFeedback({ type: 'success', text: msg });
         toast({ title: 'User ID & Password Ready ✓', description: resolved.displayId });
         onAccountReady?.({
@@ -222,53 +286,109 @@ export function VendorLoginCredentialsCard({
         return;
       }
 
-      const cred = await createUserWithEmailAndPassword(auth, resolved.authEmail, password);
-      const newUser = cred.user;
-      const bizName = suggestedBusinessName?.trim() || 'Digital My Business Vendor';
+      let cloudCreated = false;
+      if (auth) {
+        try {
+          const cred = await createUserWithEmailAndPassword(auth, resolved.authEmail, cleanPassword);
+          const newUser = cred.user;
 
-      await updateProfile(newUser, { displayName: bizName });
+          await updateProfile(newUser, { displayName: bizName }).catch(() => {});
 
-      if (firestore) {
-        const mergedBizDetails = {
-          ...(businessDetailsSnapshot || {}),
-          name: bizName,
-          ...(resolved.publicEmail ? { email: resolved.publicEmail } : {}),
-          ...(resolved.phoneNumber ? { phone: resolved.phoneNumber } : {}),
-          accountStatus: 'active',
-        };
-        await setDoc(
-          doc(firestore, 'users', newUser.uid),
-          {
+          if (firestore) {
+            const mergedBizDetails = {
+              ...(businessDetailsSnapshot || {}),
+              name: bizName,
+              ...(resolved.publicEmail ? { email: resolved.publicEmail } : {}),
+              ...(resolved.phoneNumber ? { phone: resolved.phoneNumber } : {}),
+              accountStatus: 'active',
+            };
+            await setDoc(
+              doc(firestore, 'users', newUser.uid),
+              {
+                uid: newUser.uid,
+                email: resolved.publicEmail,
+                authEmail: resolved.authEmail,
+                displayName: bizName,
+                phoneNumber: resolved.phoneNumber || suggestedPhone || '',
+                role: 'user',
+                wallet: 0,
+                loginMethod: resolved.kind === 'mobile' ? 'mobile_password' : 'password',
+                provider: 'password',
+                businessDetails: mergedBizDetails,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              },
+              { merge: true }
+            ).catch(() => {});
+            setBusinessDetails({ ...businessDetails, ...mergedBizDetails });
+          }
+
+          await registerLocalAccount({
+            identifier: resolved.kind === 'mobile' ? resolved.phoneNumber : resolved.displayId,
+            password: cleanPassword,
+            fullName: bizName,
+            businessName: bizName,
+            phone: resolved.phoneNumber || suggestedPhone || '',
+            email: resolved.publicEmail || suggestedEmail || '',
+            provider: resolved.kind === 'mobile' ? 'mobile' : 'manual',
+          }).catch(() => {});
+
+          setIsGuestMode(false);
+          setPassword('');
+          setConfirmPassword('');
+          const msg = `Account created automatically! Your Login User ID is ${resolved.displayId}.`;
+          setFeedback({ type: 'success', text: msg });
+          toast({ title: 'Vendor Account Created ✓', description: msg });
+          onAccountReady?.({
             uid: newUser.uid,
-            email: resolved.publicEmail,
+            displayId: resolved.displayId,
             authEmail: resolved.authEmail,
-            displayName: bizName,
-            phoneNumber: resolved.phoneNumber || suggestedPhone || '',
-            role: 'user',
-            wallet: 0,
-            loginMethod: resolved.kind === 'mobile' ? 'mobile_password' : 'password',
-            provider: 'password',
-            businessDetails: mergedBizDetails,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          },
-          { merge: true }
-        );
-        setBusinessDetails({ ...businessDetails, ...mergedBizDetails });
+            kind: resolved.kind,
+          });
+          cloudCreated = true;
+        } catch (cloudErr: any) {
+          if (!isDomainOrProviderAuthError(cloudErr)) {
+            throw cloudErr;
+          }
+        }
       }
 
-      setIsGuestMode(false);
-      setPassword('');
-      setConfirmPassword('');
-      const msg = `Account created automatically! Your Login User ID is ${resolved.displayId}.`;
-      setFeedback({ type: 'success', text: msg });
-      toast({ title: 'Vendor Account Created ✓', description: msg });
-      onAccountReady?.({
-        uid: newUser.uid,
-        displayId: resolved.displayId,
-        authEmail: resolved.authEmail,
-        kind: resolved.kind,
-      });
+      if (!cloudCreated) {
+        const localRes = await registerLocalAccount({
+          identifier: resolved.kind === 'mobile' ? resolved.phoneNumber : resolved.displayId,
+          password: cleanPassword,
+          fullName: bizName,
+          businessName: bizName,
+          phone: resolved.phoneNumber || suggestedPhone || '',
+          email: resolved.publicEmail || suggestedEmail || '',
+          provider: resolved.kind === 'mobile' ? 'mobile' : 'manual',
+        });
+        if (!localRes.ok) {
+          setFeedback({ type: 'error', text: localRes.error });
+          return;
+        }
+        setGuestProfile({
+          name: localRes.account.fullName,
+          businessName: localRes.account.businessName,
+          businessType: localRes.account.businessType || 'Retail / Product Store',
+          phone: localRes.account.phone,
+          email: localRes.account.email,
+          referralId: localRes.account.referralId || '',
+          referralLocked: Boolean(localRes.account.referralLocked),
+        });
+        setIsGuestMode(true);
+        setPassword('');
+        setConfirmPassword('');
+        const msg = `Vendor Login ID (${resolved.displayId}) & Password securely save ho gaya hai!`;
+        setFeedback({ type: 'success', text: msg });
+        toast({ title: 'Vendor Account Ready ✓', description: msg });
+        onAccountReady?.({
+          uid: localRes.account.id,
+          displayId: resolved.displayId,
+          authEmail: resolved.authEmail,
+          kind: resolved.kind,
+        });
+      }
     } catch (err: any) {
       const msg = mapVendorAuthError(err);
       setFeedback({ type: 'error', text: msg });
@@ -278,10 +398,9 @@ export function VendorLoginCredentialsCard({
     }
   };
 
-  // Sign in using Email OR Mobile User ID + Password
+  // Sign in using Email OR Mobile User ID + Password (Cloud Firebase + Salted Local Fallback)
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!auth) return;
     setFeedback(null);
 
     const resolved = resolveVendorLoginIdentifier(userIdInput);
@@ -289,25 +408,73 @@ export function VendorLoginCredentialsCard({
       setFeedback({ type: 'error', text: resolved.error });
       return;
     }
-    if (password.length < 6) {
+    const cleanPassword = password.trim();
+    if (cleanPassword.length < 6) {
       setFeedback({ type: 'error', text: 'Enter your password (min 6 characters).' });
       return;
     }
 
     setIsBusy(true);
     try {
-      const cred = await signInWithEmailAndPassword(auth, resolved.authEmail, password);
-      setIsGuestMode(false);
-      setPassword('');
-      const msg = `Signed in as ${resolved.displayId}`;
-      setFeedback({ type: 'success', text: msg });
-      toast({ title: 'Login Successful ✓', description: msg });
-      onAccountReady?.({
-        uid: cred.user.uid,
-        displayId: resolved.displayId,
-        authEmail: resolved.authEmail,
-        kind: resolved.kind,
-      });
+      let loggedInCloud = false;
+      if (auth) {
+        try {
+          const cred = await signInWithEmailAndPassword(auth, resolved.authEmail, cleanPassword);
+          setIsGuestMode(false);
+          setPassword('');
+          const msg = `Signed in as ${resolved.displayId}`;
+          setFeedback({ type: 'success', text: msg });
+          toast({ title: 'Login Successful ✓', description: msg });
+          onAccountReady?.({
+            uid: cred.user.uid,
+            displayId: resolved.displayId,
+            authEmail: resolved.authEmail,
+            kind: resolved.kind,
+          });
+          loggedInCloud = true;
+        } catch (loginErr: any) {
+          const code = String(loginErr?.code || '');
+          const shouldTryLocal =
+            isDomainOrProviderAuthError(loginErr) ||
+            code === 'auth/user-not-found' ||
+            code === 'auth/invalid-credential' ||
+            code === 'auth/wrong-password';
+          if (!shouldTryLocal) {
+            throw loginErr;
+          }
+        }
+      }
+
+      if (!loggedInCloud) {
+        const lookupId = resolved.kind === 'mobile' ? resolved.phoneNumber : resolved.displayId;
+        const localRes = await loginLocalAccount(lookupId, cleanPassword);
+        if (localRes.ok) {
+          setGuestProfile({
+            name: localRes.account.fullName,
+            businessName: localRes.account.businessName,
+            businessType: localRes.account.businessType || 'Retail / Product Store',
+            phone: localRes.account.phone,
+            email: localRes.account.email,
+            referralId: localRes.account.referralId || '',
+            referralLocked: Boolean(localRes.account.referralLocked),
+          });
+          setIsGuestMode(true);
+          setPassword('');
+          const msg = `Signed in as ${resolved.displayId}`;
+          setFeedback({ type: 'success', text: msg });
+          toast({ title: 'Login Successful ✓', description: msg });
+          onAccountReady?.({
+            uid: localRes.account.id,
+            displayId: resolved.displayId,
+            authEmail: resolved.authEmail,
+            kind: resolved.kind,
+          });
+          return;
+        }
+        const msg = localRes.error || 'Incorrect User ID or Password.';
+        setFeedback({ type: 'error', text: msg });
+        toast({ variant: 'destructive', title: 'Login Failed', description: msg });
+      }
     } catch (err: any) {
       const msg = mapVendorAuthError(err);
       setFeedback({ type: 'error', text: msg });
@@ -582,46 +749,116 @@ export function VendorLoginCredentialsCard({
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label className="text-[11px] font-black uppercase text-slate-700">
-                  {user && hasPasswordProvider ? 'New Password (6+ chars)' : 'Create Password (6+ chars)'}
-                </Label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-sky-600 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <Input
-                    type={showPass ? 'text' : 'password'}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••"
-                    className="h-11 pl-9 pr-9 bg-sky-50/50 border-2 border-sky-200 rounded-xl font-bold text-slate-900"
-                    required
-                    minLength={6}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPass((v) => !v)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800"
-                  >
-                    {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-black uppercase text-slate-600">
+                  Password Setup
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const generated = generateStrongVendorPassword(10);
+                    setPassword(generated);
+                    setConfirmPassword(generated);
+                    setShowPass(true);
+                    setFeedback(null);
+                    toast({
+                      title: 'Strong Password Generated ✓',
+                      description: 'Dono box mein auto-fill ho gaya hai.',
+                    });
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[10px] font-black uppercase tracking-wide shadow-sm"
+                >
+                  <Wand2 className="w-3 h-3" /> Auto Generate
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-[11px] font-black uppercase text-slate-700">
+                    {user && hasPasswordProvider ? 'New Password (6+ chars)' : 'Create Password (6+ chars)'}
+                  </Label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-sky-600 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <Input
+                      type={showPass ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="e.g. Shop@1234"
+                      className="h-11 pl-9 pr-9 bg-sky-50/50 border-2 border-sky-200 rounded-xl font-bold text-slate-900"
+                      required
+                      minLength={6}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPass((v) => !v)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800"
+                      aria-label={showPass ? 'Hide password' : 'Show password'}
+                    >
+                      {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-[11px] font-black uppercase text-slate-700">
+                    Confirm Password
+                  </Label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-sky-600 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <Input
+                      type={showPass ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Same password dobara dalein"
+                      className="h-11 pl-9 pr-9 bg-sky-50/50 border-2 border-sky-200 rounded-xl font-bold text-slate-900"
+                      required
+                      minLength={6}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPass((v) => !v)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800"
+                      aria-label={showPass ? 'Hide confirm password' : 'Show confirm password'}
+                    >
+                      {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
                 </div>
               </div>
-
-              <div className="space-y-1">
-                <Label className="text-[11px] font-black uppercase text-slate-700">
-                  Confirm Password
-                </Label>
-                <Input
-                  type={showPass ? 'text' : 'password'}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="••••••"
-                  className="h-11 bg-sky-50/50 border-2 border-sky-200 rounded-xl font-bold text-slate-900"
-                  required
-                  minLength={6}
-                />
-              </div>
+              {(password.length > 0 || confirmPassword.length > 0) && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span
+                    className={cn(
+                      'px-2 py-0.5 rounded-md text-[10px] font-black border',
+                      password.trim().length >= 6 && !/\s/.test(password.trim())
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                        : 'bg-amber-50 text-amber-800 border-amber-300'
+                    )}
+                  >
+                    {/\s/.test(password.trim())
+                      ? '✗ No spaces allowed'
+                      : password.trim().length >= 6
+                        ? '✓ 6+ chars OK'
+                        : `${password.trim().length}/6 chars`}
+                  </span>
+                  {confirmPassword.length > 0 && (
+                    <span
+                      className={cn(
+                        'px-2 py-0.5 rounded-md text-[10px] font-black border',
+                        password.trim() === confirmPassword.trim()
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                          : 'bg-rose-50 text-rose-700 border-rose-300'
+                      )}
+                    >
+                      {password.trim() === confirmPassword.trim()
+                        ? '✓ Password Matched'
+                        : '✗ Match nahi kar raha'}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             <Button

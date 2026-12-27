@@ -1,8 +1,8 @@
-// Minimal install-ready service worker for Digital My Business PWA.
-// Pass-through strategy prevents stale dev/app chunks while enabling native install prompts
-// on Android Chrome, Windows PC Chrome/Edge, and Laptops.
+// Install-ready service worker for Digital My Business PWA.
+// Pass-through network-first strategy keeps app updates, Firestore auth, and catalog sync fresh
+// while enabling native install prompts across Android, Windows PC, Mac, and Laptops.
 
-const SW_VERSION = 'dmb-pwa-v2';
+const SW_VERSION = 'dmb-pwa-v3';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting());
@@ -24,13 +24,22 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  // Let browser handle all non-GET and cross-origin requests directly.
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Network-first pass-through so app updates, Firestore auth, and catalog sync are always fresh.
+  // Never intercept Next.js API or auth callbacks
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/auth/')) return;
+
   event.respondWith(
-    fetch(event.request).catch(() => caches.match(event.request))
+    fetch(event.request).catch(async () => {
+      const cached = await caches.match(event.request);
+      if (cached) return cached;
+      return new Response('Offline — please reconnect to load the latest content.', {
+        status: 503,
+        statusText: 'Service Unavailable',
+        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      });
+    })
   );
 });

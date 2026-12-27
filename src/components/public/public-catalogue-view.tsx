@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BadgeCheck,
   Calendar,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -37,10 +38,13 @@ import {
   Shield,
   ShoppingBag,
   ShoppingCart,
+  Sparkles,
   Star,
   Trash2,
   Twitter,
+  Upload,
   User,
+  X,
   Youtube,
   Check,
 } from 'lucide-react';
@@ -261,9 +265,20 @@ export function PublicCatalogueView({
     whatsappHref: string;
   } | null>(null);
 
-  // Customer Booking Dialog State (matches internal calendar-page fields)
+  // Customer Booking Dialog State (matches internal calendar-page Advanced Booking Form)
+  const MAX_BOOKING_IMAGES = 4;
+  const STANDARD_BOOKING_TYPES = [
+    'Custom Design / Work',
+    'Bridal / Event Booking',
+    'Consultation',
+    'Home Visit Service',
+    'Appointment',
+  ];
   const [isBookingOpen, setIsBookingOpen] = useState(false);
-  const [bookingService, setBookingService] = useState('');
+  const [bookingCode, setBookingCode] = useState(
+    () => `#BK-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`
+  );
+  const [bookingService, setBookingService] = useState('Custom Design / Work');
   const [bookingServicePrice, setBookingServicePrice] = useState(0);
   const [bookingDate, setBookingDate] = useState(() => {
     const d = new Date();
@@ -275,6 +290,10 @@ export function PublicCatalogueView({
   const [bookingEmail, setBookingEmail] = useState('');
   const [bookingLocation, setBookingLocation] = useState('');
   const [bookingNotes, setBookingNotes] = useState('');
+  const [bookingImages, setBookingImages] = useState<string[]>([]);
+  const [isUploadingBookingImages, setIsUploadingBookingImages] = useState(false);
+  const [bookingPreviewImage, setBookingPreviewImage] = useState<string | null>(null);
+  const bookingFileInputRef = useRef<HTMLInputElement | null>(null);
   const [bookingError, setBookingError] = useState('');
   const [isSubmittingBooking, setIsSubmittingBooking] = useState(false);
   const [bookingReceipt, setBookingReceipt] = useState<{
@@ -284,6 +303,7 @@ export function PublicCatalogueView({
     time: string;
     name: string;
     status: string;
+    imagesCount: number;
     whatsappHref: string;
   } | null>(null);
 
@@ -952,23 +972,131 @@ export function PublicCatalogueView({
     return `${waBase}?text=${encodeURIComponent(lines.join('\n'))}`;
   };
 
+  const createPublicBookingCode = () =>
+    `#BK-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+
+  const compressPublicBookingImage = (file: File, maxDim = 720, quality = 0.7): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Could not read file'));
+      reader.onload = () => {
+        const dataUrl = String(reader.result || '');
+        const img = new window.Image();
+        img.onerror = () => resolve(dataUrl);
+        img.onload = () => {
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            if (width >= height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(dataUrl);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          let out = canvas.toDataURL('image/jpeg', quality);
+          if (out.length > 240_000) {
+            out = canvas.toDataURL('image/jpeg', 0.5);
+          }
+          resolve(out);
+        };
+        img.src = dataUrl;
+      };
+      reader.readAsDataURL(file);
+    });
+
+  const handleBookingImagesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    const remainingSlots = MAX_BOOKING_IMAGES - bookingImages.length;
+    if (remainingSlots <= 0) {
+      e.target.value = '';
+      return;
+    }
+    const selected = files.filter((f) => f.type.startsWith('image/')).slice(0, remainingSlots);
+    if (!selected.length) {
+      e.target.value = '';
+      return;
+    }
+    setIsUploadingBookingImages(true);
+    try {
+      const compressed: string[] = [];
+      for (const f of selected) {
+        try {
+          const dataUrl = await compressPublicBookingImage(f);
+          if (dataUrl.startsWith('data:image/') && dataUrl.length <= 275_000) {
+            compressed.push(dataUrl);
+          }
+        } catch {
+          // skip unreadable image
+        }
+      }
+      if (compressed.length > 0) {
+        setBookingImages((prev) => [...prev, ...compressed].slice(0, MAX_BOOKING_IMAGES));
+      }
+    } finally {
+      setIsUploadingBookingImages(false);
+      e.target.value = '';
+    }
+  };
+
+  const removeBookingImage = (index: number) => {
+    setBookingImages((prev) => prev.filter((_, idx) => idx !== index));
+  };
+
+  const resetPublicBookingForm = () => {
+    const d = new Date();
+    setBookingDate(
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    );
+    setBookingTime('10:00');
+    setBookingName('');
+    setBookingPhone('');
+    setBookingEmail('');
+    setBookingLocation('');
+    setBookingNotes('');
+    setBookingImages([]);
+    setBookingService('Custom Design / Work');
+    setBookingServicePrice(0);
+    setBookingError('');
+    setBookingCode(createPublicBookingCode());
+  };
+
   const buildBookingWhatsAppHref = () => {
     if (!waBase) return '';
     const lines = [
-      `Hello *${businessName}*, I would like to book an appointment:`,
-      bookingService.trim() ? `*Service / Item:* ${bookingService.trim()}` : '',
-      bookingDate.trim() ? `*Preferred Date:* ${bookingDate.trim()}` : '',
-      bookingTime.trim() ? `*Preferred Time:* ${bookingTime.trim()}` : '',
-      bookingName.trim() ? `*My Name:* ${bookingName.trim()}` : '',
-      bookingPhone.trim() ? `*My Phone:* ${bookingPhone.trim()}` : '',
+      `Hello *${businessName}*! New Booking Request (${bookingCode}):`,
+      bookingDate.trim() ? `*Date:* ${bookingDate.trim()}` : '',
+      bookingTime.trim() ? `*Time:* ${bookingTime.trim()}` : '',
+      bookingName.trim() ? `*Name:* ${bookingName.trim()}` : '',
+      bookingPhone.trim() ? `*Mobile:* ${bookingPhone.trim()}` : '',
+      bookingLocation.trim() ? `*Location:* ${bookingLocation.trim()}` : '',
+      bookingService.trim() ? `*Booking Type:* ${bookingService.trim()}` : '',
+      bookingNotes.trim() ? `*Details:* ${bookingNotes.trim()}` : '',
+      bookingImages.length > 0 ? `*Reference Images Uploaded:* ${bookingImages.length}` : '',
       `Catalogue: ${urls.catalogueUrl}`,
     ].filter(Boolean);
     return `${waBase}?text=${encodeURIComponent(lines.join('\n'))}`;
   };
 
   const openBookingFor = (serviceLabel = '', price = 0) => {
-    setBookingService(serviceLabel);
+    const normalizedService =
+      serviceLabel && serviceLabel !== 'General Appointment'
+        ? serviceLabel
+        : 'Custom Design / Work';
+    setBookingService(normalizedService);
     setBookingServicePrice(price || 0);
+    setBookingCode(createPublicBookingCode());
+    setBookingImages([]);
     setBookingError('');
     setBookingReceipt(null);
     setIsBookingOpen(true);
@@ -1098,7 +1226,7 @@ export function PublicCatalogueView({
 
   const handleConfirmBooking = async () => {
     if (!bookingName.trim() || !bookingPhone.trim()) {
-      setBookingError('Please enter your name and mobile number to confirm your booking.');
+      setBookingError('Please enter your Full Name and Mobile Number to confirm your booking.');
       return;
     }
     if (!bookingDate.trim()) {
@@ -1107,8 +1235,8 @@ export function PublicCatalogueView({
     }
     setBookingError('');
     setIsSubmittingBooking(true);
-    const bookingId = `BK-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
-    const selectedServiceName = bookingService.trim() || `${businessName} Appointment`;
+    const activeBookingCode = bookingCode || createPublicBookingCode();
+    const selectedServiceName = bookingService.trim() || 'Custom Design / Work';
     const whatsappHref = buildBookingWhatsAppHref();
 
     try {
@@ -1118,7 +1246,7 @@ export function PublicCatalogueView({
         body: JSON.stringify({
           type: 'booking',
           vendorId: effectiveVendorId,
-          bookingCode: bookingId,
+          bookingCode: activeBookingCode,
           serviceType: selectedServiceName,
           servicePrice: bookingServicePrice,
           date: bookingDate,
@@ -1128,6 +1256,7 @@ export function PublicCatalogueView({
           email: bookingEmail.trim(),
           location: bookingLocation.trim(),
           description: bookingNotes.trim(),
+          referenceImages: bookingImages,
         }),
       });
     } catch {
@@ -1137,12 +1266,13 @@ export function PublicCatalogueView({
     }
 
     setBookingReceipt({
-      bookingId,
+      bookingId: activeBookingCode.replace(/^#/, ''),
       service: selectedServiceName,
       date: bookingDate,
       time: bookingTime || '10:00',
       name: bookingName.trim(),
       status: 'Pending',
+      imagesCount: bookingImages.length,
       whatsappHref,
     });
   };
@@ -1507,8 +1637,15 @@ export function PublicCatalogueView({
                         )}
                       >
                         <h1
-                          className={cn('text-2xl sm:text-4xl leading-tight', theme.headingClass)}
-                          style={{ color: theme.textPrimary }}
+                          className={cn(
+                            'inline-block py-0.5 text-3xl sm:text-5xl md:text-[54px] font-black leading-[1.08] tracking-tight bg-gradient-to-r from-[#0284C7] via-[#EC4899] to-[#7C3AED] bg-clip-text text-transparent select-text',
+                            theme.headingClass
+                          )}
+                          style={{
+                            WebkitTextStroke: '0.6px rgba(15,23,42,0.22)',
+                            filter:
+                              'drop-shadow(0 1px 0 rgba(30,27,75,0.85)) drop-shadow(0 2px 0 rgba(49,46,129,0.72)) drop-shadow(0 3px 0 rgba(131,24,67,0.45)) drop-shadow(0 6px 10px rgba(2,132,199,0.32))',
+                          }}
                         >
                           {businessName}
                         </h1>
@@ -1611,19 +1748,6 @@ export function PublicCatalogueView({
                     >
                       <Button
                         type="button"
-                        onClick={() => openBookingFor('General Appointment', 0)}
-                        className="h-10 px-5 font-black uppercase text-xs rounded-full shadow-md border-2"
-                        style={{
-                          backgroundColor: theme.accent,
-                          color: theme.onAccentText,
-                          borderColor: theme.accentDark,
-                        }}
-                      >
-                        <Calendar className="w-3.5 h-3.5 mr-1.5" /> Book Appointment
-                      </Button>
-
-                      <Button
-                        type="button"
                         variant="outline"
                         onClick={() => setIsShareOpen(true)}
                         className="h-10 px-4 font-black uppercase text-xs rounded-full border-2 shadow-sm"
@@ -1708,6 +1832,7 @@ export function PublicCatalogueView({
               themeConfig={vendor.artistStripTheme}
               onSelectArtist={openArtistPortfolio}
               showManageButton={false}
+              onBookAppointment={() => openBookingFor('General Appointment', 0)}
               className="pt-4 pb-2"
             />
           )}
@@ -1861,6 +1986,7 @@ export function PublicCatalogueView({
               themeConfig={vendor.artistStripTheme}
               onSelectArtist={openArtistPortfolio}
               showManageButton={false}
+              onBookAppointment={() => openBookingFor('General Appointment', 0)}
               className="pt-4 pb-1"
             />
           )}
@@ -2506,9 +2632,23 @@ export function PublicCatalogueView({
               themeConfig={vendor.artistStripTheme}
               onSelectArtist={openArtistPortfolio}
               showManageButton={false}
+              onBookAppointment={() => openBookingFor('General Appointment', 0)}
               className="pt-6 pb-2"
             />
           )}
+
+        {!(artistsWithCounts.length > 0 && isLiveShopSectionVisible(vendor.featureVisibility, 'artistsStrip')) && (
+          <div className="w-full px-1 sm:px-2 pt-6 pb-2 flex justify-center">
+            <button
+              type="button"
+              onClick={() => openBookingFor('General Appointment', 0)}
+              className="w-full sm:w-auto sm:min-w-[360px] h-14 sm:h-16 px-8 sm:px-12 rounded-2xl bg-gradient-to-r from-sky-400 via-sky-300 to-pink-300 hover:from-sky-300 hover:via-pink-200 hover:to-pink-400 text-slate-950 font-black uppercase text-base sm:text-xl tracking-wide border-2 border-sky-600 border-b-[6px] border-b-pink-500 shadow-[0_10px_28px_rgba(56,189,248,0.38),0_6px_18px_rgba(244,114,182,0.32)] active:translate-y-0.5 transition-all cursor-pointer inline-flex items-center justify-center gap-3"
+            >
+              <Calendar className="w-6 h-6 sm:w-7 sm:h-7 shrink-0 stroke-[2.5]" />
+              <span>Book Appointment</span>
+            </button>
+          </div>
+        )}
       </main>
 
       {/* 8. DARK WEBSITE FOOTER: FULL-WIDTH GOOGLE MAP + ADDRESS + REVIEWS + OPENING HOURS + READ-ONLY LEGAL POLICIES */}
@@ -3115,7 +3255,7 @@ export function PublicCatalogueView({
         </DialogContent>
       </Dialog>
 
-      {/* CUSTOMER APPOINTMENT BOOKING DIALOG (MATCHES INTERNAL BOOKING SYSTEM) */}
+      {/* CUSTOMER APPOINTMENT BOOKING DIALOG (EXACT SAME ADVANCED FORM AS INTERNAL WORKSPACE) */}
       <Dialog
         open={isBookingOpen}
         onOpenChange={(open) => {
@@ -3123,78 +3263,334 @@ export function PublicCatalogueView({
           if (!open) {
             setBookingError('');
             setBookingReceipt(null);
+            setBookingPreviewImage(null);
           }
         }}
       >
-        <DialogContent className="max-w-lg bg-white border-4 border-black rounded-3xl p-5 sm:p-6 max-h-[92vh] overflow-y-auto text-slate-950">
-          <DialogHeader>
-            <DialogTitle className="text-xl font-black uppercase flex items-center gap-2">
-              <Calendar className="w-5 h-5" style={{ color: theme.accent }} /> Book Appointment
-            </DialogTitle>
-            <DialogDescription className="text-xs text-slate-500">
-              Select your service, date &amp; time. Bookings sync instantly to {businessName}&apos;s dashboard.
+        <DialogContent className="max-w-2xl bg-white border-[3px] border-slate-900 border-b-[8px] rounded-[28px] p-0 max-h-[92vh] overflow-hidden flex flex-col text-slate-950 shadow-2xl">
+          {/* AMBER HEADER BAR MATCHING CALENDAR-PAGE */}
+          <DialogHeader className="px-5 sm:px-6 py-4 pr-12 bg-gradient-to-r from-amber-400 via-amber-300 to-yellow-300 text-slate-950 border-b-[3px] border-slate-900 space-y-0 shrink-0">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <DialogTitle className="flex items-center gap-2.5 text-base sm:text-lg font-black uppercase tracking-tight text-slate-950">
+                <Sparkles className="w-5 h-5 shrink-0" />
+                Book Now · Fill Details Below
+              </DialogTitle>
+              <span className="px-2.5 py-1 rounded-lg bg-slate-950 text-amber-300 text-[11px] font-black uppercase">
+                {bookingCode}
+              </span>
+            </div>
+            <DialogDescription className="sr-only">
+              Book an appointment with {businessName}. Bookings sync instantly to the dashboard.
             </DialogDescription>
           </DialogHeader>
 
-          {bookingReceipt ? (
-            <div className="py-5 px-4 rounded-2xl bg-emerald-50 border-2 border-emerald-400 text-center space-y-3">
-              <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white mx-auto flex items-center justify-center">
-                <BadgeCheck className="w-7 h-7" />
+          <div className="overflow-y-auto flex-1">
+            {bookingReceipt ? (
+              <div className="p-5 sm:p-6">
+                <div className="py-6 px-4 sm:px-6 rounded-2xl bg-emerald-50 border-2 border-emerald-400 text-center space-y-3.5">
+                  <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white mx-auto flex items-center justify-center shadow-md">
+                    <BadgeCheck className="w-7 h-7" />
+                  </div>
+                  <h3 className="text-lg font-black uppercase text-emerald-950">Booking Saved &amp; Sent!</h3>
+                  <div className="flex items-center justify-center gap-2 flex-wrap">
+                    <span className="text-xs font-mono font-black px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-900">
+                      #{bookingReceipt.bookingId}
+                    </span>
+                    <span className="text-[11px] font-black uppercase px-2.5 py-1 rounded-lg bg-amber-100 border border-amber-300 text-amber-900">
+                      Status: {bookingReceipt.status}
+                    </span>
+                  </div>
+                  <div className="text-xs sm:text-sm text-slate-700 bg-white rounded-xl p-3.5 border border-emerald-200 space-y-1.5 text-left">
+                    <p><strong>Booking Type:</strong> {bookingReceipt.service}</p>
+                    <p><strong>Date &amp; Time:</strong> {bookingReceipt.date} • {bookingReceipt.time}</p>
+                    <p><strong>Customer:</strong> {bookingReceipt.name}</p>
+                    {bookingReceipt.imagesCount > 0 && (
+                      <p><strong>Reference Photos:</strong> {bookingReceipt.imagesCount} uploaded</p>
+                    )}
+                  </div>
+                  <div className="flex flex-col gap-2.5 pt-1">
+                    {bookingReceipt.whatsappHref && (
+                      <a
+                        href={bookingReceipt.whatsappHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full h-11 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black uppercase text-xs flex items-center justify-center gap-2 border-2 border-emerald-900 border-b-[4px] shadow-md"
+                      >
+                        <MessageCircle className="w-4 h-4" /> Confirm on WhatsApp
+                      </a>
+                    )}
+                    {cleanPhone && (
+                      <a
+                        href={`tel:${cleanPhone}`}
+                        className="w-full h-11 rounded-2xl bg-gradient-to-r from-sky-400 via-sky-300 to-pink-300 hover:from-sky-300 hover:to-pink-400 text-slate-950 font-black uppercase text-xs flex items-center justify-center gap-2 border-2 border-sky-600 border-b-[4px] border-b-pink-500 shadow-md"
+                      >
+                        <Phone className="w-4 h-4" /> Call {vendor.publicPhone}
+                      </a>
+                    )}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        setBookingReceipt(null);
+                        setIsBookingOpen(false);
+                      }}
+                      className="h-10 rounded-xl font-black uppercase text-xs border-2 border-slate-300"
+                    >
+                      Done
+                    </Button>
+                  </div>
+                </div>
               </div>
-              <h3 className="text-lg font-black uppercase text-emerald-950">Appointment Requested!</h3>
-              <div className="flex items-center justify-center gap-2">
-                <span className="text-xs font-mono font-black px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-900">
-                  #{bookingReceipt.bookingId}
-                </span>
-                <span className="text-[11px] font-black uppercase px-2.5 py-1 rounded-lg bg-amber-100 border border-amber-300 text-amber-900">
-                  Status: {bookingReceipt.status}
-                </span>
-              </div>
-              <div className="text-xs text-slate-700 bg-white rounded-xl p-3 border border-emerald-200 space-y-1 text-left">
-                <p><strong>Service:</strong> {bookingReceipt.service}</p>
-                <p><strong>Date &amp; Time:</strong> {bookingReceipt.date} • {bookingReceipt.time}</p>
-                <p><strong>Customer:</strong> {bookingReceipt.name}</p>
-              </div>
-              <div className="flex flex-col gap-2 pt-1">
-                {cleanPhone && (
-                  <a
-                    href={`tel:${cleanPhone}`}
-                    className="w-full h-10 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black uppercase text-xs flex items-center justify-center gap-2"
+            ) : (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleConfirmBooking();
+                }}
+                className="p-5 sm:p-6 space-y-5"
+              >
+                {/* 1. DATE & TIME */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="public-booking-date"
+                      className="flex items-center gap-1.5 text-xs sm:text-sm font-black uppercase text-slate-800"
+                    >
+                      <Calendar className="w-4 h-4 text-blue-600" />
+                      Date (तारीख़) *
+                    </label>
+                    <Input
+                      id="public-booking-date"
+                      type="date"
+                      required
+                      value={bookingDate}
+                      onChange={(e) => {
+                        setBookingDate(e.target.value);
+                        if (bookingError) setBookingError('');
+                      }}
+                      className="h-12 border-2 border-slate-900/80 rounded-xl text-sm sm:text-base font-black bg-slate-50 text-slate-950"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="public-booking-time"
+                      className="flex items-center gap-1.5 text-xs sm:text-sm font-black uppercase text-slate-800"
+                    >
+                      <Clock className="w-4 h-4 text-emerald-600" />
+                      Time (समय) *
+                    </label>
+                    <Input
+                      id="public-booking-time"
+                      type="time"
+                      required
+                      value={bookingTime}
+                      onChange={(e) => setBookingTime(e.target.value)}
+                      className="h-12 border-2 border-slate-900/80 rounded-xl text-sm sm:text-base font-black bg-slate-50 text-slate-950"
+                    />
+                  </div>
+                </div>
+
+                {/* QUICK TIME SLOT CHIPS */}
+                <div className="flex flex-wrap items-center gap-2 -mt-2">
+                  <span className="text-[11px] font-black uppercase text-slate-500">Quick Time:</span>
+                  {[
+                    { label: '10:00 AM', value: '10:00' },
+                    { label: '12:00 PM', value: '12:00' },
+                    { label: '02:00 PM', value: '14:00' },
+                    { label: '04:00 PM', value: '16:00' },
+                    { label: '06:00 PM', value: '18:00' },
+                  ].map((slot) => (
+                    <button
+                      key={slot.value}
+                      type="button"
+                      onClick={() => setBookingTime(slot.value)}
+                      className={cn(
+                        'px-3 py-1.5 rounded-xl text-xs font-black border-2 transition-all cursor-pointer',
+                        bookingTime === slot.value
+                          ? 'bg-gradient-to-r from-sky-400 via-sky-300 to-pink-300 text-slate-950 border-sky-600 shadow-sm'
+                          : 'bg-slate-100 text-slate-700 border-slate-300 hover:border-sky-400'
+                      )}
+                    >
+                      {slot.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* 2. FULL NAME & MOBILE NUMBER */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="public-booking-name"
+                      className="flex items-center gap-1.5 text-xs sm:text-sm font-black uppercase text-slate-800"
+                    >
+                      <User className="w-4 h-4 text-indigo-600" />
+                      Full Name (नाम) *
+                    </label>
+                    <Input
+                      id="public-booking-name"
+                      type="text"
+                      required
+                      value={bookingName}
+                      onChange={(e) => {
+                        setBookingName(e.target.value);
+                        if (bookingError) setBookingError('');
+                      }}
+                      placeholder="Apna poora naam likhein"
+                      className="h-12 border-2 border-slate-900/80 rounded-xl text-sm sm:text-base font-bold bg-slate-50 text-slate-950"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="public-booking-mobile"
+                      className="flex items-center gap-1.5 text-xs sm:text-sm font-black uppercase text-slate-800"
+                    >
+                      <Phone className="w-4 h-4 text-rose-600" />
+                      Mobile Number (मोबाइल नंबर) *
+                    </label>
+                    <Input
+                      id="public-booking-mobile"
+                      type="tel"
+                      required
+                      value={bookingPhone}
+                      onChange={(e) => {
+                        setBookingPhone(e.target.value);
+                        if (bookingError) setBookingError('');
+                      }}
+                      placeholder="+91 98765 43210"
+                      className="h-12 border-2 border-slate-900/80 rounded-xl text-sm sm:text-base font-bold tracking-wide bg-slate-50 text-slate-950"
+                    />
+                  </div>
+                </div>
+
+                {/* 3. LOCATION / ADDRESS */}
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="public-booking-location"
+                    className="flex items-center gap-1.5 text-xs sm:text-sm font-black uppercase text-slate-800"
                   >
-                    <Phone className="w-4 h-4" /> Call {vendor.publicPhone}
-                  </a>
-                )}
-                {bookingReceipt.whatsappHref && (
-                  <a
-                    href={bookingReceipt.whatsappHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full h-11 rounded-xl bg-[#25D366] hover:bg-[#1EBE5D] text-slate-950 font-black uppercase text-xs flex items-center justify-center gap-2 shadow-md"
+                    <MapPin className="w-4 h-4 text-red-600" />
+                    Location / Address (लोकेशन / पता)
+                  </label>
+                  <Input
+                    id="public-booking-location"
+                    type="text"
+                    value={bookingLocation}
+                    onChange={(e) => setBookingLocation(e.target.value)}
+                    placeholder="House/Shop No., Area, Landmark, City"
+                    className="h-12 border-2 border-slate-900/80 rounded-xl text-sm sm:text-base font-bold bg-slate-50 text-slate-950"
+                  />
+                </div>
+
+                {/* 4. DESCRIPTION — KYA BANANA HAI */}
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="public-booking-description"
+                    className="flex items-center gap-1.5 text-xs sm:text-sm font-black uppercase text-slate-800"
                   >
-                    <MessageCircle className="w-4 h-4" /> Confirm on WhatsApp
-                  </a>
-                )}
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setBookingReceipt(null);
-                    setIsBookingOpen(false);
-                  }}
-                  className="h-10 rounded-xl font-bold text-xs"
-                >
-                  Done
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-3 pt-1">
-              <div className="space-y-1">
-                <label className="text-[11px] font-black uppercase text-slate-700">
-                  Select Service / Item
-                </label>
-                {items.length > 0 ? (
+                    <FileText className="w-4 h-4 text-amber-600" />
+                    Description — Kya Banana Hai (डिस्क्रिप्शन)
+                  </label>
+                  <textarea
+                    id="public-booking-description"
+                    rows={4}
+                    value={bookingNotes}
+                    onChange={(e) => setBookingNotes(e.target.value)}
+                    placeholder="Detail mein likhein aapko kya banwana hai — design style, size, colour, event type, special instructions..."
+                    className="w-full min-h-[110px] border-2 border-slate-900/80 rounded-2xl text-sm sm:text-base font-semibold bg-slate-50 text-slate-950 p-3.5 focus:outline-none focus:ring-2 focus:ring-sky-400"
+                  />
+                </div>
+
+                {/* 5. UPLOAD REFERENCE IMAGE (UP TO 4 PHOTOS) */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="flex items-center gap-1.5 text-xs sm:text-sm font-black uppercase text-slate-800">
+                      <ImageIcon className="w-4 h-4 text-purple-600" />
+                      Upload Reference Image (इमेज अपलोड करें)
+                    </label>
+                    <span className="text-xs font-black text-slate-500">
+                      {bookingImages.length}/{MAX_BOOKING_IMAGES} Photos
+                    </span>
+                  </div>
+
+                  <input
+                    ref={bookingFileInputRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={handleBookingImagesSelected}
+                    className="hidden"
+                  />
+
+                  <button
+                    type="button"
+                    disabled={isUploadingBookingImages || bookingImages.length >= MAX_BOOKING_IMAGES}
+                    onClick={() => bookingFileInputRef.current?.click()}
+                    className="w-full p-5 sm:p-6 rounded-2xl border-[3px] border-dashed border-sky-400/80 bg-gradient-to-br from-sky-50/90 via-white to-pink-50/90 hover:from-sky-100/80 hover:to-pink-100/80 transition-all flex flex-col items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                  >
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-400 via-sky-300 to-pink-300 text-slate-950 border border-sky-500/40 flex items-center justify-center shadow-md">
+                      {isUploadingBookingImages ? (
+                        <Loader2 className="w-6 h-6 animate-spin" />
+                      ) : (
+                        <Upload className="w-6 h-6" />
+                      )}
+                    </div>
+                    <p className="text-sm sm:text-base font-black text-slate-900">
+                      {bookingImages.length >= MAX_BOOKING_IMAGES
+                        ? `Maximum ${MAX_BOOKING_IMAGES} Images Uploaded`
+                        : 'Click Here to Upload Image / Photo'}
+                    </p>
+                    <p className="text-xs font-semibold text-slate-600 text-center">
+                      Apne hisaab se reference photo upload karein ki aapko kya banwana hai (JPG, PNG · Max {MAX_BOOKING_IMAGES} photos)
+                    </p>
+                  </button>
+
+                  {bookingImages.length > 0 && (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+                      {bookingImages.map((imgSrc, idx) => (
+                        <div
+                          key={idx}
+                          className="relative aspect-square rounded-2xl overflow-hidden border-2 border-slate-900 bg-slate-100 group shadow"
+                        >
+                          <img
+                            src={imgSrc}
+                            alt={`Reference ${idx + 1}`}
+                            onClick={() => setBookingPreviewImage(imgSrc)}
+                            className="w-full h-full object-cover cursor-pointer group-hover:scale-105 transition-transform"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setBookingPreviewImage(imgSrc)}
+                            aria-label="Preview image"
+                            className="absolute bottom-1.5 left-1.5 w-7 h-7 rounded-full bg-black/70 text-white flex items-center justify-center hover:bg-sky-500"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeBookingImage(idx)}
+                            aria-label="Remove image"
+                            className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-black/75 text-white flex items-center justify-center hover:bg-rose-600"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* 6. BOOKING TYPE / SERVICE */}
+                <div className="space-y-1.5 pt-1">
+                  <label
+                    htmlFor="public-booking-service"
+                    className="text-xs font-black uppercase text-slate-700"
+                  >
+                    Booking Type
+                  </label>
                   <select
+                    id="public-booking-service"
                     value={bookingService}
                     onChange={(e) => {
                       const val = e.target.value;
@@ -3202,157 +3598,103 @@ export function PublicCatalogueView({
                       const found = items.find((it) => it.name === val);
                       setBookingServicePrice(found ? Number(found.price) || 0 : 0);
                     }}
-                    className="w-full h-10 px-3 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900"
+                    className="w-full h-11 px-3 rounded-xl border-2 border-slate-900/80 bg-slate-50 text-sm font-bold text-slate-900"
                   >
-                    <option value="">General Appointment / Consultation</option>
-                    {items.map((it) => (
-                      <option key={it.id} value={it.name}>
-                        {it.name}{Number(it.price) > 0 ? ` — ₹${Number(it.price).toLocaleString('en-IN')}` : ''}
+                    {STANDARD_BOOKING_TYPES.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
                       </option>
                     ))}
-                  </select>
-                ) : (
-                  <Input
-                    placeholder="Service / Appointment Purpose"
-                    value={bookingService}
-                    onChange={(e) => setBookingService(e.target.value)}
-                    className="h-10 rounded-xl border-slate-300 text-xs font-semibold"
-                  />
-                )}
-                {bookingServicePrice > 0 && (
-                  <p className="text-[11px] font-black text-emerald-700">
-                    Estimated Price: ₹{bookingServicePrice.toLocaleString('en-IN')}
-                  </p>
-                )}
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="space-y-1">
-                  <label className="text-[11px] font-black uppercase text-slate-700">Date *</label>
-                  <Input
-                    type="date"
-                    value={bookingDate}
-                    onChange={(e) => setBookingDate(e.target.value)}
-                    className="h-10 rounded-xl border-slate-300 text-xs"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[11px] font-black uppercase text-slate-700">Time *</label>
-                  <Input
-                    type="time"
-                    value={bookingTime}
-                    onChange={(e) => setBookingTime(e.target.value)}
-                    className="h-10 rounded-xl border-slate-300 text-xs"
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-wrap gap-1.5">
-                {[
-                  { label: '10:00 AM', val: '10:00' },
-                  { label: '12:00 PM', val: '12:00' },
-                  { label: '02:00 PM', val: '14:00' },
-                  { label: '04:00 PM', val: '16:00' },
-                  { label: '06:00 PM', val: '18:00' },
-                ].map((slot) => (
-                  <button
-                    key={slot.val}
-                    type="button"
-                    onClick={() => setBookingTime(slot.val)}
-                    className={cn(
-                      'px-2.5 py-1 rounded-lg text-[10px] font-black border transition-all',
-                      bookingTime === slot.val
-                        ? 'text-white border-transparent'
-                        : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
+                    {items.length > 0 && (
+                      <optgroup label={`${businessName} Services & Designs`}>
+                        {items.map((it) => (
+                          <option key={it.id} value={it.name}>
+                            {it.name}
+                            {Number(it.price) > 0 ? ` — ₹${Number(it.price).toLocaleString('en-IN')}` : ''}
+                          </option>
+                        ))}
+                      </optgroup>
                     )}
-                    style={
-                      bookingTime === slot.val
-                        ? { backgroundColor: theme.accent, color: theme.onAccentText }
-                        : undefined
-                    }
+                    {bookingService &&
+                      !STANDARD_BOOKING_TYPES.includes(bookingService) &&
+                      !items.some((it) => it.name === bookingService) && (
+                        <option value={bookingService}>{bookingService}</option>
+                      )}
+                  </select>
+                  {bookingServicePrice > 0 && (
+                    <p className="text-[11px] font-black text-emerald-700">
+                      Estimated Price: ₹{bookingServicePrice.toLocaleString('en-IN')}
+                    </p>
+                  )}
+                </div>
+
+                {bookingError && <p className="text-xs font-black text-rose-600">{bookingError}</p>}
+
+                {/* ACTION BUTTONS (SKY BLUE & LIGHT PINK SHADED SUBMIT BUTTON) */}
+                <div className="pt-3 border-t-2 border-slate-200 flex flex-wrap items-center gap-3">
+                  <Button
+                    type="submit"
+                    disabled={isSubmittingBooking}
+                    className="flex-1 min-w-[200px] h-13 bg-gradient-to-r from-sky-400 via-sky-300 to-pink-300 hover:from-sky-300 hover:via-pink-200 hover:to-pink-400 text-slate-950 font-black uppercase text-sm rounded-2xl border-2 border-sky-600 border-b-[5px] border-b-pink-500 shadow-[0_8px_22px_rgba(56,189,248,0.38),0_4px_14px_rgba(244,114,182,0.32)] active:translate-y-0.5 transition-all cursor-pointer"
                   >
-                    {slot.label}
-                  </button>
-                ))}
-              </div>
+                    {isSubmittingBooking ? (
+                      <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="w-5 h-5 mr-2" />
+                    )}
+                    {isSubmittingBooking ? 'Saving Booking...' : 'Confirm & Save Booking'}
+                  </Button>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <Input
-                  placeholder="Your Full Name *"
-                  value={bookingName}
-                  onChange={(e) => {
-                    setBookingName(e.target.value);
-                    if (bookingError) setBookingError('');
-                  }}
-                  className="h-10 rounded-xl border-slate-300 text-xs"
-                />
-                <Input
-                  type="tel"
-                  placeholder="Mobile Number *"
-                  value={bookingPhone}
-                  onChange={(e) => {
-                    setBookingPhone(e.target.value);
-                    if (bookingError) setBookingError('');
-                  }}
-                  className="h-10 rounded-xl border-slate-300 text-xs"
-                />
-              </div>
+                  {waBase && (
+                    <a
+                      href={buildBookingWhatsAppHref()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center gap-2 h-13 px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black uppercase text-xs sm:text-sm border-2 border-emerald-900 border-b-[5px] shadow-lg"
+                    >
+                      <MessageCircle className="w-5 h-5" />
+                      WhatsApp
+                    </a>
+                  )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <Input
-                  type="email"
-                  placeholder="Email Address (optional)"
-                  value={bookingEmail}
-                  onChange={(e) => setBookingEmail(e.target.value)}
-                  className="h-10 rounded-xl border-slate-300 text-xs"
-                />
-                <Input
-                  placeholder="Location / Area (optional)"
-                  value={bookingLocation}
-                  onChange={(e) => setBookingLocation(e.target.value)}
-                  className="h-10 rounded-xl border-slate-300 text-xs"
-                />
-              </div>
-
-              <textarea
-                rows={2}
-                placeholder="Describe what you need or any special instructions..."
-                value={bookingNotes}
-                onChange={(e) => setBookingNotes(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs resize-none focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-
-              {bookingError && <p className="text-xs font-bold text-rose-600">{bookingError}</p>}
-
-              <Button
-                type="button"
-                disabled={isSubmittingBooking}
-                onClick={() => void handleConfirmBooking()}
-                className="w-full h-11 rounded-xl font-black uppercase text-xs shadow-md"
-                style={{ backgroundColor: theme.accent, color: theme.onAccentText }}
-              >
-                {isSubmittingBooking ? (
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                ) : (
-                  <Calendar className="w-4 h-4 mr-2" />
-                )}
-                Confirm Appointment Booking
-              </Button>
-
-              {waBase && (
-                <a
-                  href={buildBookingWhatsAppHref()}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full h-10 rounded-xl bg-[#25D366] hover:bg-[#1EBE5D] text-slate-950 font-black uppercase text-xs flex items-center justify-center gap-2 shadow-sm"
-                >
-                  <MessageCircle className="w-4 h-4" /> Quick Book on WhatsApp
-                </a>
-              )}
-            </div>
-          )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={resetPublicBookingForm}
+                    className="h-13 px-4 rounded-2xl border-2 border-slate-400 font-black uppercase text-xs text-slate-900"
+                  >
+                    <RotateCcw className="w-4 h-4 mr-1.5" /> Clear
+                  </Button>
+                </div>
+              </form>
+            )}
+          </div>
         </DialogContent>
       </Dialog>
+
+      {/* BOOKING REFERENCE IMAGE LIGHTBOX PREVIEW */}
+      {bookingPreviewImage && (
+        <div
+          onClick={() => setBookingPreviewImage(null)}
+          className="fixed inset-0 z-[100] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div className="relative max-w-3xl max-h-[85vh]">
+            <img
+              src={bookingPreviewImage}
+              alt="Reference Preview"
+              className="max-w-full max-h-[82vh] rounded-2xl border-2 border-white/25 shadow-2xl object-contain"
+            />
+            <button
+              type="button"
+              onClick={() => setBookingPreviewImage(null)}
+              aria-label="Close preview"
+              className="absolute -top-3 -right-3 w-9 h-9 rounded-full bg-white text-slate-950 flex items-center justify-center shadow-lg hover:bg-rose-500 hover:text-white"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* CUSTOMER SHARE WEBSITE MODAL */}
       <Dialog open={isShareOpen} onOpenChange={setIsShareOpen}>
