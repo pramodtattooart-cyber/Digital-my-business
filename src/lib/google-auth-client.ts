@@ -8,6 +8,7 @@ import {
   browserSessionPersistence,
   setPersistence,
   signInWithPopup,
+  signInWithRedirect,
 } from 'firebase/auth';
 
 export type GoogleAuthStage =
@@ -55,6 +56,7 @@ export interface GoogleOneClickOptions {
 export interface GoogleOneClickResult {
   success: boolean;
   cancelled?: boolean;
+  redirectStarted?: boolean;
   isNewAccount?: boolean;
   errorCode?: string;
   errorMessage?: string;
@@ -240,6 +242,56 @@ export async function signInWithGoogleOneClick(
     };
   } catch (err: any) {
     const mapped = describeGoogleAuthError(err);
+    const redirectFallbackCodes = new Set([
+      'auth/popup-blocked',
+      'auth/internal-error',
+      'auth/operation-not-supported-in-this-environment',
+    ]);
+
+    // Mobile/in-app browsers can fail the popup handshake. Preserve the signup
+    // details and retry through Firebase's supported full-page redirect flow.
+    if (
+      typeof window !== 'undefined' &&
+      redirectFallbackCodes.has(mapped.code)
+    ) {
+      try {
+        window.sessionStorage.setItem('pending_google_redirect', '1');
+        window.sessionStorage.setItem(
+          'pending_google_signup',
+          JSON.stringify({
+            businessName: options.businessName || '',
+            businessType: options.businessType || '',
+            phone: options.phone || '',
+            referralId: options.referralId || '',
+            agentName: options.agentName || '',
+            agentId: options.agentId || '',
+          })
+        );
+        setStage('redirecting');
+        await signInWithRedirect(auth, provider);
+        return {
+          success: false,
+          redirectStarted: true,
+          errorCode: 'auth/redirect-started',
+          errorMessage: 'Opening Google sign-in securely. Please wait…',
+        };
+      } catch (redirectError: any) {
+        try {
+          window.sessionStorage.removeItem('pending_google_redirect');
+          window.sessionStorage.removeItem('pending_google_signup');
+        } catch {
+          // ignore storage errors
+        }
+        const redirectMapped = describeGoogleAuthError(redirectError);
+        return {
+          success: false,
+          errorCode: redirectMapped.code,
+          errorMessage: redirectMapped.message,
+          unauthorizedHost: redirectMapped.unauthorizedHost,
+        };
+      }
+    }
+
     return {
       success: false,
       cancelled: mapped.cancelled,
