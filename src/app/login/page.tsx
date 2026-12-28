@@ -697,18 +697,37 @@ export default function LoginPage() {
   useEffect(() => {
     if (!auth || !isMounted) return;
     let hasPendingRedirect = false;
+    let pendingSignup: {
+      businessName?: string;
+      businessType?: string;
+      phone?: string;
+      referralId?: string;
+      agentName?: string;
+      agentId?: string;
+    } = {};
     try {
       hasPendingRedirect = window.sessionStorage.getItem('pending_google_redirect') === '1';
-      if (hasPendingRedirect) window.sessionStorage.removeItem('pending_google_redirect');
+      if (hasPendingRedirect) {
+        window.sessionStorage.removeItem('pending_google_redirect');
+        const rawPending = window.sessionStorage.getItem('pending_google_signup');
+        window.sessionStorage.removeItem('pending_google_signup');
+        if (rawPending) pendingSignup = JSON.parse(rawPending);
+      }
     } catch {
-      // ignore
+      // ignore invalid or unavailable session storage
     }
     if (!hasPendingRedirect) return;
 
     getRedirectResult(auth)
       .then(async (result) => {
-        if (!result?.user) return;
-        const captured = captureReferralFromUrl();
+        if (!result?.user) {
+          setGoogleAuthError({
+            code: 'auth/redirect-no-result',
+            message: 'Google sign-in did not return an account. Please try Continue with Google again.',
+          });
+          return;
+        }
+        const captured = captureReferralFromUrl() || pendingSignup.referralId || '';
         const refResp = captured ? await verifyReferralCodeClient(captured) : null;
         const idToken = await result.user.getIdToken(true);
 
@@ -719,18 +738,24 @@ export default function LoginPage() {
             Authorization: `Bearer ${idToken}`,
           },
           body: JSON.stringify({
-            businessName: vendorName.trim(),
-            businessType,
-            phone: result.user.phoneNumber || '',
+            businessName: String(pendingSignup.businessName || vendorName).trim(),
+            businessType: pendingSignup.businessType || businessType,
+            phone: pendingSignup.phone || result.user.phoneNumber || '',
             referralId: refResp?.valid ? refResp.referralId : captured || '',
-            agentName: refResp?.valid ? refResp.agentName : '',
-            agentId: refResp?.valid ? refResp.agentId : '',
+            agentName: refResp?.valid ? refResp.agentName : pendingSignup.agentName || '',
+            agentId: refResp?.valid ? refResp.agentId : pendingSignup.agentId || '',
           }),
           cache: 'no-store',
         });
 
         const sessionData = await sessionRes.json().catch(() => null);
-        if (!sessionRes.ok || !sessionData?.verified || !sessionData?.profile) return;
+        if (!sessionRes.ok || !sessionData?.verified || !sessionData?.profile) {
+          setGoogleAuthError({
+            code: `backend/${sessionRes.status}`,
+            message: sessionData?.error || 'Google account verification failed after returning from Google. Please try again.',
+          });
+          return;
+        }
 
         setIsGuestMode(false);
         setActiveVendor({
@@ -755,7 +780,13 @@ export default function LoginPage() {
         });
         router.replace('/workspace');
       })
-      .catch(() => {});
+      .catch((error) => {
+        console.error('Google redirect sign-in failed:', error);
+        setGoogleAuthError({
+          code: String(error?.code || 'auth/redirect-failed'),
+          message: String(error?.message || 'Google sign-in could not be completed. Please try again.'),
+        });
+      });
   }, [auth, isMounted, businessType, vendorName, setIsGuestMode, toast, router]);
 
   // --- 1-CLICK REAL GOOGLE OAUTH 2.0 (OFFICIAL ACCOUNT CHOOSER + BACKEND TOKEN VERIFICATION) ---
@@ -780,6 +811,11 @@ export default function LoginPage() {
             : '',
         onStageChange: setGoogleAuthStage,
       });
+
+      if (result.redirectStarted) {
+        // The browser is navigating to Google's hosted sign-in page.
+        return;
+      }
 
       if (!result.success || !result.verifiedUser || !result.profile) {
         setGoogleAuthStage('idle');
